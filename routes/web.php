@@ -112,6 +112,7 @@ Route::middleware(['auth', 'prevent.cashier.write'])->group(function () {
     Route::prefix('inventory')->name('inventory.')->group(function () {
         Route::get('/', [InventoryController::class, 'index'])->name('index');
         Route::post('/stock-in/import-pdf', [InventoryController::class, 'importStockInPdf'])->name('stock-in.import-pdf');
+        Route::post('/stock-in/import-excel', [InventoryController::class, 'importStockInExcel'])->name('stock-in.import-excel');
         Route::post('/stock-in', [InventoryController::class, 'storeStockIn'])->name('stock-in.store');
         Route::post('/stock-in/receive-purchase/{purchaseId}', [InventoryController::class, 'receivePurchase'])->name('stock-in.receive-purchase');
         Route::get('/stock-in/{id}', [InventoryController::class, 'showStockIn'])->name('stock-in.show');
@@ -124,6 +125,7 @@ Route::middleware(['auth', 'prevent.cashier.write'])->group(function () {
         Route::delete('/stock-in/{id}/items/{itemId}', [InventoryController::class, 'destroyStockInItem'])->name('stock-in.items.destroy');
         Route::get('/stock-in/{id}/print', [InventoryController::class, 'printStockIn'])->name('stock-in.print');
         Route::post('/stock-out/import-pdf', [InventoryController::class, 'importStockOutPdf'])->name('stock-out.import-pdf');
+        Route::post('/stock-out/import-excel', [InventoryController::class, 'importStockOutExcel'])->name('stock-out.import-excel');
         Route::post('/stock-out', [InventoryController::class, 'storeStockOut'])->name('stock-out.store');
         Route::get('/stock-out/{id}', [InventoryController::class, 'showStockOut'])->name('stock-out.show');
         Route::put('/stock-out/{id}', [InventoryController::class, 'updateStockOutHeader'])->name('stock-out.update');

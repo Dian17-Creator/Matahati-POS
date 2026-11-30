@@ -3102,7 +3102,7 @@ class InventoryController extends Controller
     }
 
     /**
-     * Import & Sinkronisasi Pergerakan Stok dari Excel Olsera (update stok langsung di mpos_product)
+     * Import & Sinkronisasi Pergerakan Stok / Stok Awal dari Excel (Olsera atau Sheet STOK AWAL).
      */
     public function importOlseraStockMovement(Request $request): RedirectResponse
     {
@@ -3111,18 +3111,25 @@ class InventoryController extends Controller
             'file' => 'required|file|mimes:xlsx,xls,csv|max:10240',
         ], [
             'nid_outlet.required' => 'Outlet tujuan wajib dipilih.',
-            'file.required' => 'File Excel Olsera wajib diunggah.',
+            'file.required' => 'File Excel wajib diunggah.',
             'file.mimes' => 'Format file harus berupa Excel (.xlsx, .xls) atau CSV.',
             'file.max' => 'Ukuran file maksimal 10MB.',
         ]);
 
         try {
             $outletId = (int) $request->input('nid_outlet');
-            $importer = new \App\Imports\OlseraStockMovementImport($outletId);
-            Excel::import($importer, $request->file('file'));
+            $uploadedFile = $request->file('file');
+            $targetSheet = $this->resolveTargetSheetByPattern($uploadedFile->getRealPath(), $uploadedFile->getClientOriginalExtension(), '/^stok\s*awal/i');
+
+            $importer = new \App\Imports\OlseraStockMovementImport($outletId, $targetSheet);
+            Excel::import($importer, $uploadedFile);
 
             $results = $importer->results;
-            $msg = "Sinkronisasi Stok Olsera Berhasil! {$results['updated']} produk diperbarui stoknya, {$results['created']} produk baru ditambahkan.";
+            $msg = "Import Stok Awal / Sinkronisasi Berhasil! {$results['updated']} produk diperbarui stoknya";
+            if ($results['created'] > 0) {
+                $msg .= ", {$results['created']} produk baru ditambahkan";
+            }
+            $msg .= '.';
             if ($results['skipped'] > 0) {
                 $msg .= " ({$results['skipped']} baris dilewati).";
             }
@@ -3132,7 +3139,111 @@ class InventoryController extends Controller
                 ->with('sync_results', $results);
         } catch (\Exception $e) {
             return redirect()->back()
-                ->with('error', 'Gagal memproses sinkronisasi stok: ' . $e->getMessage())
+                ->with('error', 'Gagal memproses import stok: ' . $e->getMessage())
+                ->withInput();
+        }
+    }
+
+    /**
+     * Tentukan sheet target berdasarkan pola nama sheet (fallback ke sheet pertama).
+     */
+    protected function resolveTargetSheetByPattern(string $filePath, ?string $extension, string $pattern): string|int
+    {
+        if (strtolower((string) $extension) === 'csv') {
+            return 0;
+        }
+
+        try {
+            $reader = \PhpOffice\PhpSpreadsheet\IOFactory::createReaderForFile($filePath);
+            if (method_exists($reader, 'listWorksheetNames')) {
+                $sheetNames = $reader->listWorksheetNames($filePath);
+                foreach ($sheetNames as $sheetName) {
+                    if (preg_match($pattern, trim((string) $sheetName))) {
+                        return $sheetName;
+                    }
+                }
+            }
+        } catch (\Throwable) {
+            // Fallback ke sheet pertama jika gagal membaca daftar sheet
+        }
+
+        return 0;
+    }
+
+    /**
+     * Import Stok Masuk dari Excel (langsung berstatus POSTED & update stok produk).
+     */
+    public function importStockInExcel(Request $request): RedirectResponse
+    {
+        $request->validate([
+            'nid_outlet' => 'required|exists:mpos_outlet,nid',
+            'file' => 'required|file|mimes:xlsx,xls,csv|max:10240',
+        ], [
+            'nid_outlet.required' => 'Outlet tujuan wajib dipilih.',
+            'file.required' => 'File Excel wajib diunggah.',
+            'file.mimes' => 'Format file harus berupa Excel (.xlsx, .xls) atau CSV.',
+            'file.max' => 'Ukuran file maksimal 10MB.',
+        ]);
+
+        try {
+            $outletId = (int) $request->input('nid_outlet');
+            $uploadedFile = $request->file('file');
+            $targetSheet = $this->resolveTargetSheetByPattern($uploadedFile->getRealPath(), $uploadedFile->getClientOriginalExtension(), '/^stok\s*masuk/i');
+
+            $importer = new \App\Imports\StockInExcelImport($outletId, $targetSheet);
+            Excel::import($importer, $uploadedFile);
+
+            $results = $importer->results;
+            $msg = "Import Stok Masuk Berhasil! {$results['documents']} dokumen ({$results['imported']} item) berhasil diposting.";
+            if ($results['skipped'] > 0) {
+                $msg .= " ({$results['skipped']} baris dilewati).";
+            }
+
+            return redirect()->route('inventory.index', ['tab' => 'stok_masuk', 'nid_outlet' => $outletId])
+                ->with('success', $msg)
+                ->with('sync_results', $results);
+        } catch (\Exception $e) {
+            return redirect()->back()
+                ->with('error', 'Gagal memproses import stok masuk: ' . $e->getMessage())
+                ->withInput();
+        }
+    }
+
+    /**
+     * Import Stok Keluar dari Excel (langsung berstatus POSTED & mengurangi stok produk).
+     */
+    public function importStockOutExcel(Request $request): RedirectResponse
+    {
+        $request->validate([
+            'nid_outlet' => 'required|exists:mpos_outlet,nid',
+            'file' => 'required|file|mimes:xlsx,xls,csv|max:10240',
+        ], [
+            'nid_outlet.required' => 'Outlet asal wajib dipilih.',
+            'file.required' => 'File Excel wajib diunggah.',
+            'file.mimes' => 'Format file harus berupa Excel (.xlsx, .xls) atau CSV.',
+            'file.max' => 'Ukuran file maksimal 10MB.',
+        ]);
+
+        try {
+            $outletId = (int) $request->input('nid_outlet');
+            $uploadedFile = $request->file('file');
+            $targetSheet = $this->resolveTargetSheetByPattern($uploadedFile->getRealPath(), $uploadedFile->getClientOriginalExtension(), '/^stok\s*keluar/i');
+
+            $importer = new \App\Imports\StockOutExcelImport($outletId, $targetSheet);
+            Excel::import($importer, $uploadedFile);
+
+            $results = $importer->results;
+            $msg = "Import Stok Keluar Berhasil! {$results['documents']} dokumen ({$results['imported']} item) berhasil diposting.";
+            if ($results['skipped'] > 0) {
+                $msg .= " ({$results['skipped']} baris dilewati).";
+            }
+
+            return redirect()->route('inventory.index', ['tab' => 'stok_keluar', 'nid_outlet' => $outletId])
+                ->with('success', $msg)
+                ->with('sync_results', $results);
+        } catch (\Exception $e) {
+            return redirect()->back()
+                ->with('error', 'Gagal memproses import stok keluar: ' . $e->getMessage())
                 ->withInput();
         }
     }
@@ -3625,12 +3736,55 @@ class InventoryController extends Controller
             }
         }
 
-        // 4. Gabungkan seluruh item yang memiliki pergerakan (masuk > 0, penjualan > 0, pengembalian > 0, keluar > 0)
-        $allItems = collect(array_values($productMovements))
-            ->merge(array_values($ingredientMovements))
-            ->filter(function ($item) {
-                return ($item['masuk'] > 0 || $item['penjualan'] > 0 || $item['pengembalian'] > 0 || $item['keluar'] > 0);
+        // 4. Sertakan juga produk aktif yang memiliki stok berjalan atau riwayat mutasi hingga akhir periode
+        // (agar item yang baru di-import Stok Awal tetap tampil meskipun belum ada transaksi di periode tersebut)
+        $baselineProductsQuery = MposProduct::with('category')
+            ->where('cstatus', 'ACTIVE')
+            ->where(function ($q) use ($endDateTime) {
+                $q->where('nqty', '>', 0)
+                    ->orWhereExists(function ($sub) use ($endDateTime) {
+                        $sub->select(DB::raw(1))
+                            ->from('mpos_stock_mutations')
+                            ->whereColumn('mpos_stock_mutations.nid_product', 'mpos_product.nid')
+                            ->where('mpos_stock_mutations.cstatus', MposStockMutation::STATUS_POSTED)
+                            ->where('mpos_stock_mutations.dmutation', '<=', $endDateTime);
+                    });
             });
+
+        if (!empty($selectedOutletId)) {
+            $baselineProductsQuery->where('nid_outlet', $selectedOutletId);
+        } elseif (!$isSuperAdmin) {
+            $baselineProductsQuery->whereIn('nid_outlet', $allowedOutletIds);
+        }
+
+        foreach ($baselineProductsQuery->get() as $prod) {
+            $pId = $prod->nid;
+            if (isset($productMovements[$pId])) {
+                continue;
+            }
+            $normType = MposStockMutation::normalizeItemType($prod->cproduct_type ?? MposStockMutation::ITEM_PRODUK);
+            $trackStock = $prod->category && isset($prod->category->ftrack_stock)
+                ? (bool) $prod->category->ftrack_stock
+                : true;
+
+            if ($trackStock || in_array($normType, [MposStockMutation::ITEM_SETENGAH_JADI, MposStockMutation::ITEM_BAHAN_BAKU], true)) {
+                $productMovements[$pId] = [
+                    'type' => $normType,
+                    'id' => $prod->nid,
+                    'name' => $prod->cname,
+                    'category_name' => $prod->category?->cname ?: 'Produk',
+                    'masuk' => 0.0,
+                    'penjualan' => 0.0,
+                    'pengembalian' => 0.0,
+                    'keluar' => 0.0,
+                    'sisa' => (float) $prod->nqty,
+                ];
+            }
+        }
+
+        // 5. Gabungkan seluruh item (yang memiliki pergerakan atau stok)
+        $allItems = collect(array_values($productMovements))
+            ->merge(array_values($ingredientMovements));
 
         // Filter pencarian jika ada
         if (!empty($search)) {
@@ -3729,6 +3883,13 @@ class InventoryController extends Controller
                 'created_by' => $createdBy,
                 'created_time' => $createdTime,
             ];
+        })->filter(function ($item) {
+            return $item->qty_awal > 0
+                || $item->qty_masuk > 0
+                || $item->qty_pengembalian > 0
+                || $item->qty_penjualan > 0
+                || $item->qty_keluar > 0
+                || $item->qty_sisa > 0;
         })->sortBy('cname')->values();
 
         return $allItems;
