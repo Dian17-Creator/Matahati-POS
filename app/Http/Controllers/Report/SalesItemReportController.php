@@ -344,7 +344,14 @@ class SalesItemReportController extends Controller
                 $msg .= " Dilewati: {$dupOrders} duplikat, {$unmatchedProducts} produk tidak cocok, {$confOrders} konflik, {$invRows} baris tidak valid.";
             }
 
-            return redirect()->route('reports.sales-item')->with('success', $msg);
+            $nonDuplicateIssues = collect($importer->results['issues'] ?? [])
+                ->reject(fn ($issue) => ($issue['type'] ?? '') === 'DUPLICATE')
+                ->values()
+                ->all();
+
+            return redirect()->route('reports.sales-item')
+                ->with('success', $msg)
+                ->with('import_issues', $nonDuplicateIssues);
 
         } catch (\Throwable $e) {
             DB::rollBack();
