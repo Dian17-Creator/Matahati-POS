@@ -77,6 +77,11 @@
                 </button> -->
 
         @if($canModifyData)
+        <!-- Tombol Import Excel -->
+        <button type="button" class="btn btn-outline-primary btn-sm px-3 shadow-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#importStockOutExcelModal">
+            <i class="bi bi-cloud-arrow-up me-1"></i> Import Excel
+        </button>
+
         <!-- Tombol Import PDF -->
         <button type="button" class="btn btn-outline-danger btn-sm px-3 shadow-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#importStockOutPdfModal">
             <i class="bi bi-file-earmark-pdf me-1"></i> Import PDF
@@ -256,6 +261,61 @@
 @endif
 
 @if($canModifyData)
+<!-- ==================== MODAL IMPORT STOK KELUAR DARI EXCEL ==================== -->
+<div class="modal fade" id="importStockOutExcelModal" tabindex="-1" aria-labelledby="importStockOutExcelModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form action="{{ route('inventory.stock-out.import-excel') }}" method="POST" enctype="multipart/form-data">
+                @csrf
+                <div class="modal-header bg-light-subtle py-3 border-bottom">
+                    <h5 class="modal-title fw-bold" id="importStockOutExcelModalLabel">
+                        <i class="bi bi-cloud-arrow-up text-primary me-2"></i>Import Stok Keluar dari Excel
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="alert alert-light border small text-muted mb-3 d-flex align-items-start">
+                        <i class="bi bi-info-circle text-primary me-2 mt-1 fs-6"></i>
+                        <div>
+                            Unggah file Excel <strong>Stok Keluar</strong> (sheet <code>STOK KELUAR</code> dengan kolom <strong>TANGGAL</strong>, <strong>NAMA PRODUK</strong>, <strong>KUANTITAS</strong>, dan <strong>CATATAN</strong>). Dokumen otomatis dikelompokkan per tanggal &amp; catatan, langsung berstatus <strong>Posted</strong>, dan mengurangi stok produk.
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="import_stock_out_excel_outlet_id" class="form-label fw-semibold small">Outlet Asal Stok <span class="text-danger">*</span></label>
+                        @if($isOutletLocked || !empty($selectedOutletId))
+                        @php
+                            $lockedExcelOutOutlet = $outlets->firstWhere('nid', $selectedOutletId);
+                        @endphp
+                        <input type="text" class="form-control bg-light" value="{{ $lockedExcelOutOutlet?->cname ?? 'Outlet Terpilih' }}" readonly>
+                        <input type="hidden" name="nid_outlet" value="{{ $selectedOutletId }}">
+                        <div class="form-text text-muted small">Mengikuti outlet yang sedang aktif di pojok kanan atas.</div>
+                        @else
+                        <select id="import_stock_out_excel_outlet_id" name="nid_outlet" class="form-select" required>
+                            <option value="">-- Pilih Outlet Asal --</option>
+                            @foreach($outlets as $outlet)
+                            <option value="{{ $outlet->nid }}">{{ $outlet->cname }}</option>
+                            @endforeach
+                        </select>
+                        @endif
+                    </div>
+
+                    <div class="mb-2">
+                        <label for="import_stock_out_excel_file" class="form-label fw-semibold small">File Excel (.xlsx, .xls, .csv) <span class="text-danger">*</span></label>
+                        <input type="file" id="import_stock_out_excel_file" name="file" class="form-control" accept=".xlsx,.xls,.csv" required>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light-subtle py-2 px-4">
+                    <button type="button" class="btn btn-secondary btn-sm px-3" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-primary btn-sm px-4 fw-semibold" style="background-color: #0ea5e9; border-color: #0ea5e9;">
+                        <i class="bi bi-upload me-1"></i> Mulai Import
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <!-- ==================== MODAL IMPORT STOK KELUAR DARI PDF ==================== -->
 <div class="modal fade" id="importStockOutPdfModal" tabindex="-1" aria-labelledby="importStockOutPdfModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">

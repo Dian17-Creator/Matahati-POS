@@ -427,6 +427,21 @@ $currentTabName = $tabTitles[$activeTab] ?? 'Stok Masuk';
 </div>
 @endif
 
+@if(session('sync_results') && !empty(session('sync_results')['errors']))
+@php
+    $syncErrors = session('sync_results')['errors'];
+@endphp
+<div class="alert alert-warning alert-dismissible fade show mb-3" role="alert">
+    <div class="fw-semibold mb-1"><i class="bi bi-exclamation-circle me-1"></i> Detail Baris yang Dilewati ({{ count($syncErrors) }}):</div>
+    <ul class="mb-0 ps-3 small" style="max-height: 180px; overflow-y: auto;">
+        @foreach($syncErrors as $syncErr)
+        <li>{{ $syncErr }}</li>
+        @endforeach
+    </ul>
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+</div>
+@endif
+
 @if(session('error'))
 <div class="alert alert-danger alert-dismissible fade show mb-3" role="alert">
     <i class="bi bi-exclamation-triangle me-2"></i> {{ session('error') }}

@@ -78,6 +78,11 @@
                 </button> -->
 
                 @if($canModifyData)
+                <!-- Tombol Import Excel -->
+                <button type="button" class="btn btn-outline-primary btn-sm px-3 shadow-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#importStockInExcelModal">
+                    <i class="bi bi-cloud-arrow-up me-1"></i> Import Excel
+                </button>
+
                 <!-- Tombol Import PDF (Persis Pembelian) -->
                 <button type="button" class="btn btn-outline-danger btn-sm px-3 shadow-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#importStockInPdfModal">
                     <i class="bi bi-file-earmark-pdf me-1"></i> Import PDF
@@ -266,6 +271,68 @@
         </div>
 
         @if($canModifyData)
+        <!-- ==================== MODAL IMPORT STOK MASUK DARI EXCEL ==================== -->
+        <div class="modal fade" id="importStockInExcelModal" tabindex="-1" aria-labelledby="importStockInExcelModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content border-0 shadow">
+                    <div class="modal-header bg-light-subtle py-3 border-bottom">
+                        <h5 class="modal-title fw-bold" id="importStockInExcelModalLabel">
+                            <i class="bi bi-cloud-arrow-up text-primary me-2"></i>Import Stok Masuk dari Excel
+                        </h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <form action="{{ route('inventory.stock-in.import-excel') }}" method="POST" enctype="multipart/form-data">
+                        @csrf
+                        <div class="modal-body p-4">
+                            <div class="alert alert-light border small text-muted mb-3 d-flex align-items-start">
+                                <i class="bi bi-info-circle text-primary me-2 mt-1 fs-6"></i>
+                                <div>
+                                    Unggah file Excel <strong>Stok Masuk</strong> (sheet <code>STOK MASUK</code> dengan kolom <strong>TANGGAL</strong>, <strong>NAMA PRODUK</strong>, <strong>KUANTITAS</strong>, <strong>HARGA SATUAN</strong>, <strong>JUMLAH</strong>). Dokumen otomatis dikelompokkan per tanggal, langsung berstatus <strong>Posted</strong>, dan menambah stok produk.
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="import_stock_in_excel_outlet_id" class="form-label fw-semibold small">Outlet Tujuan Stok <span class="text-danger">*</span></label>
+                                @if($isOutletLocked || !empty($selectedOutletId))
+                                @php
+                                $lockedExcelOutlet = $outlets->firstWhere('nid', $selectedOutletId);
+                                @endphp
+                                <input type="text" class="form-control bg-light" value="{{ $lockedExcelOutlet ? $lockedExcelOutlet->cname : 'Outlet Terkunci' }}" readonly>
+                                <input type="hidden" name="nid_outlet" value="{{ $selectedOutletId }}">
+                                @else
+                                <select class="form-select @error('nid_outlet') is-invalid @enderror" id="import_stock_in_excel_outlet_id" name="nid_outlet" required>
+                                    <option value="">-- Pilih Outlet --</option>
+                                    @foreach($outlets as $outlet)
+                                    <option value="{{ $outlet->nid }}" {{ (string)(old('nid_outlet') ?? $selectedOutletId) === (string)$outlet->nid ? 'selected' : '' }}>
+                                        {{ $outlet->cname }}
+                                    </option>
+                                    @endforeach
+                                </select>
+                                @endif
+                                @error('nid_outlet')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                                @enderror
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="import_stock_in_excel_file" class="form-label fw-semibold small">File Excel (.xlsx, .xls, .csv) <span class="text-danger">*</span></label>
+                                <input class="form-control @error('file') is-invalid @enderror" type="file" id="import_stock_in_excel_file" name="file" accept=".xlsx,.xls,.csv" required>
+                                @error('file')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                                @enderror
+                            </div>
+                        </div>
+                        <div class="modal-footer bg-light-subtle py-2">
+                            <button type="button" class="btn btn-secondary btn-sm px-3" data-bs-dismiss="modal">Batal</button>
+                            <button type="submit" class="btn btn-primary btn-sm px-3" style="background-color: #0ea5e9; border-color: #0ea5e9;">
+                                <i class="bi bi-upload me-1"></i> Mulai Import
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
         <!-- ==================== MODAL IMPORT STOK MASUK DARI PDF ==================== -->
         <div class="modal fade" id="importStockInPdfModal" tabindex="-1" aria-labelledby="importStockInPdfModalLabel" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered">

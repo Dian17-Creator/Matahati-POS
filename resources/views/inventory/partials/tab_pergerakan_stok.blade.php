@@ -8,7 +8,7 @@
     <div class="d-flex align-items-center gap-2">
         @if($canModifyData)
         <button type="button" class="btn btn-outline-primary btn-sm px-3 shadow-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#importOlseraMovementModal">
-            <i class="bi bi-cloud-arrow-up me-1"></i> Import Excel Olsera
+            <i class="bi bi-cloud-arrow-up me-1"></i> Import Stok Awal
         </button>
         @endif
         <button type="button" id="btnExportStockMovement" class="btn btn-success btn-sm px-3 shadow-sm fw-semibold" style="background-color: #0ea5e9; border-color: #0ea5e9;">
@@ -119,7 +119,7 @@
         <div class="modal-content border-0 shadow">
             <div class="modal-header bg-light-subtle py-3 border-bottom">
                 <h5 class="modal-title fw-bold text-dark" id="importOlseraMovementModalLabel">
-                    <i class="bi bi-cloud-arrow-up text-primary me-2"></i>Sinkronisasi Stok dari Olsera
+                    <i class="bi bi-cloud-arrow-up text-primary me-2"></i>Import Stok Awal / Sinkronisasi Stok
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -129,7 +129,7 @@
                     <div class="alert alert-light border small text-muted mb-3 d-flex align-items-start">
                         <i class="bi bi-info-circle text-primary me-2 mt-1 fs-6"></i>
                         <div>
-                            Unggah dokumen Excel laporan pergerakan stok dari Olsera. Sistem otomatis membaca kolom <strong>product</strong> dan <strong>begining</strong> (atau <strong>balance</strong>) untuk mengkalibrasi master stok produk pada outlet tujuan secara akurat.
+                            Unggah file Excel <strong>Stok Awal</strong> (sheet <code>STOK AWAL ...</code> dengan kolom <strong>TANGGAL</strong>, <strong>NAMA PRODUK</strong>, <strong>KUANTITAS</strong>, <strong>HARGA SATUAN</strong>) atau laporan pergerakan stok Olsera. Hanya sheet <strong>STOK AWAL</strong> yang diproses pada menu ini.
                         </div>
                     </div>
 
@@ -157,7 +157,7 @@
                     </div>
 
                     <div class="mb-3">
-                        <label for="import_movement_file" class="form-label fw-semibold small">File Excel Olsera (.xlsx, .xls) <span class="text-danger">*</span></label>
+                        <label for="import_movement_file" class="form-label fw-semibold small">File Excel (.xlsx, .xls, .csv) <span class="text-danger">*</span></label>
                         <input class="form-control @error('file') is-invalid @enderror" type="file" id="import_movement_file" name="file" accept=".xlsx,.xls,.csv" required>
                         @error('file')
                         <div class="invalid-feedback">{{ $message }}</div>
@@ -167,7 +167,7 @@
                 <div class="modal-footer bg-light-subtle py-2">
                     <button type="button" class="btn btn-secondary btn-sm px-3" data-bs-dismiss="modal">Batal</button>
                     <button type="submit" class="btn btn-primary btn-sm px-3" style="background-color: #0ea5e9; border-color: #0ea5e9;">
-                        <i class="bi bi-upload me-1"></i> Mulai Sinkronisasi
+                        <i class="bi bi-upload me-1"></i> Mulai Import
                     </button>
                 </div>
             </form>
