@@ -24,6 +24,7 @@ class OlseraItemSalesImport implements ToCollection, WithHeadingRow, WithCalcula
     protected int $outletId;
     protected ?int $importingUserId;
     protected bool $isDryRun;
+    protected bool $replaceExistingDetails;
 
     public array $results = [
         'total_rows' => 0,
@@ -31,6 +32,7 @@ class OlseraItemSalesImport implements ToCollection, WithHeadingRow, WithCalcula
         'valid_items_count' => 0,
         'header_new_count' => 0,
         'header_attach_count' => 0,
+        'replaced_orders_count' => 0,
         'duplicate_orders_count' => 0,
         'unmatched_products_count' => 0,
         'conflict_orders_count' => 0,
@@ -42,7 +44,7 @@ class OlseraItemSalesImport implements ToCollection, WithHeadingRow, WithCalcula
         'prepared_orders' => [], // Data grouped per order ready for DB execution
     ];
 
-    public function __construct(int $outletId, ?int $importingUserId = null, bool $isDryRun = true)
+    public function __construct(int $outletId, ?int $importingUserId = null, bool $isDryRun = true, bool $replaceExistingDetails = false)
     {
         $this->outletId = $outletId;
 
@@ -60,6 +62,7 @@ class OlseraItemSalesImport implements ToCollection, WithHeadingRow, WithCalcula
 
         $this->importingUserId = $validMposUser?->nid;
         $this->isDryRun = $isDryRun;
+        $this->replaceExistingDetails = $replaceExistingDetails;
     }
 
     public function collection(Collection $rows): void
@@ -327,22 +330,28 @@ class OlseraItemSalesImport implements ToCollection, WithHeadingRow, WithCalcula
                 // Check if this existing header already has details
                 $detailCount = $existingDetailCounts->get($existingHeader->nid, 0);
                 if ($detailCount > 0) {
-                    // Already has details -> DUPLICATE to avoid duplicating detail items
-                    $this->results['duplicate_orders_count']++;
-                    $this->results['issues'][] = [
-                        'row' => $order['items'][0]['row_num'],
-                        'order_no' => $orderNo,
-                        'item' => count($order['items']) . ' items',
-                        'type' => 'DUPLICATE',
-                        'message' => "Transaksi '{$orderNo}' sudah memiliki detail item di database ({$detailCount} item). Dilewati secara aman.",
-                    ];
-                    continue;
+                    if ($this->replaceExistingDetails) {
+                        $this->results['replaced_orders_count']++;
+                        $order['action'] = 'REPLACE_DETAILS';
+                        $order['target_header_nid'] = $existingHeader->nid;
+                    } else {
+                        // Already has details -> DUPLICATE to avoid duplicating detail items
+                        $this->results['duplicate_orders_count']++;
+                        $this->results['issues'][] = [
+                            'row' => $order['items'][0]['row_num'],
+                            'order_no' => $orderNo,
+                            'item' => count($order['items']) . ' items',
+                            'type' => 'DUPLICATE',
+                            'message' => "Transaksi '{$orderNo}' sudah memiliki detail item di database ({$detailCount} item). Dilewati secara aman.",
+                        ];
+                        continue;
+                    }
+                } else {
+                    // Header exists but has NO details yet (previously imported header-only) -> ATTACH DETAILS
+                    $this->results['header_attach_count']++;
+                    $order['action'] = 'ATTACH_DETAILS';
+                    $order['target_header_nid'] = $existingHeader->nid;
                 }
-
-                // Header exists but has NO details yet (previously imported header-only) -> ATTACH DETAILS
-                $this->results['header_attach_count']++;
-                $order['action'] = 'ATTACH_DETAILS';
-                $order['target_header_nid'] = $existingHeader->nid;
             } else {
                 // Completely new order -> CREATE NEW HEADER & DETAILS
                 $this->results['header_new_count']++;
@@ -361,10 +370,14 @@ class OlseraItemSalesImport implements ToCollection, WithHeadingRow, WithCalcula
             foreach ($this->results['prepared_orders'] as $order) {
                 $headerNid = null;
 
-                if ($order['action'] === 'ATTACH_DETAILS') {
+                if (in_array($order['action'], ['ATTACH_DETAILS', 'REPLACE_DETAILS'], true)) {
                     $headerNid = $order['target_header_nid'];
                     $existingHeader = $existingHeaders->get($order['order_no']);
                     $hasSkippedItems = !empty($ordersWithSkippedRows[$order['order_no']]);
+
+                    if ($order['action'] === 'REPLACE_DETAILS') {
+                        $detailModel::where('nid_transaction', $headerNid)->delete();
+                    }
 
                     $updateHeader = [];
                     // Jangan timpa modal/laba header yang sudah ada dari Rincian Penjualan jika ada item yang terlewati

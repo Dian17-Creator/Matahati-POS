@@ -324,7 +324,8 @@ class SalesItemReportController extends Controller
         DB::beginTransaction();
         try {
             $outletName = MposOutlet::find($request->outlet_id)?->cname ?? 'Outlet #' . $request->outlet_id;
-            $importer = new OlseraItemSalesImport((int)$request->outlet_id, $mposUserId, false);
+            $replaceExisting = $request->boolean('replace_existing');
+            $importer = new OlseraItemSalesImport((int)$request->outlet_id, $mposUserId, false, $replaceExisting);
             Excel::import($importer, $request->file('file'));
 
             DB::commit();
@@ -333,13 +334,14 @@ class SalesItemReportController extends Controller
             $savedItems = $importer->results['saved_items_count'];
             $headerNew = $importer->results['header_new_count'];
             $headerAttach = $importer->results['header_attach_count'];
+            $replacedOrders = $importer->results['replaced_orders_count'];
             $dupOrders = $importer->results['duplicate_orders_count'];
             $unmatchedProducts = $importer->results['unmatched_products_count'];
             $confOrders = $importer->results['conflict_orders_count'];
             $invRows = $importer->results['invalid_rows_count'];
             $totalAmountFormatted = number_format($importer->results['valid_total_amount'], 0, ',', '.');
 
-            $msg = "Import Detail Item Olsera Berhasil! Tersimpan {$savedItems} item ({$savedOrders} transaksi, Header baru: {$headerNew}, Header ditautkan: {$headerAttach}, Total: Rp {$totalAmountFormatted}) untuk outlet {$outletName}.";
+            $msg = "Import Detail Item Olsera Berhasil! Tersimpan {$savedItems} item ({$savedOrders} transaksi, Header baru: {$headerNew}, Header ditautkan: {$headerAttach}, Diperbarui: {$replacedOrders}, Total: Rp {$totalAmountFormatted}) untuk outlet {$outletName}.";
             if ($dupOrders > 0 || $unmatchedProducts > 0 || $confOrders > 0 || $invRows > 0) {
                 $msg .= " Dilewati: {$dupOrders} duplikat, {$unmatchedProducts} produk tidak cocok, {$confOrders} konflik, {$invRows} baris tidak valid.";
             }
