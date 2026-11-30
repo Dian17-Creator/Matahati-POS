@@ -207,7 +207,9 @@
                     $displayEmail = $pu->user->cemail ?? ($pu->user->cmailaddress ?? '-');
                     $isActiveUser = (bool) ($pu->user->factive ?? true);
 
-                    if (($pu->fspv || $pu->fcashier) && $pu->spvOutlets->isNotEmpty()) {
+                    if (isset($pu->merged_outlet_names) && $pu->merged_outlet_names->isNotEmpty()) {
+                        $outletText = $pu->merged_outlet_names->implode(', ');
+                    } elseif (($pu->fspv || $pu->fcashier) && $pu->spvOutlets->isNotEmpty()) {
                         $outletNames = $pu->spvOutlets
                             ->map(fn ($so) => $so->outlet?->cname)
                             ->filter()
@@ -342,7 +344,7 @@
                             $isMultiOutlet = $isSpv || $isCashier;
                             $userSpvOutletIds = old('modal_id') == $pu->nid && is_array(old('outlet_ids'))
                                 ? old('outlet_ids')
-                                : $pu->spvOutlets->pluck('nid_outlet')->toArray();
+                                : ($pu->merged_outlet_ids ?? $pu->spvOutlets->pluck('nid_outlet')->toArray());
                             if (empty($userSpvOutletIds) && $pu->nid_outlet) {
                                 $userSpvOutletIds = [$pu->nid_outlet];
                             }

@@ -20,30 +20,61 @@ class PosUserController extends Controller
         $outlets = MposOutlet::orderBy('cname', 'asc')->get();
         $users = Muser::where('factive', 1)->get();
 
+        $mergeRoleItems = function (string $roleKey) use ($posUsers) {
+            return $posUsers
+                ->filter(fn (MposUser $pu): bool => (bool) $pu->{$roleKey})
+                ->groupBy('nid_user')
+                ->map(function ($userRows) {
+                    /** @var MposUser $primary */
+                    $primary = $userRows->first();
+
+                    $spvOutlets = $userRows
+                        ->flatMap(fn (MposUser $row) => $row->spvOutlets)
+                        ->unique('nid_outlet')
+                        ->values();
+
+                    if ($spvOutlets->isNotEmpty()) {
+                        $mergedOutlets = $spvOutlets->map(fn ($so) => $so->outlet)->filter();
+                    } else {
+                        $mergedOutlets = $userRows->map(fn (MposUser $row) => $row->outlet)->filter();
+                    }
+
+                    $primary->merged_outlet_names = $mergedOutlets->pluck('cname')->filter()->unique()->values();
+                    $primary->merged_outlet_ids = $mergedOutlets->pluck('nid')->filter()->unique()->values()->toArray();
+                    $primary->fowner = $userRows->contains(fn (MposUser $r) => (bool) $r->fowner) ? 1 : 0;
+                    $primary->fspv = $userRows->contains(fn (MposUser $r) => (bool) $r->fspv) ? 1 : 0;
+                    $primary->fcaptain = $userRows->contains(fn (MposUser $r) => (bool) $r->fcaptain) ? 1 : 0;
+                    $primary->fcashier = $userRows->contains(fn (MposUser $r) => (bool) $r->fcashier) ? 1 : 0;
+
+                    return $primary;
+                })
+                ->values();
+        };
+
         $roleGroups = [
             [
                 'key' => 'fowner',
                 'title' => 'OWNER',
                 'description' => 'Pemilik dapat mengakses dan mengelola seluruh data, outlet, laporan, serta pengaturan sistem POS.',
-                'items' => $posUsers->filter(fn (MposUser $pu): bool => (bool) $pu->fowner)->values(),
+                'items' => $mergeRoleItems('fowner'),
             ],
             [
                 'key' => 'fspv',
                 'title' => 'SUPERVISOR',
                 'description' => 'Dapat mengakses dan mengelola seluruh data operasional, laporan, serta persetujuan POS pada outlet yang ditugaskan.',
-                'items' => $posUsers->filter(fn (MposUser $pu): bool => (bool) $pu->fspv)->values(),
+                'items' => $mergeRoleItems('fspv'),
             ],
             [
                 'key' => 'fcaptain',
                 'title' => 'CAPTAIN',
                 'description' => 'Mengelola operasional outlet yang ditugaskan, transaksi POS, shift, dan pengawasan kasir.',
-                'items' => $posUsers->filter(fn (MposUser $pu): bool => (bool) $pu->fcaptain)->values(),
+                'items' => $mergeRoleItems('fcaptain'),
             ],
             [
                 'key' => 'fcashier',
                 'title' => 'CASHIER',
                 'description' => 'Dapat mengakses aplikasi POS untuk transaksi penjualan, buka/tutup shift, dan melihat riwayat transaksi.',
-                'items' => $posUsers->filter(fn (MposUser $pu): bool => (bool) $pu->fcashier)->values(),
+                'items' => $mergeRoleItems('fcashier'),
             ],
         ];
 
@@ -180,23 +211,6 @@ class PosUserController extends Controller
                 'outlet_ids.min' => 'Pilih minimal satu outlet.',
             ]);
 
-            $existingMultiUser = MposUser::where('nid_user', $request->nid_user)
-                ->where(function ($q) use ($isSpv, $isCashier) {
-                    if ($isSpv) {
-                        $q->orWhere('fspv', 1);
-                    }
-                    if ($isCashier) {
-                        $q->orWhere('fcashier', 1);
-                    }
-                })
-                ->where('nid', '!=', $posUser->nid)
-                ->first();
-            if ($existingMultiUser) {
-                return redirect()->back()
-                    ->withErrors(['nid_user' => 'Pengguna ini sudah terdaftar sebagai SPV/Kasir di baris lain.'])
-                    ->withInput();
-            }
-
             $primaryOutletId = $request->outlet_ids[0];
         } else {
             $request->validate([
@@ -207,15 +221,17 @@ class PosUserController extends Controller
             $primaryOutletId = $request->nid_outlet;
         }
 
-        $duplicate = MposUser::where('nid_user', $request->nid_user)
-            ->where('nid_outlet', $primaryOutletId)
-            ->where('nid', '!=', $posUser->nid)
-            ->exists();
+        if (!$isMultiOutlet) {
+            $duplicate = MposUser::where('nid_user', $request->nid_user)
+                ->where('nid_outlet', $primaryOutletId)
+                ->where('nid', '!=', $posUser->nid)
+                ->exists();
 
-        if ($duplicate) {
-            return redirect()->back()
-                ->withErrors(['nid_user' => 'Pengguna ini sudah terdaftar di outlet tersebut.'])
-                ->withInput();
+            if ($duplicate) {
+                return redirect()->back()
+                    ->withErrors(['nid_user' => 'Pengguna ini sudah terdaftar di outlet tersebut.'])
+                    ->withInput();
+            }
         }
 
         DB::transaction(function () use ($request, $posUser, $isSpv, $isCashier, $isMultiOutlet, $primaryOutletId) {
