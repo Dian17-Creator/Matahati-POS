@@ -13,5 +13,10 @@
             @if(request()->routeIs('settings.pos.receipt*')) style="background-color: #fff1f2; color: #b63352;" @endif>
             Catatan Resi
         </a>
+        <a href="{{ route('settings.pos.pass-key') }}"
+            class="list-group-item list-group-item-action border-0 py-2 px-3 {{ request()->routeIs('settings.pos.pass-key*') ? 'fw-semibold' : '' }}"
+            @if(request()->routeIs('settings.pos.pass-key*')) style="background-color: #fff1f2; color: #b63352;" @endif>
+            POS Pass Key
+        </a>
     </div>
 </div>
