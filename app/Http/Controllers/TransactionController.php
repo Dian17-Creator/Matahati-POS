@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\MposPassKeySetting;
 use App\Models\MposProduct;
 use App\Models\MposSalesD;
 use App\Models\MposSalesH;
@@ -10,9 +11,11 @@ use App\Models\MposSalesoffH;
 use App\Models\MposShift;
 use App\Models\MposTaxSetting;
 use App\Models\MposUser;
+use App\Models\MposUserSpv;
 use App\Models\Muser;
 use App\Services\RecipeStockService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
@@ -415,6 +418,13 @@ class TransactionController extends Controller
         }
 
         $outletId = (int) $validated['nid_outlet'];
+
+        if (strtoupper((string) ($validated['cstatus'] ?? '')) === MposSalesH::STATUS_CANCELLED) {
+            $passKeyError = $this->validateCashierPassKey($request, $outletId, false);
+            if ($passKeyError) {
+                return $passKeyError;
+            }
+        }
 
         // 2. Resolve "Dilayani Oleh" (Served By) - nid_user from request if provided
         $nidUser = $loggedInMposUser->nid; // default to logged-in user
@@ -998,6 +1008,13 @@ class TransactionController extends Controller
                 ], 404);
             }
 
+            $isPaidOrder = in_array($transaction->cstatus, [MposSalesH::STATUS_PAID, MposSalesH::STATUS_COMPLETED], true);
+            $passKeyError = $this->validateCashierPassKey($request, (int) $transaction->nid_outlet, $isPaidOrder);
+            if ($passKeyError) {
+                DB::rollBack();
+                return $passKeyError;
+            }
+
             $headerClass = $this->headerClassFor($transaction);
             $detailClass = $this->detailClassFor($transaction);
 
@@ -1144,6 +1161,13 @@ class TransactionController extends Controller
                     'success' => false,
                     'message' => 'Transaksi tidak ditemukan',
                 ], 404);
+            }
+
+            $isPaidOrder = in_array($transaction->cstatus, [MposSalesH::STATUS_PAID, MposSalesH::STATUS_COMPLETED], true);
+            $passKeyError = $this->validateCashierPassKey($request, (int) $transaction->nid_outlet, $isPaidOrder);
+            if ($passKeyError) {
+                DB::rollBack();
+                return $passKeyError;
             }
 
             $headerClass = $this->headerClassFor($transaction);
@@ -1339,6 +1363,13 @@ class TransactionController extends Controller
                     'success' => false,
                     'message' => 'Transaksi tidak ditemukan',
                 ], 404);
+            }
+
+            $isPaidOrder = in_array($transaction->cstatus, [MposSalesH::STATUS_PAID, MposSalesH::STATUS_COMPLETED], true);
+            $passKeyError = $this->validateCashierPassKey($request, (int) $transaction->nid_outlet, $isPaidOrder);
+            if ($passKeyError) {
+                DB::rollBack();
+                return $passKeyError;
             }
 
             $headerClass = $this->headerClassFor($transaction);
@@ -1656,5 +1687,86 @@ class TransactionController extends Controller
                 'error' => config('app.debug') ? $e->getMessage() : null,
             ], 500);
         }
+    }
+
+    /**
+     * Resolve user POS dan status akses SPV dari request API.
+     *
+     * @return array{mposUser: ?MposUser, hasSpvAccess: bool}
+     */
+    protected function resolveAuthenticatedMposUser(Request $request): array
+    {
+        $authUser = $request->user() ?? Auth::user();
+
+        if (! $authUser) {
+            $bearer = $request->bearerToken();
+            if ($bearer && str_starts_with($bearer, 'logged_in_')) {
+                $userId = (int) substr($bearer, strlen('logged_in_'));
+                $authUser = Muser::find($userId);
+            }
+        }
+
+        if (! $authUser) {
+            return ['mposUser' => null, 'hasSpvAccess' => false];
+        }
+
+        $userId = $authUser->nid ?? $authUser->id;
+
+        return [
+            'mposUser' => MposUser::where('nid_user', $userId)->first(),
+            'hasSpvAccess' => MposUserSpv::where('nid_user', $userId)->exists(),
+        ];
+    }
+
+    /**
+     * Validasi POS Pass Key khusus untuk user level Kasir (bukan Owner/SPV).
+     */
+    protected function validateCashierPassKey(Request $request, int $outletId, bool $isPaidOrder): ?JsonResponse
+    {
+        $authData = $this->resolveAuthenticatedMposUser($request);
+        $mposUser = $authData['mposUser'];
+        $hasSpvAccess = $authData['hasSpvAccess'];
+
+        $isPureCashier = $mposUser
+            && (bool) $mposUser->fcashier
+            && ! (bool) $mposUser->fowner
+            && ! (bool) $mposUser->fspv
+            && ! $hasSpvAccess;
+
+        if (! $isPureCashier) {
+            return null;
+        }
+
+        $setting = MposPassKeySetting::getForOutlet($outletId);
+        if (! $setting) {
+            return null;
+        }
+
+        $isActive = $isPaidOrder
+            ? (bool) $setting->bpasskey_paid_active
+            : (bool) $setting->bpasskey_unpaid_active;
+
+        if (! $isActive) {
+            return null;
+        }
+
+        $expectedKey = trim((string) ($isPaidOrder ? $setting->cpasskey_paid : $setting->cpasskey_unpaid));
+        $inputKey = trim((string) $request->input('pass_key', ''));
+
+        if ($inputKey === '') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pass Key wajib diisi untuk melakukan aksi ini.',
+            ], 422);
+        }
+
+        if (! hash_equals($expectedKey, $inputKey)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pass Key salah. Silakan periksa kembali kode otorisasi Anda.',
+            ], 403);
+        }
+
+        return null;
     }
 }

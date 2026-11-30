@@ -231,6 +231,8 @@ Route::middleware(['auth', 'prevent.cashier.write'])->group(function () {
         Route::put('tax', [\App\Http\Controllers\Settings\TaxSettingWebController::class, 'update'])->name('tax.update');
         Route::get('pos/receipt', [\App\Http\Controllers\Settings\TaxSettingWebController::class, 'receipt'])->name('pos.receipt');
         Route::put('pos/receipt', [\App\Http\Controllers\Settings\TaxSettingWebController::class, 'updateReceipt'])->name('pos.receipt.update');
+        Route::get('pos/pass-key', [\App\Http\Controllers\Settings\PosPassKeyController::class, 'index'])->name('pos.pass-key');
+        Route::put('pos/pass-key', [\App\Http\Controllers\Settings\PosPassKeyController::class, 'update'])->name('pos.pass-key.update');
         Route::get('pos/food-delivery', [\App\Http\Controllers\Settings\FoodDeliverySettingController::class, 'index'])->name('pos.food-delivery');
         Route::post('pos/food-delivery/import', [\App\Http\Controllers\Settings\FoodDeliverySettingController::class, 'importAll'])->name('pos.food-delivery.import-all');
         Route::get('pos/food-delivery/{platform}', [\App\Http\Controllers\Settings\FoodDeliverySettingController::class, 'show'])->name('pos.food-delivery.show');
