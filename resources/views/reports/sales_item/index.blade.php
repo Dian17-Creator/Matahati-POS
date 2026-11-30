@@ -223,6 +223,18 @@
 @endpush
 
 @section('content')
+@if(session('import_issues') && count(session('import_issues')) > 0)
+<div class="alert alert-warning alert-dismissible fade show mb-3 d-print-none" role="alert">
+    <div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle me-1"></i> Detail Baris Import yang Dilewati ({{ count(session('import_issues')) }}):</div>
+    <ul class="mb-0 ps-3 small" style="max-height: 200px; overflow-y: auto;">
+        @foreach(session('import_issues') as $issue)
+        <li>Baris {{ $issue['row'] ?? '-' }} ({{ $issue['order_no'] ?? '-' }} - {{ $issue['item'] ?? '-' }}): {{ $issue['message'] ?? '' }}</li>
+        @endforeach
+    </ul>
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+</div>
+@endif
+
 <!-- Print Header (Hidden on Screen) -->
 <div class="d-none d-print-block mb-4">
     <div class="d-flex justify-content-between align-items-start">

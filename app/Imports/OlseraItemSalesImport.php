@@ -15,10 +15,11 @@ use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Concerns\ToCollection;
+use Maatwebsite\Excel\Concerns\WithCalculatedFormulas;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 
-class OlseraItemSalesImport implements ToCollection, WithHeadingRow
+class OlseraItemSalesImport implements ToCollection, WithHeadingRow, WithCalculatedFormulas
 {
     protected int $outletId;
     protected ?int $importingUserId;
@@ -80,7 +81,7 @@ class OlseraItemSalesImport implements ToCollection, WithHeadingRow
 
         // 2. Preload existing orders for this outlet (both OLSERA and non-OLSERA to detect conflicts)
         $existingHeaders = $headerModel::where('nid_outlet', $this->outletId)
-            ->get(['nid', 'cnotransaction', 'dtransaction', 'ngrandtotal', 'cstatus', 'csource'])
+            ->get(['nid', 'cnotransaction', 'dtransaction', 'ngrandtotal', 'ntotal_cost', 'ntotal_profit', 'cstatus', 'csource'])
             ->keyBy(function ($item) {
                 return $this->normalizeWhitespace((string) $item->cnotransaction);
             });
@@ -96,6 +97,8 @@ class OlseraItemSalesImport implements ToCollection, WithHeadingRow
 
         // Group rows by order_no to maintain 1 header to many details relationship
         $groupedOrders = [];
+        /** @var array<string, bool> $ordersWithSkippedRows */
+        $ordersWithSkippedRows = [];
 
         foreach ($rows as $index => $row) {
             $rowNum = $index + 2; // +1 zero index, +1 header row
@@ -151,6 +154,7 @@ class OlseraItemSalesImport implements ToCollection, WithHeadingRow
             $qty = $this->parseStrictPositiveInteger($rawQty);
 
             if ($qty === null) {
+                $ordersWithSkippedRows[$orderNo] = true;
                 $this->results['invalid_rows_count']++;
                 $this->results['issues'][] = [
                     'row' => $rowNum,
@@ -165,14 +169,20 @@ class OlseraItemSalesImport implements ToCollection, WithHeadingRow
             // Extract Item Price, Subtotal, Cost, Discount
             $price = $this->parseDecimal($this->extractField($normalizedRow, ['price', 'harga', 'unit_price', 'harga_satuan']), 0.0);
             $costPerUnit = $this->parseDecimal($this->extractField($normalizedRow, ['cost_perunit', 'costperunit', 'modal_satuan', 'cost', 'modal']), 0.0);
-            $rawAmount = $this->extractField($normalizedRow, ['amount', 'subtotal', 'total_harga']);
+            $rawAmount = $this->extractField($normalizedRow, ['amount', 'subtotal', 'total_harga', 'total_penjualan', 'total_amount']);
             $subtotalItem = $rawAmount !== null ? $this->parseDecimal($rawAmount, $qty * $price) : ($qty * $price);
-            
+            if ($price <= 0 && $subtotalItem > 0) {
+                $price = $subtotalItem / $qty;
+            }
+
             $rawDiscount = $this->extractField($normalizedRow, ['discount_amount', 'discountamount', 'discount', 'diskon']);
             $discountItem = $this->parseDecimal($rawDiscount, 0.0);
 
-            $rawTotalCost = $this->extractField($normalizedRow, ['total_cost', 'totalcost', 'total_modal']);
+            $rawTotalCost = $this->extractField($normalizedRow, ['total_cost', 'totalcost', 'total_modal', 'modal_produk']);
             $totalCostItem = $rawTotalCost !== null ? $this->parseDecimal($rawTotalCost, $qty * $costPerUnit) : ($qty * $costPerUnit);
+            if ($costPerUnit <= 0 && $totalCostItem > 0) {
+                $costPerUnit = $totalCostItem / $qty;
+            }
 
             $rawProfit = $this->extractField($normalizedRow, ['profit', 'laba', 'profit_amount']);
             $profitItem = $rawProfit !== null ? $this->parseDecimal($rawProfit, ($subtotalItem - $discountItem) - $totalCostItem) : (($subtotalItem - $discountItem) - $totalCostItem);
@@ -186,6 +196,7 @@ class OlseraItemSalesImport implements ToCollection, WithHeadingRow
             $matchedProduct = $outletProducts->get($searchKey) ?? $allProducts->get($searchKey);
 
             if (!$matchedProduct) {
+                $ordersWithSkippedRows[$orderNo] = true;
                 $this->results['unmatched_products_count']++;
                 $this->results['issues'][] = [
                     'row' => $rowNum,
@@ -227,8 +238,10 @@ class OlseraItemSalesImport implements ToCollection, WithHeadingRow
 
             // Extract Status (paid)
             $rawPaid = $this->extractField($normalizedRow, ['paid', 'status', 'status_pembayaran']);
-            $cleanPaid = is_string($rawPaid) ? trim($rawPaid) : (string)$rawPaid;
-            if ($cleanPaid !== '1' && strtolower($cleanPaid) !== 'paid' && $cleanPaid !== '') {
+            $cleanPaid = strtolower(trim((string) $rawPaid));
+            $allowedPaidValues = ['', '1', 'paid', 'telah bayar', 'lunas', 'completed', 'selesai'];
+            if (!in_array($cleanPaid, $allowedPaidValues, true)) {
+                $ordersWithSkippedRows[$orderNo] = true;
                 // If paid status is explicitly not paid (e.g. 0 / unpaid / void)
                 $this->results['invalid_rows_count']++;
                 $this->results['issues'][] = [
@@ -350,16 +363,22 @@ class OlseraItemSalesImport implements ToCollection, WithHeadingRow
 
                 if ($order['action'] === 'ATTACH_DETAILS') {
                     $headerNid = $order['target_header_nid'];
+                    $existingHeader = $existingHeaders->get($order['order_no']);
+                    $hasSkippedItems = !empty($ordersWithSkippedRows[$order['order_no']]);
 
-                    $updateHeader = [
-                        'ntotal_cost' => $order['total_cost'],
-                        'ntotal_profit' => $order['total_profit'],
-                    ];
+                    $updateHeader = [];
+                    // Jangan timpa modal/laba header yang sudah ada dari Rincian Penjualan jika ada item yang terlewati
+                    if (!$hasSkippedItems || empty($existingHeader?->ntotal_cost)) {
+                        $updateHeader['ntotal_cost'] = $order['total_cost'];
+                        $updateHeader['ntotal_profit'] = $order['total_profit'];
+                    }
                     $nidPayment = $this->resolvePaymentNid($order['payment_mode'] ?? null, $allPayments);
                     if ($nidPayment) {
                         $updateHeader['nid_payment'] = $nidPayment;
                     }
-                    $headerModel::where('nid', $headerNid)->update($updateHeader);
+                    if (!empty($updateHeader)) {
+                        $headerModel::where('nid', $headerNid)->update($updateHeader);
+                    }
                 } else {
                     // CREATE_HEADER_AND_DETAILS
                     $cnote = !empty($order['notes']) ? $order['notes'] : null;
@@ -442,22 +461,10 @@ class OlseraItemSalesImport implements ToCollection, WithHeadingRow
 
     protected function parseStrictPositiveInteger(mixed $value): ?int
     {
-        if ($value === null || $value === '') {
-            return null;
-        }
+        $parsed = $this->parseDecimal($value, 0.0);
+        $intVal = (int) round($parsed);
 
-        if (is_numeric($value)) {
-            $intVal = (int) $value;
-            return $intVal > 0 ? $intVal : null;
-        }
-
-        $clean = preg_replace('/[^\d]/', '', (string)$value);
-        if ($clean !== '') {
-            $intVal = (int) $clean;
-            return $intVal > 0 ? $intVal : null;
-        }
-
-        return null;
+        return $intVal > 0 ? $intVal : null;
     }
 
     protected function parseDecimal(mixed $value, float $default = 0.0): float
@@ -466,12 +473,42 @@ class OlseraItemSalesImport implements ToCollection, WithHeadingRow
             return $default;
         }
 
-        if (is_numeric($value)) {
+        if (is_int($value) || is_float($value)) {
             return (float) $value;
         }
 
-        $clean = str_replace(['Rp', 'rp', ' ', ','], '', (string) $value);
-        return is_numeric($clean) ? (float) $clean : $default;
+        $str = trim(str_replace("\xC2\xA0", ' ', (string) $value));
+        if ($str === '') {
+            return $default;
+        }
+
+        $str = preg_replace('/^(rp\.?|idr)\s*/i', '', $str) ?? $str;
+        $str = str_replace(' ', '', $str);
+
+        if (is_numeric($str)) {
+            return (float) $str;
+        }
+
+        // Format ribuan Indonesia: 19.000 atau 1.200.000 atau 19.000,50
+        if (preg_match('/^-?\d{1,3}(\.\d{3})+(,\d+)?$/', $str)) {
+            $normalized = str_replace('.', '', $str);
+            $normalized = str_replace(',', '.', $normalized);
+            return is_numeric($normalized) ? (float) $normalized : $default;
+        }
+
+        // Format ribuan Inggris: 19,000 atau 1,200,000 atau 19,000.50
+        if (preg_match('/^-?\d{1,3}(,\d{3})+(\.\d+)?$/', $str)) {
+            $normalized = str_replace(',', '', $str);
+            return is_numeric($normalized) ? (float) $normalized : $default;
+        }
+
+        // Format koma desimal sederhana: 12,5
+        if (preg_match('/^-?\d+,\d+$/', $str)) {
+            $normalized = str_replace(',', '.', $str);
+            return is_numeric($normalized) ? (float) $normalized : $default;
+        }
+
+        return $default;
     }
 
     protected function parseDateTime(mixed $rawDate, mixed $rawTime): ?Carbon
