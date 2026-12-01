@@ -174,7 +174,9 @@ class OlseraItemSalesImport implements ToCollection, WithHeadingRow, WithCalcula
             $costPerUnit = $this->parseDecimal($this->extractField($normalizedRow, ['cost_perunit', 'costperunit', 'modal_satuan', 'cost', 'modal']), 0.0);
             $rawAmount = $this->extractField($normalizedRow, ['amount', 'subtotal', 'total_harga', 'total_penjualan', 'total_amount']);
             $subtotalItem = $rawAmount !== null ? $this->parseDecimal($rawAmount, $qty * $price) : ($qty * $price);
-            if ($price <= 0 && $subtotalItem > 0) {
+            if ($rawAmount !== null && $qty > 0) {
+                $price = $subtotalItem / $qty;
+            } elseif ($price <= 0 && $subtotalItem > 0) {
                 $price = $subtotalItem / $qty;
             }
 
