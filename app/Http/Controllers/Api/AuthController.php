@@ -23,8 +23,17 @@ class AuthController extends Controller
         ]);
 
         $loginInput = $request->cemail;
-        $attemptSuccess = Auth::attempt(['cemail' => $loginInput, 'password' => $request->cpassword])
-            || Auth::attempt(['cusername' => $loginInput, 'password' => $request->cpassword]);
+        $attemptSuccess = false;
+
+        try {
+            $attemptSuccess = Auth::attempt(['cemail' => $loginInput, 'password' => $request->cpassword])
+                || Auth::attempt(['cname' => $loginInput, 'password' => $request->cpassword]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Kata sandi salah. Silakan coba lagi.',
+            ], 401);
+        }
 
         if ($attemptSuccess) {
             $user = Auth::user();
