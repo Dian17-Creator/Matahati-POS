@@ -21,6 +21,18 @@ class ShiftController extends Controller
      */
     protected function getMposUser(Request $request)
     {
+        // 1. Check if 'nid_user' or 'user_id' is explicitly passed in request
+        $nidUser = $request->input('nid_user') ?? $request->input('user_id');
+        if ($nidUser) {
+            $mposUser = MposUser::where('nid_user', $nidUser)->first()
+                ?? MposUser::where('nid', $nidUser)->first()
+                ?? MposUser::where('id', $nidUser)->first();
+            if ($mposUser) {
+                return $mposUser;
+            }
+        }
+
+        // 2. Fallback to authenticated Bearer token user
         $authUser = null;
 
         try {
@@ -43,15 +55,6 @@ class ShiftController extends Controller
 
         if ($authUser) {
             $mposUser = MposUser::where('nid_user', $authUser->nid ?? $authUser->id)->first();
-            if ($mposUser) {
-                return $mposUser;
-            }
-        }
-
-        // Fallback: check input parameter 'nid_user' or 'user_id'
-        $nidUser = $request->input('nid_user') ?? $request->input('user_id');
-        if ($nidUser) {
-            $mposUser = MposUser::where('nid_user', $nidUser)->first() ?? MposUser::where('nid', $nidUser)->first();
             if ($mposUser) {
                 return $mposUser;
             }
