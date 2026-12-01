@@ -102,6 +102,7 @@ class PosUserController extends Controller
                 'nid_outlet' => $posUser->nid_outlet,
                 'name' => $posUser->user->cname ?? $posUser->user->name ?? 'Unknown',
                 'username' => $posUser->user->cusername ?? $posUser->user->username ?? '',
+                'email' => $posUser->user->cemail ?? $posUser->user->email ?? '',
                 'role_owner' => (bool) $posUser->fowner,
                 'role_spv' => (bool) $posUser->fspv,
                 'role_cashier' => (bool) $posUser->fcashier,
