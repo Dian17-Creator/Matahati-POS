@@ -18,11 +18,15 @@ class AuthController extends Controller
     public function login(Request $request)
     {
         $request->validate([
-            'cemail' => ['required', 'email'],
+            'cemail' => ['required'],
             'cpassword' => ['required'],
         ]);
 
-        if (Auth::attempt(['cemail' => $request->cemail, 'password' => $request->cpassword])) {
+        $loginInput = $request->cemail;
+        $attemptSuccess = Auth::attempt(['cemail' => $loginInput, 'password' => $request->cpassword])
+            || Auth::attempt(['cusername' => $loginInput, 'password' => $request->cpassword]);
+
+        if ($attemptSuccess) {
             $user = Auth::user();
 
             // Check mpos_user or mpos_user_spv
