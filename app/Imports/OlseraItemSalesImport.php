@@ -260,7 +260,7 @@ class OlseraItemSalesImport implements ToCollection, WithHeadingRow, WithCalcula
             }
 
             // Customer and Cashier Metadata
-            $servedBy = trim((string) $this->extractField($normalizedRow, ['served_by', 'servedby', 'kasir', 'sales_name']));
+            $servedBy = trim((string) $this->extractField($normalizedRow, ['penjualan_oleh', 'served_by', 'servedby', 'kasir', 'sales_name', 'sales_by']));
             $customerName = trim((string) $this->extractField($normalizedRow, ['customer_name', 'customername', 'pelanggan', 'customer']));
             $rawNotes = $this->extractField($normalizedRow, ['notes_order', 'notesorder', 'notes', 'catatan', 'keterangan']);
             $rawPaymentMode = trim((string) $this->extractField($normalizedRow, ['payment_type', 'paymenttype', 'payment_mode', 'paymentmode', 'metode_pembayaran', 'cara_bayar', 'payment_method', 'paymentmethod']));
@@ -391,6 +391,12 @@ class OlseraItemSalesImport implements ToCollection, WithHeadingRow, WithCalcula
                     if ($nidPayment) {
                         $updateHeader['nid_payment'] = $nidPayment;
                     }
+                    if ($order['action'] === 'REPLACE_DETAILS' && strtoupper((string) ($existingHeader?->csource ?? '')) === 'OLSERA' && !empty($order['served_by'])) {
+                        $resolvedCashierId = $this->resolveCashierUserId($order['served_by']);
+                        if ($resolvedCashierId) {
+                            $updateHeader['nid_user'] = $resolvedCashierId;
+                        }
+                    }
                     if (!empty($updateHeader)) {
                         $headerModel::where('nid', $headerNid)->update($updateHeader);
                     }
@@ -398,12 +404,13 @@ class OlseraItemSalesImport implements ToCollection, WithHeadingRow, WithCalcula
                     // CREATE_HEADER_AND_DETAILS
                     $cnote = !empty($order['notes']) ? $order['notes'] : null;
                     $nidPayment = $this->resolvePaymentNid($order['payment_mode'] ?? null, $allPayments);
+                    $nidUser = $this->resolveCashierUserId($order['served_by'] ?? null);
 
                     $newHeader = $headerModel::create([
                         'cnotransaction' => $order['order_no'],
                         'dtransaction' => $order['dtransaction']->format('Y-m-d H:i:s'),
                         'nid_outlet' => $this->outletId,
-                        'nid_user' => $this->importingUserId,
+                        'nid_user' => $nidUser,
                         'nid_customer' => null,
                         'cname_customer' => !empty($order['customer_name']) ? $order['customer_name'] : 'Umum',
                         'nid_shift' => null,
@@ -635,5 +642,126 @@ class OlseraItemSalesImport implements ToCollection, WithHeadingRow, WithCalcula
         });
 
         return $matched?->nid;
+    }
+
+    /**
+     * Resolusi mpos_user.nid berdasarkan kolom "Penjualan Oleh" / "Served By" dari Olsera.
+     */
+    protected function resolveCashierUserId(?string $servedBy): ?int
+    {
+        $rawName = trim((string) preg_replace('/\s*\(.*?\)\s*/', ' ', (string) $servedBy));
+        $cleanServedBy = strtolower($rawName);
+
+        if ($cleanServedBy === '') {
+            return $this->importingUserId;
+        }
+
+        // 1. Cek kecocokan di mpos_user untuk outlet ini
+        $outletPosUsers = MposUser::with('user')
+            ->where('nid_outlet', $this->outletId)
+            ->get();
+
+        foreach ($outletPosUsers as $posUser) {
+            $u = $posUser->user;
+            if (!$u) {
+                continue;
+            }
+
+            $uName = strtolower(trim($u->cname ?? ''));
+            $uFull = strtolower(trim($u->cfullname ?? ''));
+
+            if ($uName === $cleanServedBy || $uFull === $cleanServedBy) {
+                return $posUser->nid;
+            }
+        }
+
+        // 2. Cek kecocokan di mpos_user lintas outlet
+        $allPosUsers = MposUser::with('user')->get();
+        foreach ($allPosUsers as $posUser) {
+            $u = $posUser->user;
+            if (!$u) {
+                continue;
+            }
+
+            $uName = strtolower(trim($u->cname ?? ''));
+            $uFull = strtolower(trim($u->cfullname ?? ''));
+
+            if ($uName === $cleanServedBy || $uFull === $cleanServedBy) {
+                if (!$this->isDryRun) {
+                    $outletUser = MposUser::firstOrCreate([
+                        'nid_user' => $posUser->nid_user,
+                        'nid_outlet' => $this->outletId,
+                    ], [
+                        'fcashier' => 1,
+                    ]);
+                    return $outletUser->nid;
+                }
+                return $posUser->nid;
+            }
+        }
+
+        // 3. Cek kecocokan di tabel master muser (exact, contains, lalu fuzzy >= 75%)
+        $allMusers = DB::table('muser')->get(['nid', 'cname', 'cfullname']);
+        $matchedMuser = null;
+
+        foreach ($allMusers as $u) {
+            $uName = strtolower(trim($u->cname ?? ''));
+            $uFull = strtolower(trim($u->cfullname ?? ''));
+
+            if ($uName === $cleanServedBy || $uFull === $cleanServedBy) {
+                $matchedMuser = $u;
+                break;
+            }
+        }
+
+        if (!$matchedMuser) {
+            foreach ($allMusers as $u) {
+                $uName = strtolower(trim($u->cname ?? ''));
+                $uFull = strtolower(trim($u->cfullname ?? ''));
+
+                if ($uName !== '' && (str_contains($cleanServedBy, $uName) || str_contains($uName, $cleanServedBy))) {
+                    $matchedMuser = $u;
+                    break;
+                }
+                if ($uFull !== '' && (str_contains($cleanServedBy, $uFull) || str_contains($uFull, $cleanServedBy))) {
+                    $matchedMuser = $u;
+                    break;
+                }
+            }
+        }
+
+        if (!$matchedMuser) {
+            $bestPercent = 0;
+            foreach ($allMusers as $u) {
+                $uName = strtolower(trim($u->cname ?? ''));
+                if ($uName !== '') {
+                    similar_text($cleanServedBy, $uName, $percent);
+                    if ($percent > $bestPercent && $percent >= 75) {
+                        $bestPercent = $percent;
+                        $matchedMuser = $u;
+                    }
+                }
+            }
+        }
+
+        if ($matchedMuser) {
+            if (!$this->isDryRun) {
+                $posUser = MposUser::firstOrCreate([
+                    'nid_user' => $matchedMuser->nid,
+                    'nid_outlet' => $this->outletId,
+                ], [
+                    'fcashier' => 1,
+                ]);
+                return $posUser->nid;
+            }
+
+            $existing = MposUser::where('nid_user', $matchedMuser->nid)
+                ->where('nid_outlet', $this->outletId)
+                ->first();
+
+            return $existing ? $existing->nid : $this->importingUserId;
+        }
+
+        return $this->importingUserId;
     }
 }
