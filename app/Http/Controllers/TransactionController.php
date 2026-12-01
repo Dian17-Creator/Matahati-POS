@@ -1025,7 +1025,14 @@ class TransactionController extends Controller
                 ], 422);
             }
 
-            $alreadyReversed = $headerClass::where('nid_parent_transaction', $transaction->nid)->exists();
+            $alreadyReversed = $headerClass::where('nid_parent_transaction', $transaction->nid)
+                ->where(function ($q) {
+                    $q->where('cnotransaction', 'LIKE', '%-VOID')
+                      ->orWhere('cnotransaction', 'LIKE', '%-REFUND')
+                      ->orWhere('cstatus', MposSalesH::STATUS_VOID)
+                      ->orWhere('cstatus', MposSalesH::STATUS_REFUND);
+                })
+                ->exists();
             if ($alreadyReversed) {
                 return response()->json([
                     'success' => false,
@@ -1180,7 +1187,14 @@ class TransactionController extends Controller
                 ], 422);
             }
 
-            $alreadyReversed = $headerClass::where('nid_parent_transaction', $transaction->nid)->exists();
+            $alreadyReversed = $headerClass::where('nid_parent_transaction', $transaction->nid)
+                ->where(function ($q) {
+                    $q->where('cnotransaction', 'LIKE', '%-VOID')
+                      ->orWhere('cnotransaction', 'LIKE', '%-REFUND')
+                      ->orWhere('cstatus', MposSalesH::STATUS_VOID)
+                      ->orWhere('cstatus', MposSalesH::STATUS_REFUND);
+                })
+                ->exists();
             if ($alreadyReversed) {
                 return response()->json([
                     'success' => false,
