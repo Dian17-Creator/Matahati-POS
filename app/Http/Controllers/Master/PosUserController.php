@@ -121,7 +121,8 @@ class PosUserController extends Controller
     {
         $isSpv = $request->has('fspv');
         $isCashier = $request->has('fcashier');
-        $isMultiOutlet = $isSpv || $isCashier;
+        $isCaptain = $request->has('fcaptain');
+        $isMultiOutlet = $isSpv || $isCashier || $isCaptain;
 
         if ($isMultiOutlet) {
             $request->validate([
@@ -134,18 +135,21 @@ class PosUserController extends Controller
             ]);
 
             $existingMultiUser = MposUser::where('nid_user', $request->nid_user)
-                ->where(function ($q) use ($isSpv, $isCashier) {
+                ->where(function ($q) use ($isSpv, $isCashier, $isCaptain) {
                     if ($isSpv) {
                         $q->orWhere('fspv', 1);
                     }
                     if ($isCashier) {
                         $q->orWhere('fcashier', 1);
                     }
+                    if ($isCaptain) {
+                        $q->orWhere('fcaptain', 1);
+                    }
                 })
                 ->first();
             if ($existingMultiUser) {
                 return redirect()->back()
-                    ->withErrors(['nid_user' => 'Pengguna ini sudah terdaftar sebagai SPV/Kasir. Silakan edit data tersebut.'])
+                    ->withErrors(['nid_user' => 'Pengguna ini sudah terdaftar sebagai SPV/Captain/Kasir. Silakan edit data tersebut.'])
                     ->withInput();
             }
 
@@ -200,7 +204,8 @@ class PosUserController extends Controller
         $posUser = MposUser::findOrFail($id);
         $isSpv = $request->has('fspv');
         $isCashier = $request->has('fcashier');
-        $isMultiOutlet = $isSpv || $isCashier;
+        $isCaptain = $request->has('fcaptain');
+        $isMultiOutlet = $isSpv || $isCashier || $isCaptain;
 
         if ($isMultiOutlet) {
             $request->validate([
@@ -273,10 +278,22 @@ class PosUserController extends Controller
     {
         $posUser = MposUser::findOrFail($id);
 
-        DB::transaction(function () use ($posUser) {
-            MposUserSpv::where('nid_user', $posUser->nid_user)->delete();
-            $posUser->delete();
-        });
+        try {
+            DB::transaction(function () use ($posUser) {
+                MposUserSpv::where('nid_user', $posUser->nid_user)->delete();
+                $posUser->delete();
+            });
+        } catch (\Illuminate\Database\QueryException $e) {
+            $sqlState = $e->errorInfo[0] ?? '';
+            $driverCode = (int) ($e->errorInfo[1] ?? 0);
+
+            if ($sqlState === '23000' || $driverCode === 1451) {
+                return redirect()->route('pos-users.index')
+                    ->withErrors(['delete' => 'Pengguna POS ini tidak dapat dihapus karena sudah memiliki riwayat transaksi atau shift.']);
+            }
+
+            throw $e;
+        }
 
         return redirect()->route('pos-users.index')
             ->with('success', 'Pengguna POS berhasil dihapus.');

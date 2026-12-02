@@ -209,7 +209,7 @@
 
                     if (isset($pu->merged_outlet_names) && $pu->merged_outlet_names->isNotEmpty()) {
                         $outletText = $pu->merged_outlet_names->implode(', ');
-                    } elseif (($pu->fspv || $pu->fcashier) && $pu->spvOutlets->isNotEmpty()) {
+                    } elseif (($pu->fspv || $pu->fcashier || $pu->fcaptain) && $pu->spvOutlets->isNotEmpty()) {
                         $outletNames = $pu->spvOutlets
                             ->map(fn ($so) => $so->outlet?->cname)
                             ->filter()
@@ -327,8 +327,9 @@
                                 <div class="text-muted small">Aktifkan untuk akses multi-outlet supervisi.</div>
                             </div>
                             <div class="form-check form-switch mb-2">
-                                <input class="form-check-input" type="checkbox" role="switch" id="fcaptain_{{ $pu->nid }}" name="fcaptain" value="1" {{ (old('modal_id') == $pu->nid ? old('fcaptain') : $pu->fcaptain) ? 'checked' : '' }}>
+                                <input class="form-check-input fcaptain-switch multi-outlet-switch" type="checkbox" role="switch" id="fcaptain_{{ $pu->nid }}" name="fcaptain" value="1" data-modal="{{ $pu->nid }}" {{ (old('modal_id') == $pu->nid ? old('fcaptain') : $pu->fcaptain) ? 'checked' : '' }}>
                                 <label class="form-check-label" for="fcaptain_{{ $pu->nid }}">CAPTAIN (Kapten)</label>
+                                <div class="text-muted small">Mendukung akses multi-outlet captain.</div>
                             </div>
                             <div class="form-check form-switch mb-0">
                                 <input class="form-check-input fcashier-switch multi-outlet-switch" type="checkbox" role="switch" id="fcashier_{{ $pu->nid }}" name="fcashier" value="1" data-modal="{{ $pu->nid }}" {{ (old('modal_id') == $pu->nid ? old('fcashier') : $pu->fcashier) ? 'checked' : '' }}>
@@ -341,7 +342,8 @@
                         @php
                             $isSpv = old('modal_id') == $pu->nid ? (bool) old('fspv') : (bool) $pu->fspv;
                             $isCashier = old('modal_id') == $pu->nid ? (bool) old('fcashier') : (bool) $pu->fcashier;
-                            $isMultiOutlet = $isSpv || $isCashier;
+                            $isCaptain = old('modal_id') == $pu->nid ? (bool) old('fcaptain') : (bool) $pu->fcaptain;
+                            $isMultiOutlet = $isSpv || $isCashier || $isCaptain;
                             $userSpvOutletIds = old('modal_id') == $pu->nid && is_array(old('outlet_ids'))
                                 ? old('outlet_ids')
                                 : ($pu->merged_outlet_ids ?? $pu->spvOutlets->pluck('nid_outlet')->toArray());
@@ -463,7 +465,8 @@
                             @php
                                 $isCreateSpv = old('modal_id') == 'create' && old('fspv');
                                 $isCreateCashier = old('modal_id') == 'create' && old('fcashier');
-                                $isCreateMultiOutlet = $isCreateSpv || $isCreateCashier;
+                                $isCreateCaptain = old('modal_id') == 'create' && old('fcaptain');
+                                $isCreateMultiOutlet = $isCreateSpv || $isCreateCashier || $isCreateCaptain;
                                 $createOutletIds = (old('modal_id') == 'create' && is_array(old('outlet_ids'))) ? old('outlet_ids') : [];
                             @endphp
                             <input class="form-check-input create-role-switch fspv-switch multi-outlet-switch" type="checkbox" role="switch" id="fspv" name="fspv" value="1" data-modal="create" {{ $isCreateSpv ? 'checked' : '' }}>
@@ -473,8 +476,9 @@
                             <div class="text-muted small">Aktifkan untuk supervisi multi-outlet.</div>
                         </div>
                         <div class="form-check form-switch mb-2">
-                            <input class="form-check-input create-role-switch" type="checkbox" role="switch" id="fcaptain" name="fcaptain" value="1" {{ old('modal_id') == 'create' && old('fcaptain') ? 'checked' : '' }}>
+                            <input class="form-check-input create-role-switch fcaptain-switch multi-outlet-switch" type="checkbox" role="switch" id="fcaptain" name="fcaptain" value="1" data-modal="create" {{ $isCreateCaptain ? 'checked' : '' }}>
                             <label class="form-check-label" for="fcaptain">CAPTAIN (Kapten)</label>
+                            <div class="text-muted small">Mendukung akses multi-outlet captain.</div>
                         </div>
                         <div class="form-check form-switch mb-0">
                             <input class="form-check-input create-role-switch fcashier-switch multi-outlet-switch" type="checkbox" role="switch" id="fcashier" name="fcashier" value="1" data-modal="create" {{ $isCreateCashier ? 'checked' : '' }}>
