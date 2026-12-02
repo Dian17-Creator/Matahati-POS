@@ -34,6 +34,18 @@ class MposUser extends Model
         ];
     }
 
+    protected $appends = ['cname', 'name'];
+
+    public function getCnameAttribute(): ?string
+    {
+        return $this->user->cname ?? $this->user->name ?? null;
+    }
+
+    public function getNameAttribute(): ?string
+    {
+        return $this->user->cname ?? $this->user->name ?? null;
+    }
+
     public function user()
     {
         return $this->belongsTo(
