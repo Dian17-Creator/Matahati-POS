@@ -22,29 +22,29 @@ class PosUserController extends Controller
 
         $mergeRoleItems = function (string $roleKey) use ($posUsers) {
             return $posUsers
-                ->filter(fn (MposUser $pu): bool => (bool) $pu->{$roleKey})
+                ->filter(fn(MposUser $pu): bool => (bool) $pu->{$roleKey})
                 ->groupBy('nid_user')
                 ->map(function ($userRows) {
                     /** @var MposUser $primary */
                     $primary = $userRows->first();
 
                     $spvOutlets = $userRows
-                        ->flatMap(fn (MposUser $row) => $row->spvOutlets)
+                        ->flatMap(fn(MposUser $row) => $row->spvOutlets)
                         ->unique('nid_outlet')
                         ->values();
 
                     if ($spvOutlets->isNotEmpty()) {
-                        $mergedOutlets = $spvOutlets->map(fn ($so) => $so->outlet)->filter();
+                        $mergedOutlets = $spvOutlets->map(fn($so) => $so->outlet)->filter();
                     } else {
-                        $mergedOutlets = $userRows->map(fn (MposUser $row) => $row->outlet)->filter();
+                        $mergedOutlets = $userRows->map(fn(MposUser $row) => $row->outlet)->filter();
                     }
 
                     $primary->merged_outlet_names = $mergedOutlets->pluck('cname')->filter()->unique()->values();
                     $primary->merged_outlet_ids = $mergedOutlets->pluck('nid')->filter()->unique()->values()->toArray();
-                    $primary->fowner = $userRows->contains(fn (MposUser $r) => (bool) $r->fowner) ? 1 : 0;
-                    $primary->fspv = $userRows->contains(fn (MposUser $r) => (bool) $r->fspv) ? 1 : 0;
-                    $primary->fcaptain = $userRows->contains(fn (MposUser $r) => (bool) $r->fcaptain) ? 1 : 0;
-                    $primary->fcashier = $userRows->contains(fn (MposUser $r) => (bool) $r->fcashier) ? 1 : 0;
+                    $primary->fowner = $userRows->contains(fn(MposUser $r) => (bool) $r->fowner) ? 1 : 0;
+                    $primary->fspv = $userRows->contains(fn(MposUser $r) => (bool) $r->fspv) ? 1 : 0;
+                    $primary->fcaptain = $userRows->contains(fn(MposUser $r) => (bool) $r->fcaptain) ? 1 : 0;
+                    $primary->fcashier = $userRows->contains(fn(MposUser $r) => (bool) $r->fcashier) ? 1 : 0;
 
                     return $primary;
                 })
@@ -89,9 +89,9 @@ class PosUserController extends Controller
         if ($outletId) {
             $query->where(function ($q) use ($outletId) {
                 $q->where('nid_outlet', $outletId)
-                  ->orWhereHas('spvOutlets', function ($spvQ) use ($outletId) {
-                      $spvQ->where('nid_outlet', $outletId);
-                  });
+                    ->orWhereHas('spvOutlets', function ($spvQ) use ($outletId) {
+                        $spvQ->where('nid_outlet', $outletId);
+                    });
             });
         }
 

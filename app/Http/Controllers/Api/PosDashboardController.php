@@ -151,10 +151,8 @@ class PosDashboardController extends Controller
                 }
 
                 $groupItems = $itemsQuery
-                    ->selectRaw("COALESCE(NULLIF(TRIM({$detailTable}.cname), ''), mpos_product.cname) as name")
-                    ->selectRaw("SUM({$detailTable}.nqty) as qty")
-                    ->selectRaw("SUM({$detailTable}.nsubtotal) as total")
-                    ->groupBy(DB::raw("COALESCE(NULLIF(TRIM({$detailTable}.cname), ''), mpos_product.cname)"))
+                    ->selectRaw("mpos_product.nid, COALESCE(NULLIF(TRIM({$detailTable}.cname), ''), mpos_product.cname) as name, SUM({$detailTable}.nqty) as qty, SUM({$detailTable}.nsubtotal) as total")
+                    ->groupBy('mpos_product.nid', DB::raw("{$detailTable}.cname"), 'mpos_product.cname')
                     ->havingRaw('qty > 0')
                     ->orderBy('qty', 'desc')
                     ->get()

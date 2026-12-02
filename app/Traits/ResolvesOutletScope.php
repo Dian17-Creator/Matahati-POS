@@ -155,15 +155,9 @@ trait ResolvesOutletScope
         }
 
         $mposUser = $this->getAuthenticatedMposUser();
-
-        // 1. If user is Captain only (strictly assigned to 1 outlet in mpos_user)
-        if ($mposUser && !$mposUser->fowner && !$mposUser->fspv && !$mposUser->fcashier && $mposUser->fcaptain) {
-            return !empty($mposUser->nid_outlet) ? [(int) $mposUser->nid_outlet] : [];
-        }
-
         $outletIds = [];
 
-        // 2. From mpos_user_spv (for SPV multi-outlet assignments)
+        // 1. From mpos_user_spv (for multi-outlet assignments: SPV, Captain, Cashier)
         $spvOutlets = \App\Models\MposUserSpv::where('nid_user', $user->nid ?? $user->id)
             ->pluck('nid_outlet')
             ->filter()
@@ -204,11 +198,6 @@ trait ResolvesOutletScope
             return false;
         }
 
-        $mposUser = $this->getAuthenticatedMposUser();
-        if ($mposUser && (int) $mposUser->fcaptain === 1 && !(int) $mposUser->fspv && !(int) $mposUser->fcashier) {
-            return true;
-        }
-
         if ($this->isSpvUser()) {
             return false;
         }
@@ -224,11 +213,6 @@ trait ResolvesOutletScope
     {
         if ($this->isSuperAdminUser()) {
             return false;
-        }
-
-        $mposUser = $this->getAuthenticatedMposUser();
-        if ($mposUser && (int) $mposUser->fcaptain === 1 && !(int) $mposUser->fspv && !(int) $mposUser->fcashier) {
-            return true;
         }
 
         if ($this->isSpvUser()) {
