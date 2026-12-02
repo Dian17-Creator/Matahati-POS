@@ -352,7 +352,7 @@ class ShiftController extends Controller
             ], 401);
         }
 
-        $query = MposShift::with(['outlet'])
+        $query = MposShift::with(['outlet', 'user.user'])
             ->where('cstatus', 'CLOSED');
 
         if ($request->filled('nid_user') || $request->filled('user_id')) {
@@ -365,7 +365,11 @@ class ShiftController extends Controller
         }
 
         if ($request->filled('date')) {
-            $query->whereDate('dopened_at', $request->input('date'));
+            $dateStr = $request->input('date');
+            $query->where(function ($q) use ($dateStr) {
+                $q->whereDate('dopened_at', $dateStr)
+                  ->orWhereDate('dclosed_at', $dateStr);
+            });
         }
 
         $query->orderBy('dopened_at', 'desc');
