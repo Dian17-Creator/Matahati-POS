@@ -159,12 +159,18 @@ class SalesController extends Controller
             'posUser.user',
         ];
 
+        $baseId = (string) preg_replace('/-(VOID|REFUND)(-\d+)?$/i', '', trim($id));
+
         if ($category === 'OFFLINE') {
             $candidates = [MposSalesoffH::class, MposSalesH::class];
         } elseif ($category === 'ONLINE') {
             $candidates = [MposSalesH::class, MposSalesoffH::class];
-        } elseif (!is_numeric($id) && str_contains(strtoupper($id), 'OFF')) {
+        } elseif (!is_numeric($baseId) && str_contains(strtoupper($baseId), 'C62')) {
+            $candidates = [MposSalesH::class, MposSalesoffH::class];
+        } elseif (!is_numeric($baseId) && (str_contains(strtoupper($baseId), 'OFF') || preg_match('/[A-Z]/i', $baseId))) {
             $candidates = [MposSalesoffH::class, MposSalesH::class];
+        } elseif (is_numeric($baseId) && strlen($baseId) >= 12) {
+            $candidates = [MposSalesH::class, MposSalesoffH::class];
         } else {
             $selectedOutletId = $this->resolveOutletIdFromRequest($request, 'nid_outlet');
             $outletType = $selectedOutletId > 0 ? MposOutlet::resolveTransactionTypeForOutlet($selectedOutletId) : null;
