@@ -40,7 +40,7 @@
                     $modalValue = $row->ntotal_cost !== null ? (float) $row->ntotal_cost : 0;
                     $labaValue = $row->ntotal_profit !== null ? (float) $row->ntotal_profit : 0;
                 } else {
-                    $grossSalesRow = (float) $row->ngrandtotal;
+                    $grossSalesRow = (float) $row->nsubtotal;
                     $voidRefundRow = (float) $row->total_void_refund;
                     $netSalesRow = $isVoid ? 0 : max(0, (float) $row->ngrandtotal - $voidRefundRow);
 

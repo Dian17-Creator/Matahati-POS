@@ -597,7 +597,7 @@
                             $isLabaMissing = true;
                             }
                             } else {
-                            $grossSalesRow = $row->ngrandtotal;
+                            $grossSalesRow = $row->nsubtotal;
                             $netSalesRow = $isVoid ? 0 : max(0, $row->ngrandtotal - $row->total_void_refund);
 
                             if ($isVoid) {
