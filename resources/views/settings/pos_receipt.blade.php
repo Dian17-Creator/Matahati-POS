@@ -120,7 +120,7 @@
                                             <div><span style="display:inline-block; width:82px;">Kasir</span>: Budiman</div>
                                             <div><span style="display:inline-block; width:82px;">Pelanggan</span>: Umum</div>
                                             <div id="preview-order-no-{{ $key }}" style="{{ ($setting?->bhide_order_no ?? false) ? 'display:none;' : '' }}">
-                                                {{ $isOffline ? '#1OFF26112400000001' : '#1C6226112400000001' }}
+                                                {{ $isOffline ? '5BD026112400000001' : '900526112400000001' }}
                                             </div>
                                         </div>
 

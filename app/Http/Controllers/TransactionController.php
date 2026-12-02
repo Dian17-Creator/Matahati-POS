@@ -107,11 +107,17 @@ class TransactionController extends Controller
     protected function findTransactionByIdOrNo(string $id, ?string $category = null, array $with = [], bool $lockForUpdate = false, ?Request $request = null): MposSalesH|MposSalesoffH|null
     {
         $normalizedCat = strtoupper(trim((string) $category));
+        $baseId = (string) preg_replace('/-(VOID|REFUND)(-\d+)?$/i', '', trim($id));
+
         if (in_array($normalizedCat, MposTaxSetting::CATEGORIES, true)) {
             [$headerClass] = $this->modelClassesForCategory($normalizedCat);
             $candidates = [$headerClass];
-        } elseif (! is_numeric($id) && str_contains(strtoupper($id), 'OFF')) {
+        } elseif (! is_numeric($baseId) && str_contains(strtoupper($baseId), 'C62')) {
+            $candidates = [MposSalesH::class, MposSalesoffH::class];
+        } elseif (! is_numeric($baseId) && (str_contains(strtoupper($baseId), 'OFF') || preg_match('/[A-Z]/i', $baseId))) {
             $candidates = [MposSalesoffH::class, MposSalesH::class];
+        } elseif (is_numeric($baseId) && strlen($baseId) >= 12) {
+            $candidates = [MposSalesH::class, MposSalesoffH::class];
         } else {
             $req = $request ?? request();
             $outletId = (int) ($req?->input('nid_outlet') ?? $req?->input('outlet_id') ?? 0);
@@ -934,8 +940,10 @@ class TransactionController extends Controller
     protected function generateTransactionNumber(int $outletId, ?int $queue = null, string $category = MposTaxSetting::CATEGORY_ONLINE): array
     {
         [$headerModelClass] = $this->modelClassesForCategory($category);
-        $code = strtoupper($category) === MposTaxSetting::CATEGORY_OFFLINE ? 'OFF' : 'C62';
-        $prefix = '#' . $outletId . $code;
+        $isOffline = strtoupper($category) === MposTaxSetting::CATEGORY_OFFLINE;
+        $prefix = $isOffline
+            ? ($outletId . 'BD0')
+            : ('90' . str_pad((string) $outletId, 2, '0', STR_PAD_LEFT));
         $datePart = now()->format('ymd');
         $fullPrefix = $prefix . $datePart;
 
