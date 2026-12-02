@@ -104,7 +104,7 @@ class TransactionController extends Controller
     /**
      * @param  array<int, string>  $with
      */
-    protected function findTransactionByIdOrNo(string $id, ?string $category = null, array $with = [], bool $lockForUpdate = false): MposSalesH|MposSalesoffH|null
+    protected function findTransactionByIdOrNo(string $id, ?string $category = null, array $with = [], bool $lockForUpdate = false, ?Request $request = null): MposSalesH|MposSalesoffH|null
     {
         $normalizedCat = strtoupper(trim((string) $category));
         if (in_array($normalizedCat, MposTaxSetting::CATEGORIES, true)) {
@@ -113,7 +113,21 @@ class TransactionController extends Controller
         } elseif (! is_numeric($id) && str_contains(strtoupper($id), 'OFF')) {
             $candidates = [MposSalesoffH::class, MposSalesH::class];
         } else {
-            $candidates = [MposSalesH::class, MposSalesoffH::class];
+            $req = $request ?? request();
+            $outletId = (int) ($req?->input('nid_outlet') ?? $req?->input('outlet_id') ?? 0);
+            if ($outletId <= 0 && $req) {
+                $authData = $this->resolveAuthenticatedMposUser($req);
+                $outletId = (int) ($authData['mposUser']?->nid_outlet ?? 0);
+            }
+
+            if ($outletId > 0) {
+                $outletType = \App\Models\MposOutlet::resolveTransactionTypeForOutlet($outletId);
+                $candidates = strtoupper((string) $outletType) === MposTaxSetting::CATEGORY_OFFLINE
+                    ? [MposSalesoffH::class, MposSalesH::class]
+                    : [MposSalesH::class, MposSalesoffH::class];
+            } else {
+                $candidates = [MposSalesH::class, MposSalesoffH::class];
+            }
         }
 
         foreach ($candidates as $modelClass) {
