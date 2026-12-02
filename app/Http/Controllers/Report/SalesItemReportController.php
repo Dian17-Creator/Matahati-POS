@@ -184,8 +184,13 @@ class SalesItemReportController extends Controller
         $productId,
         $search
     ) {
+        $detailTotals = DB::table($detailTable)
+            ->select('nid_transaction', DB::raw('SUM(nsubtotal) as sum_detail_subtotal'))
+            ->groupBy('nid_transaction');
+
         $baseQuery = DB::table($detailTable)
             ->join($headerTable, "{$detailTable}.nid_transaction", '=', "{$headerTable}.nid")
+            ->leftJoinSub($detailTotals, 'dtot', "{$headerTable}.nid", '=', 'dtot.nid_transaction')
             ->leftJoin('mpos_cust', "{$headerTable}.nid_customer", '=', 'mpos_cust.nid')
             ->leftJoin('mpos_product', "{$detailTable}.nid_product", '=', 'mpos_product.nid')
             ->leftJoin('mpos_user', "{$headerTable}.nid_user", '=', 'mpos_user.nid')
@@ -228,7 +233,8 @@ class SalesItemReportController extends Controller
         }
 
         $netQtyExpr = "({$detailTable}.nqty - {$detailTable}.nqty_void - {$detailTable}.nqty_refund)";
-        $itemDiscountExpr = "(CASE WHEN {$headerTable}.nsubtotal > 0 AND {$headerTable}.ndiscount > 0 THEN (({$netQtyExpr} * {$detailTable}.nprice) / {$headerTable}.nsubtotal) * {$headerTable}.ndiscount ELSE 0 END)";
+        $isLegacyOlseraNetExpr = "({$headerTable}.csource = 'OLSERA' AND {$headerTable}.ndiscount > 0 AND COALESCE(dtot.sum_detail_subtotal, 0) > 0 AND ABS(COALESCE(dtot.sum_detail_subtotal, 0) - {$headerTable}.ngrandtotal) < ABS(COALESCE(dtot.sum_detail_subtotal, 0) - {$headerTable}.nsubtotal))";
+        $itemDiscountExpr = "(CASE WHEN {$isLegacyOlseraNetExpr} THEN 0 WHEN {$headerTable}.nsubtotal > 0 AND {$headerTable}.ndiscount > 0 THEN (({$netQtyExpr} * {$detailTable}.nprice) / {$headerTable}.nsubtotal) * {$headerTable}.ndiscount ELSE 0 END)";
         $totalPenjualanExpr = "GREATEST(0, ({$netQtyExpr} * {$detailTable}.nprice) - {$itemDiscountExpr})";
         $totalModalExpr = "({$netQtyExpr} * {$detailTable}.ncost)";
 

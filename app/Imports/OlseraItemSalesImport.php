@@ -169,19 +169,24 @@ class OlseraItemSalesImport implements ToCollection, WithHeadingRow, WithCalcula
                 continue;
             }
 
-            // Extract Item Price, Subtotal, Cost, Discount
+            // Extract Item Price, Amount (Net), Cost, Discount
             $price = $this->parseDecimal($this->extractField($normalizedRow, ['price', 'harga', 'unit_price', 'harga_satuan']), 0.0);
             $costPerUnit = $this->parseDecimal($this->extractField($normalizedRow, ['cost_perunit', 'costperunit', 'modal_satuan', 'cost', 'modal']), 0.0);
-            $rawAmount = $this->extractField($normalizedRow, ['amount', 'subtotal', 'total_harga', 'total_penjualan', 'total_amount']);
-            $subtotalItem = $rawAmount !== null ? $this->parseDecimal($rawAmount, $qty * $price) : ($qty * $price);
-            if ($rawAmount !== null && $qty > 0) {
-                $price = $subtotalItem / $qty;
-            } elseif ($price <= 0 && $subtotalItem > 0) {
-                $price = $subtotalItem / $qty;
-            }
 
-            $rawDiscount = $this->extractField($normalizedRow, ['discount_amount', 'discountamount', 'discount', 'diskon']);
-            $discountItem = $this->parseDecimal($rawDiscount, 0.0);
+            $rawDiscountAmount = $this->extractField($normalizedRow, ['discount_amount', 'discountamount', 'discount', 'diskon']);
+            $rawProrateDiscount = $this->extractField($normalizedRow, ['prorate_discount_billing', 'proratediscountbilling', 'prorate_discount']);
+            $discountItem = $this->parseDecimal($rawDiscountAmount, 0.0) + $this->parseDecimal($rawProrateDiscount, 0.0);
+
+            $rawAmount = $this->extractField($normalizedRow, ['amount', 'subtotal', 'total_harga', 'total_penjualan', 'total_amount']);
+            $netItemAmount = $rawAmount !== null
+                ? $this->parseDecimal($rawAmount, max(0.0, ($qty * $price) - $discountItem))
+                : max(0.0, ($qty * $price) - $discountItem);
+
+            // Pertahankan price sebagai harga satuan kotor (sebelum diskon) agar konsisten dengan header.nsubtotal
+            if ($price <= 0 && $qty > 0 && ($netItemAmount > 0 || $discountItem > 0)) {
+                $price = ($netItemAmount + $discountItem) / $qty;
+            }
+            $subtotalItem = $price > 0 ? ($qty * $price) : ($netItemAmount + $discountItem);
 
             $rawTotalCost = $this->extractField($normalizedRow, ['total_cost', 'totalcost', 'total_modal', 'modal_produk']);
             $totalCostItem = $rawTotalCost !== null ? $this->parseDecimal($rawTotalCost, $qty * $costPerUnit) : ($qty * $costPerUnit);
@@ -190,7 +195,7 @@ class OlseraItemSalesImport implements ToCollection, WithHeadingRow, WithCalcula
             }
 
             $rawProfit = $this->extractField($normalizedRow, ['profit', 'laba', 'profit_amount']);
-            $profitItem = $rawProfit !== null ? $this->parseDecimal($rawProfit, ($subtotalItem - $discountItem) - $totalCostItem) : (($subtotalItem - $discountItem) - $totalCostItem);
+            $profitItem = $rawProfit !== null ? $this->parseDecimal($rawProfit, $netItemAmount - $totalCostItem) : ($netItemAmount - $totalCostItem);
 
             // Item SKU
             $rawSku = $this->extractField($normalizedRow, ['item_sku', 'itemsku', 'sku', 'barcode', 'kode_produk']);
@@ -293,6 +298,7 @@ class OlseraItemSalesImport implements ToCollection, WithHeadingRow, WithCalcula
                 'ncost' => $costPerUnit,
                 'nsubtotal' => $subtotalItem,
                 'discount' => $discountItem,
+                'net_amount' => $netItemAmount,
                 'total_cost' => $totalCostItem,
                 'profit' => $profitItem,
                 'sku' => $itemSku,
@@ -301,7 +307,7 @@ class OlseraItemSalesImport implements ToCollection, WithHeadingRow, WithCalcula
             $groupedOrders[$orderNo]['total_qty'] += $qty;
             $groupedOrders[$orderNo]['total_subtotal'] += $subtotalItem;
             $groupedOrders[$orderNo]['total_discount'] += $discountItem;
-            $groupedOrders[$orderNo]['total_net_amount'] += max(0, $subtotalItem - $discountItem);
+            $groupedOrders[$orderNo]['total_net_amount'] += $netItemAmount;
             $groupedOrders[$orderNo]['total_cost'] += $totalCostItem;
             $groupedOrders[$orderNo]['total_profit'] += $profitItem;
         }
