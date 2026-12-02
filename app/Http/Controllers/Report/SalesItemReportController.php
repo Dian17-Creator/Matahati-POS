@@ -211,7 +211,16 @@ class SalesItemReportController extends Controller
             })
             ->where("{$headerTable}.dtransaction", '>=', $startDate)
             ->where("{$headerTable}.dtransaction", '<=', $endDateParsed)
-            ->whereRaw("({$detailTable}.nqty - {$detailTable}.nqty_void - {$detailTable}.nqty_refund) > 0");
+            ->whereRaw("({$detailTable}.nqty - {$detailTable}.nqty_void - {$detailTable}.nqty_refund) > 0")
+            ->whereNotExists(function ($sub) use ($headerTable) {
+                $sub->select(DB::raw(1))
+                    ->from("{$headerTable} as rev_trx")
+                    ->whereColumn('rev_trx.nid_parent_transaction', "{$headerTable}.nid")
+                    ->where(function ($q) {
+                        $q->where('rev_trx.cnotransaction', 'like', '%-VOID')
+                          ->orWhere('rev_trx.cnotransaction', 'like', '%-REFUND');
+                    });
+            });
 
         if (!empty($outletId)) {
             $baseQuery->where("{$headerTable}.nid_outlet", $outletId);
