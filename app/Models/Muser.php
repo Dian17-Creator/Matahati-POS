@@ -53,6 +53,13 @@ class Muser extends Authenticatable
         'fnotif' => 'boolean',
         'fface_approved' => 'boolean',
     ];
+
+    protected $appends = ['name'];
+
+    public function getNameAttribute(): ?string
+    {
+        return $this->cname ?? $this->cfullname ?? null;
+    }
     public function getAuthPassword()
     {
         return $this->cpassword;
