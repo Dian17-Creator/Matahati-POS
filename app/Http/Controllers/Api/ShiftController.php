@@ -353,8 +353,11 @@ class ShiftController extends Controller
         }
 
         $query = MposShift::with(['outlet'])
-            ->where('nid_user', $mposUser->nid)
             ->where('cstatus', 'CLOSED');
+
+        if ($request->filled('nid_user') || $request->filled('user_id')) {
+            $query->where('nid_user', $mposUser->nid);
+        }
 
         $outletFilter = $request->input('nid_outlet') ?? $request->input('outlet_id');
         if ($outletFilter) {
