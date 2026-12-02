@@ -476,14 +476,10 @@
                         <tbody class="small">
                             @forelse($items as $row)
                             @php
-                            $netQty = $row->nqty - $row->nqty_void - $row->nqty_refund;
-                            $grossSubtotal = $netQty * $row->nprice;
-                            $prorateDiscount = ($row->transaction_subtotal > 0 && $row->transaction_discount > 0)
-                            ? ($grossSubtotal / $row->transaction_subtotal) * $row->transaction_discount
-                            : 0;
-                            $totalPenjualan = max(0, $grossSubtotal - $prorateDiscount);
-                            $totalModal = $netQty * $row->ncost;
-                            $laba = $totalPenjualan - $totalModal;
+                            $netQty = (float) ($row->net_qty ?? ($row->nqty - $row->nqty_void - $row->nqty_refund));
+                            $totalPenjualan = (float) ($row->total_penjualan ?? 0);
+                            $totalModal = (float) ($row->total_modal ?? 0);
+                            $laba = (float) ($row->laba ?? ($totalPenjualan - $totalModal));
                             $itemDiscount = (float) ($row->item_discount ?? 0);
                             @endphp
                             <tr>
