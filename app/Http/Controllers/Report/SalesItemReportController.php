@@ -243,8 +243,9 @@ class SalesItemReportController extends Controller
 
         $netQtyExpr = "({$detailTable}.nqty - {$detailTable}.nqty_void - {$detailTable}.nqty_refund)";
         $isLegacyOlseraNetExpr = "({$headerTable}.csource = 'OLSERA' AND {$headerTable}.ndiscount > 0 AND (ABS({$headerTable}.nsubtotal - {$headerTable}.ngrandtotal) < 0.01 OR (COALESCE(dtot.sum_detail_subtotal, 0) > 0 AND ABS(COALESCE(dtot.sum_detail_subtotal, 0) - {$headerTable}.ngrandtotal) < ABS(COALESCE(dtot.sum_detail_subtotal, 0) - {$headerTable}.nsubtotal))))";
-        $itemDiscountExpr = "(CASE WHEN {$isLegacyOlseraNetExpr} THEN 0 WHEN {$headerTable}.nsubtotal > 0 AND {$headerTable}.ndiscount > 0 THEN (({$netQtyExpr} * {$detailTable}.nprice) / {$headerTable}.nsubtotal) * {$headerTable}.ndiscount ELSE 0 END)";
-        $totalPenjualanExpr = "GREATEST(0, ({$netQtyExpr} * {$detailTable}.nprice) - {$itemDiscountExpr})";
+        $discountBaseExpr = "(CASE WHEN {$isLegacyOlseraNetExpr} AND COALESCE(dtot.sum_detail_subtotal, 0) > 0 THEN dtot.sum_detail_subtotal ELSE {$headerTable}.nsubtotal END)";
+        $itemDiscountExpr = "(CASE WHEN {$discountBaseExpr} > 0 AND {$headerTable}.ndiscount > 0 THEN (({$netQtyExpr} * {$detailTable}.nprice) / {$discountBaseExpr}) * {$headerTable}.ndiscount ELSE 0 END)";
+        $totalPenjualanExpr = "(CASE WHEN {$isLegacyOlseraNetExpr} THEN ({$netQtyExpr} * {$detailTable}.nprice) ELSE GREATEST(0, ({$netQtyExpr} * {$detailTable}.nprice) - {$itemDiscountExpr}) END)";
         $totalModalExpr = "({$netQtyExpr} * {$detailTable}.ncost)";
 
         return $baseQuery->select([
