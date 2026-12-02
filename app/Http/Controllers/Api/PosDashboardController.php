@@ -128,14 +128,50 @@ class PosDashboardController extends Controller
             ->groupBy(DB::raw('UPPER(TRIM(mpos_grp_product.cname))'))
             ->havingRaw('qty > 0')
             ->orderBy('total', 'desc')
-            ->limit(5)
+            ->limit(10)
             ->get()
-            ->map(function ($item) {
+            ->map(function ($item) use ($detailTable, $headerTable, $dateFrom, $dateTo, $nidOutlet) {
+                $itemsQuery = DB::table($detailTable)
+                    ->join($headerTable, "{$detailTable}.nid_transaction", '=', "{$headerTable}.nid")
+                    ->join('mpos_product', "{$detailTable}.nid_product", '=', 'mpos_product.nid')
+                    ->join('mpos_grp_product', 'mpos_product.nid_category', '=', 'mpos_grp_product.nid')
+                    ->whereRaw('UPPER(TRIM(mpos_grp_product.cname)) = ?', [strtoupper(trim($item->name))])
+                    ->where(function ($q) use ($headerTable) {
+                        $q->whereIn("{$headerTable}.cstatus", [
+                            MposSalesH::STATUS_PAID,
+                            MposSalesH::STATUS_COMPLETED,
+                        ])
+                        ->orWhereNotNull("{$headerTable}.nid_parent_transaction");
+                    })
+                    ->whereDate(DB::raw("COALESCE({$headerTable}.dpayment_date, {$headerTable}.dtransaction)"), '>=', $dateFrom)
+                    ->whereDate(DB::raw("COALESCE({$headerTable}.dpayment_date, {$headerTable}.dtransaction)"), '<=', $dateTo);
+
+                if ($nidOutlet) {
+                    $itemsQuery->where("{$headerTable}.nid_outlet", $nidOutlet);
+                }
+
+                $groupItems = $itemsQuery
+                    ->selectRaw("COALESCE(NULLIF(TRIM({$detailTable}.cname), ''), mpos_product.cname) as name")
+                    ->selectRaw("SUM({$detailTable}.nqty) as qty")
+                    ->selectRaw("SUM({$detailTable}.nsubtotal) as total")
+                    ->groupBy(DB::raw("COALESCE(NULLIF(TRIM({$detailTable}.cname), ''), mpos_product.cname)"))
+                    ->havingRaw('qty > 0')
+                    ->orderBy('qty', 'desc')
+                    ->get()
+                    ->map(function ($prod) {
+                        return [
+                            'name' => $prod->name,
+                            'qty' => (int) $prod->qty,
+                            'total' => (float) $prod->total,
+                        ];
+                    });
+
                 return [
                     'nid' => (int) $item->nid,
                     'name' => $item->name,
                     'qty' => (int) $item->qty,
                     'total' => (float) $item->total,
+                    'items' => $groupItems,
                 ];
             });
 
