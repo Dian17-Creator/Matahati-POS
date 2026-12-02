@@ -281,7 +281,7 @@ class SalesDetailReportController extends Controller
             });
         }
 
-        $grossSalesSql = "CASE WHEN {$headerTable}.csource = 'OLSERA' THEN {$headerTable}.nsubtotal ELSE {$headerTable}.ngrandtotal END";
+        $grossSalesSql = "{$headerTable}.nsubtotal";
         $netSalesSql = $this->buildNetSalesSql($headerTable);
         $totalCostSql = "CASE WHEN {$headerTable}.csource = 'OLSERA' THEN CASE WHEN {$headerTable}.ntotal_cost IS NOT NULL THEN {$headerTable}.ntotal_cost ELSE 0 END WHEN {$headerTable}.cstatus IN ('VOID', 'CANCELLED', 'REFUND') THEN 0 WHEN GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0)) >= {$headerTable}.ngrandtotal THEN 0 WHEN items.min_cost >= 0 THEN items.total_cost ELSE 0 END";
         $labaSql = "CASE WHEN {$headerTable}.csource = 'OLSERA' THEN COALESCE({$headerTable}.ntotal_profit, 0) WHEN {$headerTable}.cstatus IN ('VOID', 'CANCELLED', 'REFUND') OR (COALESCE(rev.reversal_amount, 0) >= {$headerTable}.ngrandtotal AND {$headerTable}.ngrandtotal > 0) THEN 0 ELSE GREATEST(0, {$headerTable}.ngrandtotal - GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0))) - (CASE WHEN items.min_cost >= 0 THEN items.total_cost ELSE 0 END) END";
@@ -453,7 +453,7 @@ class SalesDetailReportController extends Controller
         $netSalesSql = $this->buildNetSalesSql($headerTable);
 
         return $summaryQuery->select(
-            DB::raw("CASE WHEN {$headerTable}.csource = 'OLSERA' THEN {$headerTable}.nsubtotal ELSE {$headerTable}.ngrandtotal END as gross_sales"),
+            DB::raw("{$headerTable}.nsubtotal as gross_sales"),
             DB::raw("{$netSalesSql} as net_sales"),
             DB::raw("CASE 
                 WHEN {$headerTable}.csource = 'OLSERA' THEN 0 
