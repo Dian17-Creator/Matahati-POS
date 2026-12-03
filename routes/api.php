@@ -96,6 +96,7 @@ Route::get('/transactions/{id}', [TransactionController::class, 'show']);
 Route::get('/pos/tax-settings', [TaxSettingController::class, 'index']);
 Route::put('/pos/tax-settings', [TaxSettingController::class, 'update']);
 Route::get('/pos/pass-key-settings', [\App\Http\Controllers\Settings\PosPassKeyController::class, 'apiIndex']);
+Route::get('/pos/tables', [\App\Http\Controllers\Settings\RestoLayoutController::class, 'apiIndex']);
 
 // API ORDER-TYPE
 Route::get('/pos/order-types', function (Request $request) {

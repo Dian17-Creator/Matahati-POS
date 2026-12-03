@@ -1,6 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Point Of Sales / Settings')
+@section('custom_alerts', true)
 
 @section('sub_header')
 @include('settings.partials.pos_tabs', ['activeTab' => 'settings'])
