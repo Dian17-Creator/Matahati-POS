@@ -83,10 +83,18 @@ class PosReportController extends Controller
                             ELSE (sd.nqty - COALESCE(sd.nqty_void, 0) - COALESCE(sd.nqty_refund, 0))
                         END
                     ) as sold_qty"),
+                    // Calculate net total sales after deducting proportional bill discount
                     DB::raw("SUM(
                         CASE
                             WHEN sh.nid_parent_transaction IS NOT NULL THEN -1 * ABS(sd.nqty * sd.nprice)
-                            ELSE ((sd.nqty - COALESCE(sd.nqty_void, 0) - COALESCE(sd.nqty_refund, 0)) * sd.nprice)
+                            ELSE (
+                                ((sd.nqty - COALESCE(sd.nqty_void, 0) - COALESCE(sd.nqty_refund, 0)) * sd.nprice) -
+                                CASE
+                                    WHEN COALESCE(sh.nsubtotal, 0) > 0 THEN
+                                        (((sd.nqty - COALESCE(sd.nqty_void, 0) - COALESCE(sd.nqty_refund, 0)) * sd.nprice) / sh.nsubtotal) * COALESCE(sh.ndiscount, 0)
+                                    ELSE 0
+                                END
+                            )
                         END
                     ) as total_sales")
                 ])
