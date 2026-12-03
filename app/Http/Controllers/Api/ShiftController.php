@@ -352,8 +352,11 @@ class ShiftController extends Controller
             ], 401);
         }
 
-        $query = MposShift::with(['outlet', 'user.user'])
-            ->where('cstatus', 'CLOSED');
+        $query = MposShift::with(['outlet', 'user.user']);
+
+        if ($request->boolean('closed_only', false)) {
+            $query->where('cstatus', 'CLOSED');
+        }
 
         if ($request->filled('nid_user') || $request->filled('user_id')) {
             $query->where('nid_user', $mposUser->nid);
@@ -383,7 +386,21 @@ class ShiftController extends Controller
             $category = $categoryParam
                 ?? \App\Models\MposOutlet::resolveTransactionTypeForOutlet((int) $item->nid_outlet);
 
-            return $this->attachShiftMetrics($item->toArray(), $item->nid, $category);
+            $data = $this->attachShiftMetrics($item->toArray(), $item->nid, $category);
+            if (strtoupper((string) ($item->cstatus ?? '')) === 'OPEN') {
+                $totalSales = $this->calculateShiftTotalSales($item->nid, $category);
+                $cashSales = $this->calculateShiftCashSales($item->nid, $category);
+                $cashRefund = $this->calculateShiftCashRefund($item->nid, $category);
+                $cashCancellation = $this->calculateShiftCashCancellation($item->nid, $category);
+
+                $data['nsales_cash'] = (float) $totalSales;
+                $data['cash_sales'] = (float) $cashSales;
+                $data['ncancellation_cash'] = $cashCancellation;
+                $data['nrefund_cash'] = $cashRefund;
+                $data['nexpected_cash'] = (float) ($item->nopening_cash + $cashSales - $cashRefund - $cashCancellation + $item->ncash_in - $item->ncash_out);
+            }
+
+            return $data;
         });
 
         return response()->json([

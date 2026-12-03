@@ -77,15 +77,6 @@ class ProductsImport implements ToCollection
                 continue;
             }
 
-            // Validasi Kategori (mendukung 'kategori' dan 'category')
-            $rawCategory = $row['kategori'] ?? $row['category'] ?? null;
-            $categoryName = $rawCategory !== null ? trim((string) $rawCategory) : null;
-            if (empty($categoryName)) {
-                $this->results['failed']++;
-                $this->results['errors'][] = "Row {$rowNum} ({$name}): Category kosong";
-                continue;
-            }
-
             // Combine name and variant
             $variantName = isset($row['variant_names']) ? trim((string)$row['variant_names']) : null;
             if (empty($variantName) && isset($row['alternative_variant_name'])) {
@@ -97,64 +88,17 @@ class ProductsImport implements ToCollection
                 $cname = $name . ' - ' . $variantName;
             }
 
-            // Lookup Category menggunakan case-insensitive perbandingan yang aman di db
-            $category = MposGrpProduct::where('nid_outlet', $this->outletId)
-                ->where(DB::raw('LOWER(cname)'), strtolower($categoryName))
-                ->first();
-
-            if (!$category) {
-                // Auto-create kategori untuk outlet ini jika belum terdaftar
-                $refCategory = MposGrpProduct::where(DB::raw('LOWER(cname)'), strtolower($categoryName))->first();
-                $category = MposGrpProduct::create([
-                    'nid_outlet' => $this->outletId,
-                    'cname' => $refCategory ? $refCategory->cname : $categoryName,
-                    'ftrack_stock' => $refCategory ? (bool)$refCategory->ftrack_stock : true,
-                    'fshow_pos' => $refCategory ? (bool)$refCategory->fshow_pos : true,
-                ]);
-            }
-
-            // Parse Harga Jual POS & Online (mendukung format kita, Olsera, dan format Harga Jual Include Pajak / Merchant Online)
-            $rawPosPrice = $row['harga_pos']
-                ?? $row['pos_sell_price']
-                ?? $row['harga_jual_include_pajak']
-                ?? null;
-            $posSellPrice = $rawPosPrice !== null && trim((string) $rawPosPrice) !== ''
-                ? floatval(preg_replace('/[^0-9.]/', '', (string) $rawPosPrice))
-                : 0;
-
-            $rawOnlinePrice = $row['harga_online']
-                ?? $row['sell_price']
-                ?? $row['harga_jual_merchant_online']
-                ?? null;
-            $sellPrice = $rawOnlinePrice !== null && trim((string) $rawOnlinePrice) !== ''
-                ? floatval(preg_replace('/[^0-9.]/', '', (string) $rawOnlinePrice))
-                : 0;
-
-            // Parse Harga Beli (harga_beli / buy_price)
-            $rawBuyPrice = $row['harga_beli'] ?? $row['buy_price'] ?? $row['buyprice'] ?? null;
-            $buyPrice = null;
-            if ($rawBuyPrice !== null && trim((string)$rawBuyPrice) !== '') {
-                $cleanedBuyPrice = preg_replace('/[^0-9.]/', '', (string)$rawBuyPrice);
-                if ($cleanedBuyPrice !== '') {
-                    $buyPrice = floatval($cleanedBuyPrice);
-                }
-            }
-
-            // Abaikan nilai stok/qty dari Excel: berapapun qty di Excel selalu dianggap 0
+            // Mode sementara: hanya update gambar produk saja (tidak menambah produk/kategori baru atau mengubah field lain)
             $rowArray = is_array($row) ? $row : ($row instanceof Collection ? $row->toArray() : (array) $row);
-            $stockQty = 0;
 
-            // Parse foto (hanya timpa jika kolom photo_1 tersedia)
+            // Parse foto (hanya update jika kolom photo_1 tersedia dan tidak kosong)
             $hasPhotoColumn = array_key_exists('photo_1', $rowArray);
             $rawPhoto = $hasPhotoColumn ? trim((string) ($row['photo_1'] ?? '')) : '';
             $photo = null;
             $shouldUpdatePhoto = false;
 
-            if ($hasPhotoColumn) {
-                if ($rawPhoto === '') {
-                    $photo = null;
-                    $shouldUpdatePhoto = true;
-                } elseif (preg_match('#^https?://#i', $rawPhoto)) {
+            if ($hasPhotoColumn && $rawPhoto !== '') {
+                if (preg_match('#^https?://#i', $rawPhoto)) {
                     $photo = $this->downloadProductPhoto($rawPhoto);
                     $shouldUpdatePhoto = $photo !== null;
                 } else {
@@ -163,16 +107,8 @@ class ProductsImport implements ToCollection
                 }
             }
 
-            // Parse Tipe Produk, Satuan, Status, dan Kombo jika tersedia di file import
-            $productType = null;
-            if (array_key_exists('tipe_produk', $rowArray) || array_key_exists('product_type', $rowArray)) {
-                $rawType = strtoupper(trim((string) ($row['tipe_produk'] ?? $row['product_type'] ?? '')));
-                $productType = match (true) {
-                    str_contains($rawType, 'SETENGAH') => 'SETENGAH_JADI',
-                    str_contains($rawType, 'BAHAN') => 'BAHAN_BAKU',
-                    $rawType !== '' => 'PRODUK',
-                    default => null,
-                };
+            if (!$shouldUpdatePhoto) {
+                continue;
             }
 
             $satuan = null;
@@ -180,40 +116,7 @@ class ProductsImport implements ToCollection
                 $satuan = $this->normalizeSatuan((string) $row['satuan']);
             }
 
-            $satuanKonversi = null;
-            if (array_key_exists('konversi_satuan', $rowArray) && trim((string) ($row['konversi_satuan'] ?? '')) !== '') {
-                $satuanKonversi = $this->normalizeSatuan((string) $row['konversi_satuan']);
-            }
-
-            $konversiQty = null;
-            if ($satuanKonversi !== null && array_key_exists('kuantitas_konversi', $rowArray) && trim((string) ($row['kuantitas_konversi'] ?? '')) !== '') {
-                $cleanedKonv = preg_replace('/[^0-9.]/', '', (string) $row['kuantitas_konversi']);
-                if ($cleanedKonv !== '' && is_numeric($cleanedKonv) && floatval($cleanedKonv) > 0) {
-                    $konversiQty = floatval($cleanedKonv);
-                }
-            }
-            if ($konversiQty === null) {
-                $satuanKonversi = null;
-            }
-
-            $trackStock = null;
-            if (array_key_exists('lacak_inventori', $rowArray) && trim((string) ($row['lacak_inventori'] ?? '')) !== '') {
-                $rawTrack = strtolower(trim((string) $row['lacak_inventori']));
-                $trackStock = in_array($rawTrack, ['iya', 'ya', 'yes', '1', 'true'], true);
-            }
-
-            $status = 'ACTIVE';
-            if (array_key_exists('status', $rowArray) && trim((string) ($row['status'] ?? '')) !== '') {
-                $status = trim((string) $row['status']);
-            }
-
-            $isCombo = null;
-            if (array_key_exists('kombo', $rowArray) && trim((string) ($row['kombo'] ?? '')) !== '') {
-                $rawCombo = strtolower(trim((string) $row['kombo']));
-                $isCombo = in_array($rawCombo, ['ya', 'yes', '1', 'true'], true) ? 1 : 0;
-            }
-
-            // Cek Produk Berdasarkan cname, nid_outlet, dan satuan (agar nama sama dengan satuan berbeda tidak saling menimpa)
+            // Cek Produk Berdasarkan cname, nid_outlet, dan satuan
             $existingQuery = MposProduct::where('cname', $cname)
                 ->where('nid_outlet', $this->outletId);
             if ($satuan !== null && MposProduct::hasSatuanColumn()) {
@@ -221,85 +124,24 @@ class ProductsImport implements ToCollection
             }
             $existing = $existingQuery->first();
 
-            // Insert atau Update Database menggunakan Transaction per baris
+            if (!$existing) {
+                $this->results['failed']++;
+                $this->results['errors'][] = "Row {$rowNum} ({$cname}): Produk tidak ditemukan di outlet ini (mode hanya update gambar).";
+                continue;
+            }
+
+            // Hanya update kolom cphotos saja
             try {
                 DB::beginTransaction();
-
-                if ($existing) {
-                    $updateData = [
-                        'nid_category' => $category->nid,
-                        'nprice' => $posSellPrice,
-                        'nprice_online' => $sellPrice,
-                        'cstatus' => $status,
-                    ];
-
-                    if ($shouldUpdatePhoto) {
-                        $updateData['cphotos'] = $photo;
-                    }
-
-                    if ($productType !== null && MposProduct::hasProductTypeColumn()) {
-                        $updateData['cproduct_type'] = $productType;
-                    }
-
-                    if ($satuan !== null && MposProduct::hasSatuanColumn()) {
-                        $updateData['csatuan'] = $satuan;
-                    }
-
-                    $updateData['csatuan_konversi'] = $satuanKonversi;
-                    $updateData['nkonversi_qty'] = $konversiQty;
-
-                    if ($trackStock !== null) {
-                        $updateData['ftrack_stock'] = $trackStock;
-                    }
-
-                    if ($isCombo !== null) {
-                        $updateData['fcombo'] = $isCombo;
-                    }
-
-                    // Perbarui harga beli (nprice_buy) jika tersedia di baris import
-                    if ($buyPrice !== null) {
-                        $updateData['nprice_buy'] = $buyPrice;
-                    }
-
-                    // Abaikan qty dari Excel dan selalu set nqty menjadi 0
-                    $updateData['nqty'] = $stockQty;
-
-                    $existing->update($updateData);
-                    $this->results['updated']++;
-                } else {
-                    $createData = [
-                        'cname' => $cname,
-                        'nid_category' => $category->nid,
-                        'nid_outlet' => $this->outletId,
-                        'nprice' => $posSellPrice,
-                        'nprice_online' => $sellPrice,
-                        'nprice_buy' => $buyPrice ?? 0,
-                        'nqty' => $stockQty,
-                        'cphotos' => $photo,
-                        'cstatus' => $status,
-                        'fcombo' => $isCombo ?? 0,
-                        'csatuan_konversi' => $satuanKonversi,
-                        'nkonversi_qty' => $konversiQty,
-                        'ftrack_stock' => $trackStock ?? true,
-                    ];
-
-                    if (MposProduct::hasProductTypeColumn()) {
-                        $createData['cproduct_type'] = $productType ?? 'PRODUK';
-                    }
-
-                    if (MposProduct::hasSatuanColumn()) {
-                        $createData['csatuan'] = $satuan ?? 'PCS';
-                    }
-
-                    MposProduct::create($createData);
-                    $this->results['success']++;
-                }
-                
+                $existing->update([
+                    'cphotos' => $photo,
+                ]);
+                $this->results['updated']++;
                 DB::commit();
             } catch (\Exception $e) {
                 DB::rollBack();
                 $this->results['failed']++;
-                $this->results['errors'][] = "Row {$rowNum} ({$cname}): Gagal menyimpan ke database. Error: " . $e->getMessage();
+                $this->results['errors'][] = "Row {$rowNum} ({$cname}): Gagal update gambar. Error: " . $e->getMessage();
             }
         }
     }
