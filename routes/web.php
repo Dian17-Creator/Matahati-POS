@@ -233,6 +233,10 @@ Route::middleware(['auth', 'prevent.cashier.write'])->group(function () {
         Route::put('pos/receipt', [\App\Http\Controllers\Settings\TaxSettingWebController::class, 'updateReceipt'])->name('pos.receipt.update');
         Route::get('pos/pass-key', [\App\Http\Controllers\Settings\PosPassKeyController::class, 'index'])->name('pos.pass-key');
         Route::put('pos/pass-key', [\App\Http\Controllers\Settings\PosPassKeyController::class, 'update'])->name('pos.pass-key.update');
+        Route::get('pos/resto/layout', [\App\Http\Controllers\Settings\RestoLayoutController::class, 'index'])->name('pos.resto.layout');
+        Route::post('pos/resto/layout', [\App\Http\Controllers\Settings\RestoLayoutController::class, 'store'])->name('pos.resto.layout.store');
+        Route::put('pos/resto/layout/area', [\App\Http\Controllers\Settings\RestoLayoutController::class, 'updateArea'])->name('pos.resto.layout.update-area');
+        Route::delete('pos/resto/layout/area', [\App\Http\Controllers\Settings\RestoLayoutController::class, 'destroyArea'])->name('pos.resto.layout.destroy-area');
         Route::get('pos/food-delivery', [\App\Http\Controllers\Settings\FoodDeliverySettingController::class, 'index'])->name('pos.food-delivery');
         Route::post('pos/food-delivery/import', [\App\Http\Controllers\Settings\FoodDeliverySettingController::class, 'importAll'])->name('pos.food-delivery.import-all');
         Route::get('pos/food-delivery/{platform}', [\App\Http\Controllers\Settings\FoodDeliverySettingController::class, 'show'])->name('pos.food-delivery.show');

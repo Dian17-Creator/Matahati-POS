@@ -1,5 +1,7 @@
 @php
-    $activeTab = $activeTab ?? (request()->routeIs('settings.pos.food-delivery*') ? 'food-delivery' : 'settings');
+    $activeTab = $activeTab ?? (request()->routeIs('settings.pos.food-delivery*')
+        ? 'food-delivery'
+        : (request()->routeIs('settings.pos.resto*') ? 'resto' : 'settings'));
 @endphp
 
 <div class="catalog-headbar-tabs bg-white border-bottom">
@@ -7,6 +9,10 @@
         <a href="{{ route('payments.index') }}"
             class="catalog-nav-tab {{ $activeTab === 'settings' ? 'active' : '' }}">
             <span>Pengaturan</span>
+        </a>
+        <a href="{{ route('settings.pos.resto.layout') }}"
+            class="catalog-nav-tab {{ $activeTab === 'resto' ? 'active' : '' }}">
+            <span>Pengaturan Untuk Restoran</span>
         </a>
         <a href="{{ route('settings.pos.food-delivery') }}"
             class="catalog-nav-tab {{ $activeTab === 'food-delivery' ? 'active' : '' }}">
