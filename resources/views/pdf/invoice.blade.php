@@ -133,7 +133,7 @@
         @if((int) ($salesH->nvisitor ?? 0) > 0)
         <tr>
             <td class="meta-label">Jumlah Tamu</td>
-            <td>: {{ (int) $salesH->nvisitor }} Tamu</td>
+            <td>: {{ (int) $salesH->nvisitor }}</td>
         </tr>
         @endif
         @if(!$taxSetting?->bhide_order_no)

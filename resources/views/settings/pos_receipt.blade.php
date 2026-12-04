@@ -41,13 +41,13 @@
 
     <div class="col-lg-9 col-xl-10">
         @php
-            $isOutletOffline = ($outletTransactionType ?? 'ONLINE') === 'OFFLINE';
-            $key = $isOutletOffline ? 'offline' : 'online';
-            $cfg = $isOutletOffline
-                ? ['setting' => $offlineSetting, 'category' => 'OFFLINE']
-                : ['setting' => $onlineSetting, 'category' => 'ONLINE'];
-            $setting = $cfg['setting'];
-            $isOffline = $isOutletOffline;
+        $isOutletOffline = ($outletTransactionType ?? 'ONLINE') === 'OFFLINE';
+        $key = $isOutletOffline ? 'offline' : 'online';
+        $cfg = $isOutletOffline
+        ? ['setting' => $offlineSetting, 'category' => 'OFFLINE']
+        : ['setting' => $onlineSetting, 'category' => 'ONLINE'];
+        $setting = $cfg['setting'];
+        $isOffline = $isOutletOffline;
         @endphp
         <div>
             <div>
@@ -119,6 +119,7 @@
                                             <div>{{ now()->format('d M Y H:i') }}</div>
                                             <div><span style="display:inline-block; width:82px;">Kasir</span>: Budiman</div>
                                             <div><span style="display:inline-block; width:82px;">Pelanggan</span>: Umum</div>
+                                            <div><span style="display:inline-block; width:82px;">Jumlah Tamu</span>: 1</div>
                                             <div id="preview-order-no-{{ $key }}" style="{{ ($setting?->bhide_order_no ?? false) ? 'display:none;' : '' }}">
                                                 {{ $isOffline ? '5BD026112400000001' : '900526112400000001' }}
                                             </div>
