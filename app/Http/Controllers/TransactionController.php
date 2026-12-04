@@ -276,18 +276,25 @@ class TransactionController extends Controller
             })->values();
 
             $sorted = $uniqueTransactions->sort(function ($a, $b): int {
+                // 1. Primary Sort: Waktu Pembuatan Transaksi Asli (dtransaction) Descending (Terbaru ke Terlama)
+                $dateA = $a->dtransaction ?? $a->dpayment_date;
+                $dateB = $b->dtransaction ?? $b->dpayment_date;
+                $tsA = $dateA ? strtotime((string) $dateA) : 0;
+                $tsB = $dateB ? strtotime((string) $dateB) : 0;
+
+                if ($tsA !== $tsB) {
+                    return $tsB <=> $tsA; // Tanggal terbaru di atas
+                }
+
+                // 2. Secondary Sort: Nomor Transaksi (cnotransaction) Descending
                 $trxA = (string) ($a->cnotransaction ?? $a->nid);
                 $trxB = (string) ($b->cnotransaction ?? $b->nid);
                 if ($trxA !== $trxB) {
                     return strcmp($trxB, $trxA);
                 }
 
-                $dateA = $a->dtransaction ?? $a->dpayment_date;
-                $dateB = $b->dtransaction ?? $b->dpayment_date;
-                $tsA = $dateA ? strtotime((string) $dateA) : 0;
-                $tsB = $dateB ? strtotime((string) $dateB) : 0;
-                if ($tsA !== $tsB) {
-                    return $tsB <=> $tsA;
+                return ((int) $b->nid) <=> ((int) $a->nid);
+            })->values();
                 }
 
                 return ((int) $b->nid) <=> ((int) $a->nid);
