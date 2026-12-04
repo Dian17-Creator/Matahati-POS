@@ -59,7 +59,7 @@
         }
 
         .meta-label {
-            width: 78px;
+            width: 100px;
         }
 
         .queue-line {
@@ -126,10 +126,14 @@
         @php
             $custName = trim((string) ($salesH->cname_customer ?? $salesH->customer->cname ?? ''));
         @endphp
-        @if($custName !== '' && strtoupper($custName) !== 'UMUM')
         <tr>
             <td class="meta-label">Pelanggan</td>
-            <td>: {{ $custName }}</td>
+            <td>: {{ $custName !== '' ? $custName : 'Umum' }}</td>
+        </tr>
+        @if((int) ($salesH->nvisitor ?? 0) > 0)
+        <tr>
+            <td class="meta-label">Jumlah Tamu</td>
+            <td>: {{ (int) $salesH->nvisitor }} Tamu</td>
         </tr>
         @endif
         @if(!$taxSetting?->bhide_order_no)

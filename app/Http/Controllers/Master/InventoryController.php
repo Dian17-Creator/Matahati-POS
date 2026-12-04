@@ -179,7 +179,7 @@ class InventoryController extends Controller
             });
 
             $stockInDocs = $stockInDocs->sortBy(
-                fn ($item) => (string) ($item->{$sortCol} ?? ''),
+                fn($item) => (string) ($item->{$sortCol} ?? ''),
                 SORT_NATURAL | SORT_FLAG_CASE,
                 $sortDir === 'desc'
             )->values();
@@ -265,7 +265,7 @@ class InventoryController extends Controller
             });
 
             $stockOutDocs = $stockOutDocs->sortBy(
-                fn ($item) => (string) ($item->{$sortCol} ?? ''),
+                fn($item) => (string) ($item->{$sortCol} ?? ''),
                 SORT_NATURAL | SORT_FLAG_CASE,
                 $sortDir === 'desc'
             )->values();
@@ -2884,8 +2884,9 @@ class InventoryController extends Controller
                         if ($cost <= 0 && (float) $prod->nprice_buy > 0) {
                             $cost = (float) $prod->nprice_buy;
                         }
-                        $prod->nqty = $d->nqty_actual;
-                        $prod->save();
+
+                        // $prod->nqty = $d->nqty_actual;
+                        // $prod->save();
                     }
                 } elseif ($d->nid_ingredient) {
                     $ing = MposIngredients::lockForUpdate()->find($d->nid_ingredient);
@@ -2894,8 +2895,9 @@ class InventoryController extends Controller
                         if ($cost <= 0 && (float) $ing->ncost > 0) {
                             $cost = (float) $ing->ncost;
                         }
-                        $ing->nstock = $d->nqty_actual;
-                        $ing->save();
+
+                        // $ing->nstock = $d->nqty_actual;
+                        // $ing->save();
                     }
                 }
 
@@ -3088,14 +3090,14 @@ class InventoryController extends Controller
         $numericCols = ['qty_awal', 'qty_masuk', 'qty_pengembalian', 'qty_penjualan', 'qty_keluar', 'qty_sisa'];
         if (in_array($sortCol, $numericCols, true)) {
             return $items->sortBy(
-                fn ($item) => (float) ($item->{$sortCol} ?? 0),
+                fn($item) => (float) ($item->{$sortCol} ?? 0),
                 SORT_REGULAR,
                 $sortDir === 'desc'
             )->values();
         }
 
         return $items->sortBy(
-            fn ($item) => (string) ($item->{$sortCol} ?? ''),
+            fn($item) => (string) ($item->{$sortCol} ?? ''),
             SORT_NATURAL | SORT_FLAG_CASE,
             $sortDir === 'desc'
         )->values();
