@@ -295,10 +295,6 @@ class TransactionController extends Controller
 
                 return ((int) $b->nid) <=> ((int) $a->nid);
             })->values();
-                }
-
-                return ((int) $b->nid) <=> ((int) $a->nid);
-            })->values();
 
             if ($request->boolean('paginate')) {
                 $perPage = max(1, (int) $request->input('per_page', 15));
