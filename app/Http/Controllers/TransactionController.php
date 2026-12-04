@@ -224,7 +224,7 @@ class TransactionController extends Controller
             });
         }
 
-        return $query->orderBy(DB::raw('COALESCE(dpayment_date, dtransaction)'), 'desc')->orderBy('nid', 'desc');
+        return $query->orderBy('cnotransaction', 'desc')->orderBy('dtransaction', 'desc')->orderBy('nid', 'desc');
     }
 
     public function index(Request $request)
@@ -271,9 +271,19 @@ class TransactionController extends Controller
                 $combined = $combined->concat($offlineRows);
             }
 
-            $sorted = $combined->sort(function ($a, $b): int {
-                $dateA = $a->dpayment_date ?? $a->dtransaction;
-                $dateB = $b->dpayment_date ?? $b->dtransaction;
+            $uniqueTransactions = $combined->unique(function ($item) {
+                return !empty($item->cnotransaction) ? $item->cnotransaction : $item->nid;
+            })->values();
+
+            $sorted = $uniqueTransactions->sort(function ($a, $b): int {
+                $trxA = (string) ($a->cnotransaction ?? $a->nid);
+                $trxB = (string) ($b->cnotransaction ?? $b->nid);
+                if ($trxA !== $trxB) {
+                    return strcmp($trxB, $trxA);
+                }
+
+                $dateA = $a->dtransaction ?? $a->dpayment_date;
+                $dateB = $b->dtransaction ?? $b->dpayment_date;
                 $tsA = $dateA ? strtotime((string) $dateA) : 0;
                 $tsB = $dateB ? strtotime((string) $dateB) : 0;
                 if ($tsA !== $tsB) {
