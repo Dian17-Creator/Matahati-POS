@@ -41,7 +41,7 @@ class SalesDetailReportController extends Controller
             'dtransaction', 'cnotransaction', 'payment_name', 'display_status',
             'cashier_name', 'final_customer_name', 'gross_sales', 'total_void_refund',
             'ndiscount', 'ntax', 'nservice_charge', 'nrounding', 'net_sales',
-            'total_cost', 'laba',
+            'total_cost', 'laba', 'nvisitor',
         ];
         if (!in_array($sortCol, $validSortCols, true)) {
             $sortCol = 'dtransaction';
@@ -115,7 +115,7 @@ class SalesDetailReportController extends Controller
             'dtransaction', 'cnotransaction', 'payment_name', 'display_status',
             'cashier_name', 'final_customer_name', 'gross_sales', 'total_void_refund',
             'ndiscount', 'ntax', 'nservice_charge', 'nrounding', 'net_sales',
-            'total_cost', 'laba',
+            'total_cost', 'laba', 'nvisitor',
         ];
         if (!in_array($sortCol, $validSortCols, true)) {
             $sortCol = 'dtransaction';
@@ -193,7 +193,7 @@ class SalesDetailReportController extends Controller
             'dtransaction', 'cnotransaction', 'payment_name', 'display_status',
             'cashier_name', 'final_customer_name', 'gross_sales', 'total_void_refund',
             'ndiscount', 'ntax', 'nservice_charge', 'nrounding', 'net_sales',
-            'total_cost', 'laba',
+            'total_cost', 'laba', 'nvisitor',
         ];
         $orderCol = in_array($sortCol, $validSortCols, true) ? $sortCol : 'dtransaction';
         $query->orderBy($orderCol, $sortDir);
