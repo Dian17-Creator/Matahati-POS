@@ -96,7 +96,6 @@ Route::get('/transactions/{id}', [TransactionController::class, 'show']);
 Route::get('/pos/tax-settings', [TaxSettingController::class, 'index']);
 Route::put('/pos/tax-settings', [TaxSettingController::class, 'update']);
 Route::get('/pos/pass-key-settings', [\App\Http\Controllers\Settings\PosPassKeyController::class, 'apiIndex']);
-Route::get('/pos/tables', [\App\Http\Controllers\Settings\RestoLayoutController::class, 'apiIndex']);
 
 // API ORDER-TYPE
 Route::get('/pos/order-types', function (Request $request) {
@@ -128,5 +127,35 @@ Route::get('/pos/order-types', function (Request $request) {
     return response()->json([
         'success' => true,
         'data' => $items,
+    ]);
+});
+
+// API RESTO-TABLES (Denah Tempat Duduk)
+Route::get('/pos/resto-tables', function (Request $request) {
+    $outletId = (int) ($request->input('nid_outlet') ?? $request->input('outlet_id') ?? $request->user()?->nid_outlet ?? 0);
+    $query = \App\Models\MposRestoTable::query();
+
+    // Match factive 1, '1', true, 'Y', or null
+    $query->where(function ($q) {
+        $q->where('factive', 1)
+          ->orWhere('factive', '1')
+          ->orWhere('factive', true)
+          ->orWhere('factive', 'Y')
+          ->orWhereNull('factive');
+    });
+
+    if ($outletId > 0) {
+        $query->where(function ($q) use ($outletId) {
+            $q->where('nid_outlet', $outletId)
+              ->orWhere('nid_outlet', 0)
+              ->orWhereNull('nid_outlet');
+        });
+    }
+
+    $tables = $query->orderBy('carea')->orderBy('ctable_name')->get();
+
+    return response()->json([
+        'success' => true,
+        'data' => $tables,
     ]);
 });
