@@ -488,6 +488,10 @@
                             <span style="font-size: 0.75rem; color: #cbd5e1;">Jml Transaksi</span>
                             <span class="fw-bold print-text-black" style="font-size: 0.95rem;">{{ number_format($summary->total_transaksi ?? 0, 0, ',', '.') }}</span>
                         </div>
+                        <div class="col px-0 d-flex flex-column">
+                            <span style="font-size: 0.75rem; color: #cbd5e1;">Jml Pengunjung</span>
+                            <span class="fw-bold print-text-black" style="font-size: 0.95rem;">{{ number_format($summary->total_visitor ?? 0, 0, ',', '.') }}</span>
+                        </div>
                     </div>
                 </div>
 
@@ -569,6 +573,9 @@
                                     <a href="{{ $sortUrl('laba', 'desc') }}" class="text-decoration-none text-success d-flex align-items-center justify-content-center">LABA {!! $sortIconNum('laba') !!}</a>
                                 </th>
                                 <th class="py-3 text-center">DEPOSIT</th>
+                                <th class="py-3 text-center">
+                                    <a href="{{ $sortUrl('nvisitor', 'desc') }}" class="text-decoration-none text-secondary d-flex align-items-center justify-content-center">PENGUNJUNG {!! $sortIconNum('nvisitor') !!}</a>
+                                </th>
                             </tr>
                         </thead>
                         <tbody class="small">
@@ -674,10 +681,11 @@
                                     <td class="text-center {{ $isModalMissing ? 'text-danger' : '' }}" title="{{ $isModalMissing ? 'Modal tidak lengkap / kosong (-)' : '' }}">{{ $modalLabel }}</td>
                                     <td class="text-center fw-bold {{ $isLabaMissing ? 'text-danger' : 'text-success' }}" title="{{ $isLabaMissing ? 'Laba tidak lengkap / kosong (-)' : '' }}">{{ $labaLabel }}</td>
                                     <td class="text-center text-muted">-</td>
+                                    <td class="text-center">{{ number_format($row->nvisitor ?? 0, 0, ',', '.') }}</td>
                                 </tr>
                                 @empty
                                 <tr>
-                                    <td colspan="17" class="text-center py-4 text-muted">Tidak ada data transaksi yang ditemukan.</td>
+                                    <td colspan="18" class="text-center py-4 text-muted">Tidak ada data transaksi yang ditemukan.</td>
                                 </tr>
                                 @endforelse
                         </tbody>
