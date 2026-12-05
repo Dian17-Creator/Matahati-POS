@@ -241,8 +241,7 @@
                             <thead>
                                 <tr>
                                     <th style="width: 35px;" class="text-center py-2 text-muted text-nowrap">No</th>
-                                    <th style="width: 140px;" class="py-2 text-center text-nowrap">TIPE ITEM</th>
-                                    <th class="py-2 text-center text-nowrap">PRODUK / BAHAN BAKU</th>
+                                    <th class="py-2 text-center text-nowrap">PRODUK</th>
                                     <th style="width: 120px;" class="text-center py-2 text-nowrap">STOK SISTEM</th>
                                     <th style="width: 145px;" class="text-center py-2 text-nowrap">QTY AKTUAL</th>
                                     <th style="width: 110px;" class="text-center py-2 text-nowrap">SELISIH</th>
@@ -309,28 +308,9 @@
             return "{{ $selectedOutletId ?: ($outlets->first()?->nid ?? '') }}";
         }
 
-        function normalizeOpnameType(val) {
-            const raw = String(val || 'PRODUK').trim().toUpperCase();
-            if (raw === 'SETENGAH_JADI') return 'SETENGAH_JADI';
-            if (raw === 'BAHAN_BAKU' || raw === 'INGREDIENT') return 'BAHAN_BAKU';
-            return 'PRODUK';
-        }
-
-        function getPlaceholderForOpnameType(type) {
-            const norm = normalizeOpnameType(type);
-            if (norm === 'BAHAN_BAKU') return '-- Cari atau pilih bahan baku --';
-            if (norm === 'SETENGAH_JADI') return '-- Cari atau pilih setengah jadi --';
-            return '-- Cari atau pilih produk --';
-        }
-
-        function getOpnameItemsForType(type, outletId) {
-            const normType = normalizeOpnameType(type);
-
+        function getAllOpnameItems(outletId) {
             const groupedByName = {};
             allOpnameProducts.forEach(p => {
-                const pType = normalizeOpnameType(p.cproduct_type || 'PRODUK');
-                if (pType !== normType) return;
-
                 const key = String(p.cname || '').trim().toLowerCase();
                 if (!key) return;
                 if (!groupedByName[key]) groupedByName[key] = [];
@@ -351,7 +331,7 @@
                         cname: exactOutletMatch.cname,
                         nstock: parseFloat(exactOutletMatch.nqty !== undefined && exactOutletMatch.nqty !== null ? exactOutletMatch.nqty : 0),
                         csatuan: exactOutletMatch.csatuan || 'PCS',
-                        citem_type: normType
+                        citem_type: exactOutletMatch.cproduct_type || 'PRODUK'
                     });
                 } else if (globalMatch) {
                     list.push({
@@ -359,7 +339,7 @@
                         cname: globalMatch.cname,
                         nstock: parseFloat(globalMatch.nqty !== undefined && globalMatch.nqty !== null ? globalMatch.nqty : 0),
                         csatuan: globalMatch.csatuan || 'PCS',
-                        citem_type: normType
+                        citem_type: globalMatch.cproduct_type || 'PRODUK'
                     });
                 } else {
                     const tmpl = variants[0];
@@ -368,7 +348,7 @@
                         cname: tmpl.cname,
                         nstock: 0,
                         csatuan: tmpl.csatuan || 'PCS',
-                        citem_type: normType
+                        citem_type: tmpl.cproduct_type || 'PRODUK'
                     });
                 }
             });
@@ -377,12 +357,11 @@
             return list;
         }
 
-        function addOpnameRow(itemId = '', actualQty = null, rack = '', itemType = 'PRODUK') {
+        function addOpnameRow(itemId = '', actualQty = null, rack = '') {
             const tbody = document.getElementById('opnameItemsTableBody');
             if (!tbody) return;
 
-            const normType = normalizeOpnameType(itemType);
-            const placeholderText = getPlaceholderForOpnameType(normType);
+            const placeholderText = '-- Cari atau pilih produk --';
             const curIdx = opnameRowIdx++;
 
             const tr = document.createElement('tr');
@@ -390,13 +369,6 @@
             tr.setAttribute('data-row-id', curIdx);
             tr.innerHTML = `
             <td class="text-center text-muted fw-semibold align-middle opname-row-number py-2"></td>
-            <td class="py-2">
-                <select name="items[${curIdx}][citem_type]" class="form-select form-select-sm fw-semibold opname-type-select" data-row="${curIdx}">
-                    <option value="PRODUK" ${normType === 'PRODUK' ? 'selected' : ''}>Produk</option>
-                    <option value="SETENGAH_JADI" ${normType === 'SETENGAH_JADI' ? 'selected' : ''}>Setengah Jadi</option>
-                    <option value="BAHAN_BAKU" ${normType === 'BAHAN_BAKU' ? 'selected' : ''}>Bahan Baku</option>
-                </select>
-            </td>
             <td class="py-2">
                 <select name="items[${curIdx}][item_id]" class="form-select form-select-sm opname-item-select" id="opname_item_${curIdx}" data-row="${curIdx}" required>
                     <option value="">${placeholderText}</option>
@@ -432,7 +404,6 @@
             tbody.appendChild(tr);
             recalcOpnameRowNumbers();
 
-            const typeSelect = tr.querySelector('.opname-type-select');
             const selectEl = tr.querySelector('.opname-item-select');
             const actualInput = tr.querySelector('.opname-actual-input');
             const deleteBtn = tr.querySelector('.opname-btn-delete');
@@ -470,9 +441,9 @@
             });
             opnameTsInstances[curIdx] = ts;
 
-            function populateTsOptions(rowType, keepSelectedId = '') {
-                const list = getOpnameItemsForType(rowType, getSelectedOpnameOutletId());
-                const ph = getPlaceholderForOpnameType(rowType);
+            function populateTsOptions(keepSelectedId = '') {
+                const list = getAllOpnameItems(getSelectedOpnameOutletId());
+                const ph = '-- Cari atau pilih produk --';
 
                 ts.settings.placeholder = ph;
                 ts.inputState();
@@ -547,11 +518,6 @@
                 });
             }
 
-            // Event listener saat ganti tipe item
-            typeSelect.addEventListener('change', function() {
-                populateTsOptions(this.value);
-            });
-
             // Event listener hapus baris
             deleteBtn.addEventListener('click', function() {
                 if (opnameTsInstances[curIdx]) {
@@ -564,7 +530,7 @@
             });
 
             // PENTING: Langsung isi options saat baris dibuat!
-            populateTsOptions(normType, itemId);
+            populateTsOptions(itemId);
         }
 
         function updateOpnameRowDiff(rowIdx) {

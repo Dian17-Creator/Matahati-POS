@@ -1167,7 +1167,7 @@ class InventoryController extends Controller
             'creason' => 'nullable|string|max:100',
             'cnote' => 'nullable|string|max:500',
             'items' => 'required|array|min:1',
-            'items.*.citem_type' => 'required|string|in:PRODUK,SETENGAH_JADI,BAHAN_BAKU,PRODUCT,INGREDIENT',
+            'items.*.citem_type' => 'nullable|string|in:PRODUK,SETENGAH_JADI,BAHAN_BAKU,PRODUCT,INGREDIENT',
             'items.*.nid_item' => 'required|integer',
             'items.*.nqty' => 'required|numeric|min:0.01',
             'items.*.ncost' => 'nullable|numeric|min:0',
@@ -1194,7 +1194,7 @@ class InventoryController extends Controller
                 }
 
                 $targetProduct = $this->resolveOrCreateOutletProduct($sourceProduct, $targetOutletId, $cost);
-                $normalizedType = MposStockMutation::normalizeItemType($targetProduct->cproduct_type ?? $item['citem_type']);
+                $normalizedType = MposStockMutation::normalizeItemType($targetProduct->cproduct_type ?? ($item['citem_type'] ?? 'PRODUK'));
 
                 $cost = $cost > 0 ? $cost : (float) ($targetProduct->nprice_buy ?: 0);
                 $subtotal = $qty * $cost;
@@ -1719,7 +1719,7 @@ class InventoryController extends Controller
             'creason' => 'nullable|string|max:100',
             'cnote' => 'nullable|string|max:500',
             'items' => 'required|array|min:1',
-            'items.*.citem_type' => 'required|string|in:PRODUK,SETENGAH_JADI,BAHAN_BAKU,PRODUCT,INGREDIENT',
+            'items.*.citem_type' => 'nullable|string|in:PRODUK,SETENGAH_JADI,BAHAN_BAKU,PRODUCT,INGREDIENT',
             'items.*.nid_item' => 'required|integer',
             'items.*.nqty' => 'required|numeric|min:0.01',
             'items.*.ncost' => 'nullable|numeric|min:0',
@@ -1749,7 +1749,7 @@ class InventoryController extends Controller
                 }
 
                 $originProduct = $this->resolveOrCreateOutletProduct($sourceProduct, $originOutletId, $cost);
-                $normalizedType = MposStockMutation::normalizeItemType($originProduct->cproduct_type ?? $item['citem_type']);
+                $normalizedType = MposStockMutation::normalizeItemType($originProduct->cproduct_type ?? ($item['citem_type'] ?? 'PRODUK'));
 
                 if ($cost <= 0) {
                     $cost = (float) ($originProduct->nprice_buy ?? 0);
