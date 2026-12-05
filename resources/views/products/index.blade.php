@@ -128,12 +128,16 @@
                             <div class="small text-secondary" title="Harga Beli">Beli: Rp {{ number_format($product->nprice_buy ?? 0, 0, ',', '.') }}</div>
                         </td>
                         <td class="text-center">
-                            <span class="fw-semibold">{{ $product->nqty }}</span>
-                            <span class="small text-muted d-block" style="font-size: 0.72rem;">{{ $product->csatuan ?: 'PCS' }}</span>
-                            @if(!empty($product->csatuan_konversi) && (float) ($product->nkonversi_qty ?? 0) > 0)
-                                <span class="badge bg-light text-secondary border mt-1" style="font-size: 0.65rem;">
-                                    1 {{ $product->csatuan_konversi }} = {{ rtrim(rtrim(number_format((float) $product->nkonversi_qty, 2, '.', ''), '0'), '.') }} {{ $product->csatuan ?: 'PCS' }}
-                                </span>
+                            @if(isset($product->ftrack_stock) && !$product->ftrack_stock)
+                                <span class="badge bg-light text-secondary border fw-semibold">Tidak Terbatas</span>
+                            @else
+                                <span class="fw-semibold">{{ $product->nqty }}</span>
+                                <span class="small text-muted d-block" style="font-size: 0.72rem;">{{ $product->csatuan ?: 'PCS' }}</span>
+                                @if(!empty($product->csatuan_konversi) && (float) ($product->nkonversi_qty ?? 0) > 0)
+                                    <span class="badge bg-light text-secondary border mt-1" style="font-size: 0.65rem;">
+                                        1 {{ $product->csatuan_konversi }} = {{ rtrim(rtrim(number_format((float) $product->nkonversi_qty, 2, '.', ''), '0'), '.') }} {{ $product->csatuan ?: 'PCS' }}
+                                    </span>
+                                @endif
                             @endif
                         </td>
                         <td>
