@@ -110,7 +110,6 @@ class CategoryController extends Controller
             'outlet_ids.*' => 'exists:mpos_outlet,nid',
         ]);
 
-        $trackStock = $request->has('ftrack_stock') ? 1 : 0;
         $showPos = $request->has('fshow_pos') ? 1 : 0;
         $hasShowPos = MposGrpProduct::hasShowPosColumn();
 
@@ -125,7 +124,7 @@ class CategoryController extends Controller
                     $payload = [
                         'cname' => $request->cname,
                         'nid_outlet' => $outletId,
-                        'ftrack_stock' => $trackStock,
+                        'ftrack_stock' => 1,
                     ];
                     if ($hasShowPos) {
                         $payload['fshow_pos'] = $showPos;
@@ -158,7 +157,6 @@ class CategoryController extends Controller
 
         $category = MposGrpProduct::findOrFail($id);
         $originalCname = $category->cname;
-        $trackStock = $request->has('ftrack_stock') ? 1 : 0;
         $showPos = $request->has('fshow_pos') ? 1 : 0;
         $hasShowPos = MposGrpProduct::hasShowPosColumn();
 
@@ -167,21 +165,18 @@ class CategoryController extends Controller
             // Update current category
             $updatePayload = [
                 'cname' => $request->cname,
-                'ftrack_stock' => $trackStock,
             ];
             if ($hasShowPos) {
                 $updatePayload['fshow_pos'] = $showPos;
             }
             $category->update($updatePayload);
 
-            // Sync ftrack_stock & fshow_pos to all categories that share the same cname
-            $syncPayload = [
-                'ftrack_stock' => $trackStock,
-            ];
+            // Sync fshow_pos to all categories that share the same cname
             if ($hasShowPos) {
-                $syncPayload['fshow_pos'] = $showPos;
+                MposGrpProduct::where('cname', $originalCname)->update([
+                    'fshow_pos' => $showPos,
+                ]);
             }
-            MposGrpProduct::where('cname', $originalCname)->update($syncPayload);
 
             foreach ($request->outlet_ids as $outletId) {
                 if ($category->nid_outlet == $outletId) {
@@ -203,7 +198,7 @@ class CategoryController extends Controller
                         $createPayload = [
                             'cname' => $request->cname,
                             'nid_outlet' => $outletId,
-                            'ftrack_stock' => $trackStock,
+                            'ftrack_stock' => 1,
                         ];
                         if ($hasShowPos) {
                             $createPayload['fshow_pos'] = $showPos;
