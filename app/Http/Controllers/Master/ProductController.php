@@ -192,7 +192,6 @@ class ProductController extends Controller
         }
 
         foreach ($products as $product) {
-            $product->ftrack_stock = $product->category ? (bool) $product->category->ftrack_stock : true;
             $map = $deliveryPricesByProduct[(int) $product->nid] ?? [];
             $product->setAttribute('delivery_prices', (object) $map);
 

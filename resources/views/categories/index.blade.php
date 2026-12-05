@@ -409,34 +409,7 @@
                             </div>
                         </div>
 
-                        <hr class="olsera-section-divider">
-
-                        <!-- Field 3: Kelola Stok Produk -->
-                        <div class="olsera-switch-row">
-                            <div class="olsera-field-info">
-                                <label class="olsera-field-label" for="ftrack_stock_create" style="cursor: pointer;">
-                                    Kelola Stok Produk
-                                </label>
-                                <div class="olsera-field-desc">
-                                    Aktifkan untuk barang retail fisik (IQOS/Device/Pod). Matikan untuk Makanan, Minuman, atau Snack agar kasir bisa bertransaksi tanpa batasan stok.
-                                </div>
-                            </div>
-                            <div class="d-flex align-items-center justify-content-end">
-                                <div class="form-check form-switch m-0">
-                                    <input class="form-check-input olsera-switch"
-                                        type="checkbox"
-                                        role="switch"
-                                        id="ftrack_stock_create"
-                                        name="ftrack_stock"
-                                        value="1"
-                                        {{ old('modal_id') == 'create' ? (old('ftrack_stock') ? 'checked' : '') : 'checked' }}>
-                                </div>
-                            </div>
-                        </div>
-
-                        <hr class="olsera-section-divider">
-
-                        <!-- Field 4: Tampilkan di Menu Kasir (POS) -->
+                        <!-- Field 3: Tampilkan di Menu Kasir (POS) -->
                         <div class="olsera-switch-row">
                             <div class="olsera-field-info">
                                 <label class="olsera-field-label" for="fshow_pos_create" style="cursor: pointer;">
@@ -506,9 +479,6 @@
                                 </div>
                             </div>
                             <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                                @if(!$category->ftrack_stock)
-                                    <span class="badge bg-light text-secondary border" style="font-size: 0.66rem; font-weight: 500;">Tanpa Stok</span>
-                                @endif
                                 @if(isset($category->fshow_pos) && !$category->fshow_pos)
                                     <span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size: 0.66rem; font-weight: 500;" title="Kategori ini disembunyikan dari aplikasi kasir POS"><i class="bi bi-eye-slash me-1"></i>Sembunyi di POS</span>
                                 @endif
@@ -665,29 +635,7 @@
                             @endif
                         </div>
 
-                        <!-- Field 3: Kelola Stok Produk -->
-                        <div class="p-3 bg-light rounded border">
-                            <div class="d-flex justify-content-between align-items-center mb-1">
-                                <label class="form-check-label fw-bold small text-dark" for="ftrack_stock_{{ $category->nid }}" style="cursor: pointer;">
-                                    Kelola Stok Produk
-                                </label>
-                                <div class="form-check form-switch m-0">
-                                    <input class="form-check-input olsera-switch"
-                                        type="checkbox"
-                                        role="switch"
-                                        id="ftrack_stock_{{ $category->nid }}"
-                                        name="ftrack_stock"
-                                        value="1"
-                                        {{ old('modal_id') == $category->nid ? (old('ftrack_stock') ? 'checked' : '') : ($category->ftrack_stock ? 'checked' : '') }}
-                                        {{ !$canModifyData ? 'disabled' : '' }}>
-                                </div>
-                            </div>
-                            <div class="text-muted" style="font-size: 0.74rem; line-height: 1.4;">
-                                Aktifkan untuk barang retail fisik (IQOS/Device/Pod). Matikan untuk Makanan, Minuman, atau Snack agar kasir bisa bertransaksi tanpa batasan stok.
-                            </div>
-                        </div>
-
-                        <!-- Field 4: Tampilkan di Menu Kasir (POS) -->
+                        <!-- Field 3: Tampilkan di Menu Kasir (POS) -->
                         <div class="p-3 bg-light rounded border mt-3">
                             <div class="d-flex justify-content-between align-items-center mb-1">
                                 <label class="form-check-label fw-bold small text-dark" for="fshow_pos_{{ $category->nid }}" style="cursor: pointer;">

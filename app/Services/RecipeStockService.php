@@ -291,10 +291,7 @@ class RecipeStockService
             }
         }
 
-        $isTrackStock = true;
-        if ($product->category && isset($product->category->ftrack_stock)) {
-            $isTrackStock = (bool) $product->category->ftrack_stock;
-        }
+        $isTrackStock = isset($product->ftrack_stock) ? (bool) $product->ftrack_stock : true;
 
         if ($isTrackStock) {
             $prodId = (int) $product->nid;
