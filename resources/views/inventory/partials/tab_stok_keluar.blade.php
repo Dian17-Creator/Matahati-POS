@@ -475,8 +475,7 @@
                             <thead>
                                 <tr class="bg-light">
                                     <th style="width: 32px;" class="text-center py-2 text-muted text-nowrap">NO</th>
-                                    <th style="width: 140px;" class="py-2 text-center text-nowrap">TIPE ITEM</th>
-                                    <th class="py-2 text-center text-nowrap" style="min-width: 260px;">PRODUK / BAHAN BAKU</th>
+                                    <th class="py-2 text-center text-nowrap" style="min-width: 260px;">PRODUK</th>
                                     <th style="width: 105px;" class="text-center py-2 text-nowrap">STOK SAAT INI</th>
                                     <th style="width: 115px;" class="text-center py-2 text-nowrap">QTY KELUAR</th>
                                     <th style="width: 130px;" class="text-center py-2 text-nowrap">HARGA MODAL</th>
@@ -539,29 +538,10 @@
         return "{{ $selectedOutletId ?: ($outlets->first()?->nid ?? '') }}";
     }
 
-    function normalizeStockOutItemType(val) {
-        const raw = String(val || 'PRODUK').trim().toUpperCase();
-        if (raw === 'SETENGAH_JADI') return 'SETENGAH_JADI';
-        if (raw === 'BAHAN_BAKU' || raw === 'INGREDIENT') return 'BAHAN_BAKU';
-        return 'PRODUK';
-    }
-
-    function getStockOutPlaceholderForType(type) {
-        const norm = normalizeStockOutItemType(type);
-        if (norm === 'BAHAN_BAKU') return '-- Cari atau pilih bahan baku --';
-        if (norm === 'SETENGAH_JADI') return '-- Cari atau pilih setengah jadi --';
-        return '-- Cari atau pilih produk --';
-    }
-
-    function getStockOutItemsForType(type, outletId) {
-        const targetType = normalizeStockOutItemType(type);
-
+    function getAllStockOutItems(outletId) {
         // Kelompokkan berdasarkan nama produk dengan memprioritaskan record pada outlet asal yang dipilih
         const groupedByName = {};
         stockOutProducts.forEach(p => {
-            const pType = normalizeStockOutItemType(p.cproduct_type || 'PRODUK');
-            if (pType !== targetType) return;
-
             const key = String(p.cname || '').trim().toLowerCase();
             if (!key) return;
             if (!groupedByName[key]) groupedByName[key] = [];
@@ -583,7 +563,7 @@
                     nstock: parseFloat(exactOutletMatch.nqty !== undefined && exactOutletMatch.nqty !== null ? exactOutletMatch.nqty : 0),
                     csatuan: exactOutletMatch.csatuan || 'PCS',
                     ncost: parseFloat(exactOutletMatch.nprice_buy !== undefined && exactOutletMatch.nprice_buy !== null ? exactOutletMatch.nprice_buy : 0),
-                    cproduct_type: targetType
+                    cproduct_type: exactOutletMatch.cproduct_type || 'PRODUK'
                 });
             } else if (globalMatch) {
                 list.push({
@@ -592,7 +572,7 @@
                     nstock: parseFloat(globalMatch.nqty !== undefined && globalMatch.nqty !== null ? globalMatch.nqty : 0),
                     csatuan: globalMatch.csatuan || 'PCS',
                     ncost: parseFloat(globalMatch.nprice_buy !== undefined && globalMatch.nprice_buy !== null ? globalMatch.nprice_buy : 0),
-                    cproduct_type: targetType
+                    cproduct_type: globalMatch.cproduct_type || 'PRODUK'
                 });
             } else {
                 const tmpl = variants[0];
@@ -602,7 +582,7 @@
                     nstock: 0,
                     csatuan: tmpl.csatuan || 'PCS',
                     ncost: parseFloat(tmpl.nprice_buy !== undefined && tmpl.nprice_buy !== null ? tmpl.nprice_buy : 0),
-                    cproduct_type: targetType
+                    cproduct_type: tmpl.cproduct_type || 'PRODUK'
                 });
             }
         });
@@ -644,7 +624,7 @@
         modal.show();
     }
 
-    function addStockOutRow(itemId = '', itemQty = 1, itemType = 'PRODUK') {
+    function addStockOutRow(itemId = '', itemQty = 1) {
         stockOutRowCounter++;
         const curIdx = stockOutRowCounter;
         const tbody = document.getElementById('stockOutItemsTableBody');
@@ -652,18 +632,10 @@
         tr.id = 'stock-out-row-' + curIdx;
         tr.setAttribute('data-row-id', curIdx);
 
-        const normalizedType = normalizeStockOutItemType(itemType);
-        const placeholderText = getStockOutPlaceholderForType(normalizedType);
+        const placeholderText = '-- Cari atau pilih produk --';
 
         tr.innerHTML = `
             <td class="text-center text-muted fw-semibold align-middle row-number py-2">${tbody.children.length + 1}</td>
-            <td class="py-2 align-middle">
-                <select name="items[${curIdx}][citem_type]" class="form-select form-select-sm fw-semibold out-item-type-select" data-row="${curIdx}">
-                    <option value="PRODUK" ${normalizedType === 'PRODUK' ? 'selected' : ''}>Produk</option>
-                    <option value="SETENGAH_JADI" ${normalizedType === 'SETENGAH_JADI' ? 'selected' : ''}>Setengah Jadi</option>
-                    <option value="BAHAN_BAKU" ${normalizedType === 'BAHAN_BAKU' ? 'selected' : ''}>Bahan Baku</option>
-                </select>
-            </td>
             <td class="py-2 align-middle">
                 <select name="items[${curIdx}][nid_item]" class="form-select form-select-sm out-item-select" id="stock_out_item_${curIdx}" data-row="${curIdx}">
                     <option value="">${placeholderText}</option>
@@ -705,7 +677,6 @@
         const stockBadge = tr.querySelector('.out-current-stock-badge');
         const costInput = tr.querySelector('.out-item-cost-input');
         const qtyInput = tr.querySelector('.out-item-qty-input');
-        const typeSelect = tr.querySelector('.out-item-type-select');
         const btnMinus = tr.querySelector('.out-btn-minus');
         const btnPlus = tr.querySelector('.out-btn-plus');
 
@@ -793,16 +764,12 @@
             calculateStockOutTotals();
         });
 
-        typeSelect.addEventListener('change', function() {
-            populateStockOutTsOptions(curIdx, this.value);
-        });
-
-        populateStockOutTsOptions(curIdx, normalizedType, itemId);
+        populateStockOutTsOptions(curIdx, itemId);
         renumberStockOutRows();
         calculateStockOutTotals();
     }
 
-    function populateStockOutTsOptions(rowId, rowType, keepSelectedId = '', keepSelectedName = '') {
+    function populateStockOutTsOptions(rowId, keepSelectedId = '', keepSelectedName = '') {
         const ts = stockOutTsInstances[rowId];
         if (!ts) return;
 
@@ -811,9 +778,8 @@
         const costInput = row ? row.querySelector('.out-item-cost-input') : null;
 
         const outletId = getSelectedStockOutOutletId();
-        const normType = normalizeStockOutItemType(rowType);
-        const list = getStockOutItemsForType(normType, outletId);
-        const ph = getStockOutPlaceholderForType(normType);
+        const list = getAllStockOutItems(outletId);
+        const ph = '-- Cari atau pilih produk --';
 
         ts.settings.placeholder = ph;
         ts.inputState();
@@ -962,13 +928,12 @@
                 const rows = document.querySelectorAll('#stockOutItemsTableBody tr');
                 rows.forEach(r => {
                     const rowId = r.getAttribute('data-row-id');
-                    const typeSelect = r.querySelector('.out-item-type-select');
-                    if (rowId && typeSelect && stockOutTsInstances[rowId]) {
+                    if (rowId && stockOutTsInstances[rowId]) {
                         const ts = stockOutTsInstances[rowId];
                         const currentVal = ts.getValue();
                         const curOption = currentVal ? ts.options[currentVal] : null;
                         const curName = curOption ? (curOption.cname || curOption.text || '') : '';
-                        populateStockOutTsOptions(rowId, typeSelect.value, currentVal, curName);
+                        populateStockOutTsOptions(rowId, currentVal, curName);
                     }
                 });
             });
