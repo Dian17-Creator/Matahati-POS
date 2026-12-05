@@ -91,7 +91,9 @@
                                 <div class="bg-primary bg-opacity-10 text-primary rounded-circle p-2 me-3 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
                                     <i class="bi bi-person-fill fs-5"></i>
                                 </div>
-                                <span class="fw-semibold text-dark">{{ $customer->cname }}</span>
+                                <a href="{{ route('customers.show', ['customer' => $customer->nid] + (!empty($selectedOutletId) ? ['nid_outlet' => $selectedOutletId] : [])) }}" class="fw-semibold text-primary text-decoration-none">
+                                    {{ $customer->cname }}
+                                </a>
                             </div>
                         </td>
                         <td>

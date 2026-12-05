@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\MposCust;
 use App\Models\MposCustType;
 use App\Models\MposOutlet;
+use App\Models\MposSalesH;
 use App\Traits\ResolvesOutletScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -242,6 +243,130 @@ class CustomerController extends Controller
                              ->withQueryString();
 
         return view('customers.index', compact('customers', 'customerTypes', 'outlets', 'selectedOutletId', 'isCashierOnly', 'isSuperAdmin', 'isOutletLocked', 'allowedOutletIds'));
+    }
+
+    /**
+     * Display customer detail with transaction summary, profile info, and order history.
+     */
+    public function show(Request $request, string $id)
+    {
+        $selectedOutletId = $this->resolveOutletIdFromRequest($request, 'nid_outlet');
+        $isSuperAdmin = $this->isSuperAdminUser();
+        $allowedOutletIds = $this->getUserAllowedOutletIds();
+
+        $customer = MposCust::with(['type', 'outlet'])->findOrFail($id);
+
+        if (!$isSuperAdmin && !empty($allowedOutletIds) && $customer->nid_outlet && !in_array((int) $customer->nid_outlet, $allowedOutletIds, true)) {
+            abort(403, 'Anda tidak memiliki akses ke data pelanggan ini.');
+        }
+
+        $relatedCustomersQuery = MposCust::with('outlet')
+            ->where('cname', $customer->cname)
+            ->where(function ($q) use ($customer) {
+                if ($customer->cphone === null || $customer->cphone === '') {
+                    $q->whereNull('cphone')->orWhere('cphone', '');
+                } else {
+                    $q->where('cphone', $customer->cphone);
+                }
+            });
+
+        if (!empty($selectedOutletId)) {
+            $relatedCustomersQuery->where('nid_outlet', $selectedOutletId);
+        } elseif (!$isSuperAdmin && !empty($allowedOutletIds)) {
+            $relatedCustomersQuery->whereIn('nid_outlet', $allowedOutletIds);
+        }
+
+        $relatedCustomers = $relatedCustomersQuery->get();
+        $customerIds = $relatedCustomers->pluck('nid')->push($customer->nid)->unique()->values();
+
+        $selectedColumns = [
+            'nid',
+            'cnotransaction',
+            'dtransaction',
+            'nid_customer',
+            'nid_outlet',
+            'ngrandtotal',
+            'npaid',
+            'nremaining_amount',
+            'cstatus',
+        ];
+
+        $onlineSalesQuery = DB::table('mpos_sales_h')
+            ->select($selectedColumns)
+            ->whereIn('nid_customer', $customerIds);
+
+        $offlineSalesQuery = DB::table('mpos_sls_h')
+            ->select($selectedColumns)
+            ->whereIn('nid_customer', $customerIds);
+
+        if (!empty($selectedOutletId)) {
+            $onlineSalesQuery->where('nid_outlet', $selectedOutletId);
+            $offlineSalesQuery->where('nid_outlet', $selectedOutletId);
+        } elseif (!$isSuperAdmin && !empty($allowedOutletIds)) {
+            $onlineSalesQuery->whereIn('nid_outlet', $allowedOutletIds);
+            $offlineSalesQuery->whereIn('nid_outlet', $allowedOutletIds);
+        }
+
+        $combinedSalesQuery = $onlineSalesQuery->unionAll($offlineSalesQuery);
+
+        $validSalesBaseQuery = DB::query()
+            ->fromSub($combinedSalesQuery, 'combined_sales')
+            ->whereNotIn('cstatus', [
+                MposSalesH::STATUS_CANCELLED,
+                MposSalesH::STATUS_DRAFT,
+                MposSalesH::STATUS_VOID,
+                MposSalesH::STATUS_REFUND,
+            ]);
+
+        $summaryRow = (clone $validSalesBaseQuery)
+            ->selectRaw('COUNT(*) as total_transactions')
+            ->selectRaw('COALESCE(SUM(ngrandtotal), 0) as total_nominal')
+            ->selectRaw("COALESCE(SUM(CASE WHEN nremaining_amount > 0 THEN nremaining_amount WHEN cstatus = 'PENDING' THEN GREATEST(0, ngrandtotal - COALESCE(npaid, 0)) ELSE 0 END), 0) as total_debt")
+            ->first();
+
+        $totalTransactions = (int) ($summaryRow->total_transactions ?? 0);
+        $totalNominal = (float) ($summaryRow->total_nominal ?? 0);
+        $totalDebt = (float) ($summaryRow->total_debt ?? 0);
+        $totalPaid = max(0.0, $totalNominal - $totalDebt);
+
+        $ordersQuery = DB::query()
+            ->fromSub($combinedSalesQuery, 'combined_sales');
+
+        if ($request->filled('search')) {
+            $search = trim((string) $request->input('search'));
+            $ordersQuery->where('cnotransaction', 'like', "%{$search}%");
+        }
+
+        if ($request->filled('start_date')) {
+            $ordersQuery->whereDate('dtransaction', '>=', $request->input('start_date'));
+        }
+
+        if ($request->filled('end_date')) {
+            $ordersQuery->whereDate('dtransaction', '<=', $request->input('end_date'));
+        }
+
+        $perPage = (int) $request->input('per_page', 10);
+        if (!in_array($perPage, [5, 10, 25, 50], true)) {
+            $perPage = 10;
+        }
+
+        $orders = $ordersQuery
+            ->orderByDesc('dtransaction')
+            ->orderByDesc('nid')
+            ->paginate($perPage)
+            ->withQueryString();
+
+        return view('customers.show', compact(
+            'customer',
+            'relatedCustomers',
+            'totalTransactions',
+            'totalNominal',
+            'totalPaid',
+            'totalDebt',
+            'orders',
+            'selectedOutletId',
+            'perPage'
+        ));
     }
 
     public function export(Request $request): BinaryFileResponse
