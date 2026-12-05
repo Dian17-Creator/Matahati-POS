@@ -290,7 +290,19 @@ class PurchaseController extends Controller
                     if (!empty($selectedId) && $qty > 0) {
                         $subtotal = $qty * $cost;
 
-                        if (MposProduct::where('nid', $selectedId)->exists()) {
+                        $selectedProduct = MposProduct::find($selectedId);
+                        if ($selectedProduct) {
+                            if (empty($itemData['citem_type'])) {
+                                $prodType = strtoupper(trim((string) ($selectedProduct->cproduct_type ?? MposPurchaseD::TYPE_PRODUK)));
+                                if (in_array($prodType, [MposPurchaseD::TYPE_BAHAN_BAKU, MposPurchaseD::TYPE_INGREDIENT], true)) {
+                                    $itemType = MposPurchaseD::TYPE_BAHAN_BAKU;
+                                } elseif ($prodType === MposPurchaseD::TYPE_SETENGAH_JADI) {
+                                    $itemType = MposPurchaseD::TYPE_SETENGAH_JADI;
+                                } else {
+                                    $itemType = MposPurchaseD::TYPE_PRODUK;
+                                }
+                            }
+
                             MposPurchaseD::create([
                                 'nid_purchase' => $purchase->nid,
                                 'citem_type' => $itemType,

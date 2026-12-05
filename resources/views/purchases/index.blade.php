@@ -661,7 +661,7 @@ $currentPurchaseSubTitle = $purchaseSubTitles[$statusTab] ?? 'Pembelian Butuh Di
                             <span class="fw-bold text-dark fs-6">
                                 <i class="bi bi-box-seam me-1 text-primary"></i> Item Pesanan
                             </span>
-                            <span class="text-muted small ms-2 d-none d-sm-inline">Pilih tipe <strong>Produk</strong>, <strong>Setengah Jadi</strong>, atau <strong>Bahan Baku</strong> yang dibeli</span>
+                            <span class="text-muted small ms-2 d-none d-sm-inline">Tambahkan produk yang akan dibeli</span>
                         </div>
                         <button type="button" class="btn btn-outline-primary btn-sm px-3 fw-semibold shadow-sm" id="btnAddNewItemRow">
                             <i class="bi bi-plus-lg me-1"></i> Tambah Baris
@@ -674,8 +674,7 @@ $currentPurchaseSubTitle = $purchaseSubTitles[$statusTab] ?? 'Pembelian Butuh Di
                             <thead>
                                 <tr>
                                     <th style="width: 35px;" class="text-center py-2 text-muted text-nowrap">No</th>
-                                    <th style="width: 135px;" class="py-2 text-center text-nowrap">TIPE ITEM</th>
-                                    <th class="py-2 text-center text-nowrap">PRODUK / BAHAN BAKU</th>
+                                    <th class="py-2 text-center text-nowrap">PRODUK</th>
                                     <th style="width: 115px;" class="text-center py-2 text-nowrap">STOK SAAT INI</th>
                                     <th style="width: 115px;" class="text-center py-2 text-nowrap">QTY</th>
                                     <th style="width: 155px;" class="text-center py-1 text-nowrap">HARGA BELI</th>
@@ -868,14 +867,10 @@ $currentPurchaseSubTitle = $purchaseSubTitles[$statusTab] ?? 'Pembelian Butuh Di
         return 'PRODUK';
     }
 
-    function getItemsForType(itemType, selectedOutletId) {
-        const targetType = normalizeItemType(itemType);
+    function getAllItems(selectedOutletId) {
         const byName = new Map();
 
         allProducts.forEach(p => {
-            const pType = normalizeItemType(p.cproduct_type || 'PRODUK');
-            if (pType !== targetType) return;
-
             const key = String(p.cname || '').trim().toUpperCase();
             if (!key) return;
             if (!byName.has(key)) {
@@ -915,23 +910,11 @@ $currentPurchaseSubTitle = $purchaseSubTitles[$statusTab] ?? 'Pembelian Butuh Di
         return list;
     }
 
-    function getPlaceholderForType(itemType) {
-        const type = normalizeItemType(itemType);
-        if (type === 'BAHAN_BAKU') {
-            return '-- Cari atau pilih bahan baku --';
-        }
-        if (type === 'SETENGAH_JADI') {
-            return '-- Cari atau pilih produk setengah jadi --';
-        }
-        return '-- Cari atau pilih produk --';
-    }
-
-    function addRow(itemId = '', qty = 1, cost = 0, itemType = 'PRODUK') {
+    function addRow(itemId = '', qty = 1, cost = 0) {
         const tbody = document.getElementById('createItemsTableBody');
         const outletId = getSelectedOutletId();
-        const normalizedType = normalizeItemType(itemType);
-        const itemList = getItemsForType(normalizedType, outletId);
-        const placeholderText = getPlaceholderForType(normalizedType);
+        const itemList = getAllItems(outletId);
+        const placeholderText = '-- Cari atau pilih produk --';
         const currentIdx = rowIndex++;
 
         const tr = document.createElement('tr');
@@ -939,13 +922,6 @@ $currentPurchaseSubTitle = $purchaseSubTitles[$statusTab] ?? 'Pembelian Butuh Di
         tr.setAttribute('data-row-id', currentIdx);
         tr.innerHTML = `
             <td class="text-center text-muted fw-semibold align-middle row-number py-2"></td>
-            <td class="py-2">
-                <select name="items[${currentIdx}][citem_type]" class="form-select form-select-sm fw-semibold item-type-select" id="type_select_${currentIdx}" data-row="${currentIdx}">
-                    <option value="PRODUK" ${normalizedType === 'PRODUK' ? 'selected' : ''}>Produk</option>
-                    <option value="SETENGAH_JADI" ${normalizedType === 'SETENGAH_JADI' ? 'selected' : ''}>Setengah Jadi</option>
-                    <option value="BAHAN_BAKU" ${normalizedType === 'BAHAN_BAKU' ? 'selected' : ''}>Bahan Baku</option>
-                </select>
-            </td>
             <td class="py-2">
                 <select name="items[${currentIdx}][item_id]" class="form-select form-select-sm item-product-select" id="product_select_${currentIdx}">
                     <option value="">${placeholderText}</option>
@@ -984,7 +960,6 @@ $currentPurchaseSubTitle = $purchaseSubTitles[$statusTab] ?? 'Pembelian Butuh Di
 
         tbody.appendChild(tr);
 
-        const typeSelectEl = tr.querySelector('.item-type-select');
         const selectEl = tr.querySelector('.item-product-select');
         const qtyInput = tr.querySelector('.item-qty-input');
         const btnMinus = tr.querySelector('.btn-qty-minus');
@@ -1024,11 +999,10 @@ $currentPurchaseSubTitle = $purchaseSubTitles[$statusTab] ?? 'Pembelian Butuh Di
         });
         tsInstances[currentIdx] = ts;
 
-        function populateOptionsForRow(rowType, selectedOutletId, keepByName = '') {
-            const list = getItemsForType(rowType, selectedOutletId);
-            const ph = getPlaceholderForType(rowType);
+        function populateOptionsForRow(selectedOutletId, keepByName = '') {
+            const list = getAllItems(selectedOutletId);
 
-            ts.settings.placeholder = ph;
+            ts.settings.placeholder = '-- Cari atau pilih produk --';
             ts.inputState();
             ts.clear(true);
             ts.clearOptions();
@@ -1063,22 +1037,14 @@ $currentPurchaseSubTitle = $purchaseSubTitles[$statusTab] ?? 'Pembelian Butuh Di
         }
 
         // Pastikan metadata nstock & csatuan terset pada opsi awal
-        populateOptionsForRow(normalizedType, outletId);
+        populateOptionsForRow(outletId);
         if (itemId) {
             ts.setValue(String(itemId), true);
         }
 
-        typeSelectEl.addEventListener('change', function() {
-            const newType = normalizeItemType(this.value);
-            costInput.value = 0;
-            populateOptionsForRow(newType, getSelectedOutletId());
-            recalculateSubtotal(currentIdx);
-        });
-
         ts.on('change', function(val) {
             const currentOutletId = getSelectedOutletId();
-            const currentType = normalizeItemType(typeSelectEl ? typeSelectEl.value : 'PRODUK');
-            const currentList = getItemsForType(currentType, currentOutletId);
+            const currentList = getAllItems(currentOutletId);
             const selectedItem = currentList.find(p => String(p.nid) === String(val));
             const stockBadge = document.getElementById(`stock-badge-${currentIdx}`);
 
@@ -1092,11 +1058,10 @@ $currentPurchaseSubTitle = $purchaseSubTitles[$statusTab] ?? 'Pembelian Butuh Di
         });
 
         tr._refreshForOutlet = function(newOutletId) {
-            const currentType = normalizeItemType(typeSelectEl ? typeSelectEl.value : 'PRODUK');
             const curVal = ts.getValue();
             const curOption = curVal ? ts.options[curVal] : null;
             const curName = curOption ? (curOption.cname || curOption.text || '') : '';
-            populateOptionsForRow(currentType, newOutletId, curName);
+            populateOptionsForRow(newOutletId, curName);
         };
 
         if (btnMinus) {
