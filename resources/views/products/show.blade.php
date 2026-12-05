@@ -842,32 +842,6 @@ $isProfilTabActive = !$isHargaTabActive && !$isResepTabActive;
                                     </div>
                                     <div class="col-sm-6">
                                         <div class="info-item">
-                                            <div class="info-label">Tipe Produk</div>
-                                            <div class="info-value info-display">
-                                                @php
-                                                    $prodType = $product->cproduct_type ?? 'PRODUK';
-                                                    $typeLabels = [
-                                                        'PRODUK' => 'Produk (Barang Jadi)',
-                                                        'SETENGAH_JADI' => 'Setengah Jadi',
-                                                        'BAHAN_BAKU' => 'Bahan Baku',
-                                                    ];
-                                                    $typeBadges = [
-                                                        'PRODUK' => 'bg-success-subtle text-success border border-success-subtle',
-                                                        'SETENGAH_JADI' => 'bg-warning-subtle text-warning-emphasis border border-warning-subtle',
-                                                        'BAHAN_BAKU' => 'bg-info-subtle text-info-emphasis border border-info-subtle',
-                                                    ];
-                                                @endphp
-                                                <span class="badge {{ $typeBadges[$prodType] ?? 'bg-light text-dark' }}">{{ $typeLabels[$prodType] ?? $prodType }}</span>
-                                            </div>
-                                            <select class="form-select form-select-sm d-none info-input" name="cproduct_type" required>
-                                                <option value="PRODUK" {{ ($product->cproduct_type ?? 'PRODUK') == 'PRODUK' ? 'selected' : '' }}>Produk (Barang Jadi)</option>
-                                                <option value="SETENGAH_JADI" {{ ($product->cproduct_type ?? '') == 'SETENGAH_JADI' ? 'selected' : '' }}>Setengah Jadi</option>
-                                                <option value="BAHAN_BAKU" {{ ($product->cproduct_type ?? '') == 'BAHAN_BAKU' ? 'selected' : '' }}>Bahan Baku</option>
-                                            </select>
-                                        </div>
-                                    </div>
-                                    <div class="col-sm-6">
-                                        <div class="info-item">
                                             <div class="info-label">Kategori</div>
                                             <div class="info-value info-display">{{ $product->category->cname ?? '-' }}</div>
                                             <select class="form-select form-select-sm d-none info-input" name="nid_category" required>

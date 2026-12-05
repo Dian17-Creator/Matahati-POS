@@ -110,11 +110,6 @@
                         </td>
                         <td>
                             <div class="fw-semibold text-dark">{{ $product->cname }}</div>
-                            @if(isset($product->cproduct_type) && $product->cproduct_type === 'SETENGAH_JADI')
-                                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" style="font-size: 0.65rem;">Setengah Jadi</span>
-                            @elseif(isset($product->cproduct_type) && $product->cproduct_type === 'BAHAN_BAKU')
-                                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size: 0.65rem;">Bahan Baku</span>
-                            @endif
                             @if(isset($product->ftrack_stock) && !$product->ftrack_stock)
                                 <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle" style="font-size: 0.65rem;">Non-Lacak Stok</span>
                             @endif
@@ -208,24 +203,12 @@
                                         </div>
                                     </div>
                                 @endif
-                                <div class="col-md-4 mb-3">
+                                <div class="col-md-6 mb-3">
                                     <label for="cname_{{ $product->nid }}" class="form-label">Nama Produk <span class="text-danger">*</span></label>
                                     <input type="text" class="form-control @if(old('modal_id') == $product->nid) @error('cname') is-invalid @enderror @endif" id="cname_{{ $product->nid }}" name="cname" value="{{ old('modal_id') == $product->nid ? old('cname') : $product->cname }}" required>
                                     @if(old('modal_id') == $product->nid) @error('cname') <div class="invalid-feedback">{{ $message }}</div> @enderror @endif
                                 </div>
-                                <div class="col-md-4 mb-3">
-                                    <label for="cproduct_type_{{ $product->nid }}" class="form-label">Tipe Produk <span class="text-danger">*</span></label>
-                                    @php
-                                        $currType = old('modal_id') == $product->nid ? old('cproduct_type') : ($product->cproduct_type ?? 'PRODUK');
-                                    @endphp
-                                    <select class="form-select @if(old('modal_id') == $product->nid) @error('cproduct_type') is-invalid @enderror @endif" id="cproduct_type_{{ $product->nid }}" name="cproduct_type" required>
-                                        <option value="PRODUK" {{ $currType == 'PRODUK' ? 'selected' : '' }}>Produk (Barang Jadi)</option>
-                                        <option value="SETENGAH_JADI" {{ $currType == 'SETENGAH_JADI' ? 'selected' : '' }}>Setengah Jadi</option>
-                                        <option value="BAHAN_BAKU" {{ $currType == 'BAHAN_BAKU' ? 'selected' : '' }}>Bahan Baku</option>
-                                    </select>
-                                    @if(old('modal_id') == $product->nid) @error('cproduct_type') <div class="invalid-feedback">{{ $message }}</div> @enderror @endif
-                                </div>
-                                <div class="col-md-4 mb-3">
+                                <div class="col-md-6 mb-3">
                                     <label for="nid_category_{{ $product->nid }}" class="form-label">Kategori <span class="text-danger">*</span></label>
                                     <select class="form-select @if(old('modal_id') == $product->nid) @error('nid_category') is-invalid @enderror @endif" id="nid_category_{{ $product->nid }}" name="nid_category" required>
                                         <option value="">Pilih Kategori</option>
@@ -418,21 +401,12 @@
                             </div>
                         </div>
                     @endif
-                    <div class="col-md-4 mb-3">
+                    <div class="col-md-6 mb-3">
                         <label for="cname" class="form-label">Nama Produk <span class="text-danger">*</span></label>
                         <input type="text" class="form-control @if(old('modal_id') == 'create') @error('cname') is-invalid @enderror @endif" id="cname" name="cname" value="{{ old('modal_id') == 'create' ? old('cname') : '' }}" required>
                         @if(old('modal_id') == 'create') @error('cname') <div class="invalid-feedback">{{ $message }}</div> @enderror @endif
                     </div>
-                    <div class="col-md-4 mb-3">
-                        <label for="cproduct_type" class="form-label">Tipe Produk <span class="text-danger">*</span></label>
-                        <select class="form-select @if(old('modal_id') == 'create') @error('cproduct_type') is-invalid @enderror @endif" id="cproduct_type" name="cproduct_type" required>
-                            <option value="PRODUK" {{ (old('modal_id') == 'create' ? old('cproduct_type') : 'PRODUK') == 'PRODUK' ? 'selected' : '' }}>Produk (Barang Jadi)</option>
-                            <option value="SETENGAH_JADI" {{ (old('modal_id') == 'create' ? old('cproduct_type') : '') == 'SETENGAH_JADI' ? 'selected' : '' }}>Setengah Jadi</option>
-                            <option value="BAHAN_BAKU" {{ (old('modal_id') == 'create' ? old('cproduct_type') : '') == 'BAHAN_BAKU' ? 'selected' : '' }}>Bahan Baku</option>
-                        </select>
-                        @if(old('modal_id') == 'create') @error('cproduct_type') <div class="invalid-feedback">{{ $message }}</div> @enderror @endif
-                    </div>
-                    <div class="col-md-4 mb-3">
+                    <div class="col-md-6 mb-3">
                         <label for="nid_category" class="form-label">Kategori <span class="text-danger">*</span></label>
                         <select class="form-select @if(old('modal_id') == 'create') @error('nid_category') is-invalid @enderror @endif" id="nid_category" name="nid_category" required>
                             <option value="">Pilih Kategori</option>
