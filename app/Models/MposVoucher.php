@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class MposVoucher extends Model
 {
@@ -59,6 +60,18 @@ class MposVoucher extends Model
         return $this->hasMany(
             MposSalesH::class,
             'nid_voucher',
+            'nid'
+        );
+    }
+
+    public function grpProducts(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            MposGrpProduct::class,
+            'mpos_voucher_grp_product',
+            'nid_voucher',
+            'nid_grp_product',
+            'nid',
             'nid'
         );
     }

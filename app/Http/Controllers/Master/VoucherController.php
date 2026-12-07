@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Master;
 
 use App\Http\Controllers\Controller;
+use App\Models\MposGrpProduct;
 use App\Models\MposVoucher;
 use App\Traits\ResolvesOutletScope;
 use Illuminate\Http\Request;
@@ -16,7 +17,8 @@ class VoucherController extends Controller
     {
         $today = now()->toDateString();
 
-        $query = MposVoucher::whereRaw('LOWER(cstatus) = ?', ['active'])
+        $query = MposVoucher::with('grpProducts')
+            ->whereRaw('LOWER(cstatus) = ?', ['active'])
             ->whereDate('dstart', '<=', $today)
             ->where(function ($q) use ($today) {
                 $q->whereNull('dend')
@@ -60,6 +62,22 @@ class VoucherController extends Controller
                     $voucher->nredeem = 0;
                 }
 
+                $grpProductIds = $voucher->grpProducts
+                    ->pluck('nid')
+                    ->map(fn ($id): int => (int) $id)
+                    ->values()
+                    ->all();
+                $grpProductNames = $voucher->grpProducts
+                    ->pluck('cname')
+                    ->filter()
+                    ->unique(fn ($name): string => mb_strtoupper(trim((string) $name)))
+                    ->values()
+                    ->all();
+
+                $voucher->setAttribute('grp_product_ids', $grpProductIds);
+                $voucher->setAttribute('grp_product_names', $grpProductNames);
+                $voucher->unsetRelation('grpProducts');
+
                 return $voucher;
             });
 
@@ -77,7 +95,7 @@ class VoucherController extends Controller
         $outlets = $this->getAvailableOutlets();
         $allowedOutletIds = $this->getUserAllowedOutletIds();
 
-        $query = MposVoucher::with('outlet')
+        $query = MposVoucher::with(['outlet', 'grpProducts'])
             ->leftJoin('mpos_outlet', 'mpos_voucher.nid_outlet', '=', 'mpos_outlet.nid')
             ->select('mpos_voucher.*');
 
@@ -102,18 +120,33 @@ class VoucherController extends Controller
             ->orderBy('mpos_voucher.nid', 'desc')
             ->paginate(10);
 
-        return view('vouchers.index', compact('vouchers', 'outlets', 'selectedOutletId', 'isSuperAdmin'));
+        $categoryQuery = MposGrpProduct::query()
+            ->whereNotNull('cname')
+            ->where('cname', '!=', '');
+        if ($selectedOutletId !== null) {
+            $categoryQuery->where('nid_outlet', $selectedOutletId);
+        } elseif (! $isSuperAdmin && ! empty($allowedOutletIds)) {
+            $categoryQuery->whereIn('nid_outlet', $allowedOutletIds);
+        }
+        $categories = $categoryQuery
+            ->select('cname')
+            ->distinct()
+            ->orderBy('cname', 'asc')
+            ->pluck('cname');
+
+        return view('vouchers.index', compact('vouchers', 'outlets', 'categories', 'selectedOutletId', 'isSuperAdmin'));
     }
 
     public function store(Request $request)
     {
-        [$data, $targetOutlets] = $this->validateVoucher($request);
+        [$data, $targetOutlets, $categoryNames] = $this->validateVoucher($request);
 
-        DB::transaction(function () use ($data, $targetOutlets): void {
+        DB::transaction(function () use ($data, $targetOutlets, $categoryNames): void {
             foreach ($targetOutlets as $outletId) {
-                MposVoucher::create(array_merge($data, [
+                $voucher = MposVoucher::create(array_merge($data, [
                     'nid_outlet' => $outletId,
                 ]));
+                $this->syncVoucherCategories($voucher, $outletId, $categoryNames);
             }
         });
 
@@ -129,13 +162,14 @@ class VoucherController extends Controller
     public function update(Request $request, string $id)
     {
         $voucher = MposVoucher::findOrFail($id);
-        [$data, $targetOutlets] = $this->validateVoucher($request, $voucher);
+        [$data, $targetOutlets, $categoryNames] = $this->validateVoucher($request, $voucher);
 
-        DB::transaction(function () use ($voucher, $data, $targetOutlets): void {
+        DB::transaction(function () use ($voucher, $data, $targetOutlets, $categoryNames): void {
             $primaryOutletId = $targetOutlets[0];
             $voucher->update(array_merge($data, [
                 'nid_outlet' => $primaryOutletId,
             ]));
+            $this->syncVoucherCategories($voucher, $primaryOutletId, $categoryNames);
 
             // If user checked additional outlets during edit, create new rows for those outlets
             foreach (array_slice($targetOutlets, 1) as $extraOutletId) {
@@ -144,10 +178,11 @@ class VoucherController extends Controller
                     ->exists();
 
                 if (! $alreadyExists) {
-                    MposVoucher::create(array_merge($data, [
+                    $extraVoucher = MposVoucher::create(array_merge($data, [
                         'nid_outlet' => $extraOutletId,
                         'nredeem' => 0,
                     ]));
+                    $this->syncVoucherCategories($extraVoucher, $extraOutletId, $categoryNames);
                 }
             }
         });
@@ -159,6 +194,7 @@ class VoucherController extends Controller
     public function destroy(string $id)
     {
         $voucher = MposVoucher::findOrFail($id);
+        $voucher->grpProducts()->detach();
         $voucher->delete();
 
         return redirect()->route('vouchers.index')
@@ -166,20 +202,24 @@ class VoucherController extends Controller
     }
 
     /**
-     * Validate and normalize voucher payload, supporting unlimited end date/qty and multi-outlet selection.
+     * Validate and normalize voucher payload, supporting unlimited end date/qty, multi-outlet, and product groups.
      *
-     * @return array{0: array<string, mixed>, 1: array<int, int|null>}
+     * @return array{0: array<string, mixed>, 1: array<int, int|null>, 2: array<int, string>}
      */
     private function validateVoucher(Request $request, ?MposVoucher $existingVoucher = null): array
     {
         $isUnlimitedEndDate = $request->boolean('unlimited_dend');
         $isUnlimitedQty = $request->boolean('unlimited_nqty');
         $allOutlets = $request->boolean('all_outlets');
+        $allCategories = $request->boolean('all_categories');
 
         $validated = $request->validate([
             'all_outlets' => 'nullable|boolean',
             'outlet_ids' => 'nullable|array',
             'outlet_ids.*' => 'integer|exists:mpos_outlet,nid',
+            'all_categories' => 'nullable|boolean',
+            'category_names' => 'nullable|array',
+            'category_names.*' => 'string|max:255',
             'ckode' => 'required|string|max:50',
             'cdesc' => 'nullable|string',
             'dstart' => 'required|date',
@@ -275,6 +315,42 @@ class VoucherController extends Controller
             'cstatus' => $validated['cstatus'],
         ];
 
-        return [$payload, $targetOutlets];
+        $categoryNames = $allCategories
+            ? []
+            : array_values(array_unique(array_filter(array_map(
+                fn ($name): string => trim((string) $name),
+                $validated['category_names'] ?? []
+            ))));
+
+        return [$payload, $targetOutlets, $categoryNames];
+    }
+
+    /**
+     * Sync selected product group names to mpos_voucher_grp_product for the given voucher & outlet.
+     *
+     * @param array<int, string> $categoryNames
+     */
+    private function syncVoucherCategories(MposVoucher $voucher, ?int $outletId, array $categoryNames): void
+    {
+        if (empty($categoryNames)) {
+            $voucher->grpProducts()->sync([]);
+
+            return;
+        }
+
+        $upperNames = array_values(array_unique(array_map(
+            fn (string $name): string => mb_strtoupper(trim($name)),
+            $categoryNames
+        )));
+
+        $grpQuery = MposGrpProduct::query()
+            ->whereIn(DB::raw('UPPER(TRIM(cname))'), $upperNames);
+
+        if ($outletId !== null) {
+            $grpQuery->where('nid_outlet', $outletId);
+        }
+
+        $grpIds = $grpQuery->pluck('nid')->map(fn ($id): int => (int) $id)->all();
+        $voucher->grpProducts()->sync($grpIds);
     }
 }
