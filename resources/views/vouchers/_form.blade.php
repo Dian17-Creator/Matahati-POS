@@ -50,6 +50,21 @@
     $formAllProducts = old('_token')
         ? ((bool) old('all_products') || empty($formProductNames))
         : empty($formProductNames);
+
+    $formCustTypeNames = old('_token')
+        ? array_map(fn ($n) => mb_strtoupper(trim((string) $n)), (array) old('cust_type_names', []))
+        : ($isEdit
+            ? $voucher->custTypes
+                ->pluck('cname')
+                ->filter()
+                ->map(fn ($n) => mb_strtoupper(trim((string) $n)))
+                ->unique()
+                ->values()
+                ->all()
+            : []);
+    $formAllCustTypes = old('_token')
+        ? ((bool) old('all_cust_types') || empty($formCustTypeNames))
+        : empty($formCustTypeNames);
 @endphp
 
 <div class="px-lg-4 px-2">
@@ -203,6 +218,41 @@
                 <h5 class="mb-0 fw-semibold">Aturan Diskon</h5>
             </div>
             <div class="card-body p-4">
+                <!-- Tipe Pelanggan -->
+                <div class="mb-4">
+                    <label class="form-label fw-semibold">Berlaku untuk Tipe Pelanggan</label>
+                    <div class="dropdown voucher-cust-type-dropdown @error('cust_type_names') is-invalid @enderror">
+                        <button class="btn btn-outline-secondary w-100 text-start dropdown-toggle d-flex justify-content-between align-items-center" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                            <span><i class="bi bi-people me-2"></i> <span class="selected-text">Semua Tipe Pelanggan</span></span>
+                        </button>
+                        <ul class="dropdown-menu w-100 p-2 shadow" style="max-height: 240px; overflow-y: auto;">
+                            <li>
+                                <div class="form-check dropdown-item rounded py-1 px-3 mb-1 d-flex align-items-center">
+                                    <input class="form-check-input me-2 all-cust-types-checkbox" style="margin-left: 0; margin-top: 0;" type="checkbox" name="all_cust_types" value="1" id="form_all_cust_types" {{ $formAllCustTypes ? 'checked' : '' }}>
+                                    <label class="form-check-label w-100 ms-2 fw-semibold" for="form_all_cust_types" style="cursor:pointer;">
+                                        Semua Tipe Pelanggan
+                                    </label>
+                                </div>
+                            </li>
+                            <li><hr class="dropdown-divider my-1"></li>
+                            @forelse($custTypes as $custTypeName)
+                            <li>
+                                <div class="form-check dropdown-item rounded py-1 px-3 mb-1 d-flex align-items-center">
+                                    <input class="form-check-input me-2 cust-type-checkbox" style="margin-left: 0; margin-top: 0;" type="checkbox" name="cust_type_names[]" value="{{ $custTypeName }}" id="form_cust_type_{{ md5($custTypeName) }}" data-name="{{ $custTypeName }}" {{ !$formAllCustTypes && in_array(mb_strtoupper(trim($custTypeName)), $formCustTypeNames, true) ? 'checked' : '' }}>
+                                    <label class="form-check-label w-100 ms-2" for="form_cust_type_{{ md5($custTypeName) }}" style="cursor:pointer;">
+                                        {{ $custTypeName }}
+                                    </label>
+                                </div>
+                            </li>
+                            @empty
+                            <li class="text-muted small px-3 py-1">Belum ada tipe pelanggan.</li>
+                            @endforelse
+                        </ul>
+                    </div>
+                    @error('cust_type_names') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror
+                    <div class="form-text small text-muted">Kosongkan / pilih Semua Tipe Pelanggan agar berlaku untuk semua pelanggan.</div>
+                </div>
+
                 <!-- Grup Produk -->
                 <div class="mb-4">
                     <label class="form-label fw-semibold">Berlaku untuk Grup Produk</label>
@@ -406,6 +456,7 @@
             });
         }
 
+        setupOptionalMultiDropdown('.voucher-cust-type-dropdown', '.all-cust-types-checkbox', '.cust-type-checkbox', 'Semua Tipe Pelanggan', 'Tipe Pelanggan Terpilih');
         setupOptionalMultiDropdown('.voucher-category-dropdown', '.all-categories-checkbox', '.category-checkbox', 'Semua Grup Produk', 'Grup Produk Terpilih');
         setupOptionalMultiDropdown('.voucher-product-dropdown', '.all-products-checkbox', '.product-checkbox', 'Semua Produk', 'Produk Terpilih');
 

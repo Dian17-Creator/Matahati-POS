@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class MposCustType extends Model
 {
@@ -35,5 +36,17 @@ class MposCustType extends Model
     public function outlet()
     {
         return $this->belongsTo(MposOutlet::class, 'nid_outlet', 'nid');
+    }
+
+    public function vouchers(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            MposVoucher::class,
+            'mpos_voucher_cust_type',
+            'nid_cust_type',
+            'nid_voucher',
+            'nid',
+            'nid'
+        );
     }
 }
