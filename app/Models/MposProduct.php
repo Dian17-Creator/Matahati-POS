@@ -5,6 +5,7 @@ namespace App\Models;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Facades\Auth;
 
 class MposProduct extends Model
@@ -193,6 +194,18 @@ class MposProduct extends Model
         return $this->hasMany(
             MposProductPrice::class,
             'nid_product',
+            'nid'
+        );
+    }
+
+    public function vouchers(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            MposVoucher::class,
+            'mpos_voucher_product',
+            'nid_product',
+            'nid_voucher',
+            'nid',
             'nid'
         );
     }
