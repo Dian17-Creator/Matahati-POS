@@ -19,7 +19,7 @@ class VoucherController extends Controller
     {
         $today = now()->toDateString();
 
-        $query = MposVoucher::with(['custTypes', 'grpProducts', 'products'])
+        $query = MposVoucher::with(['custTypes', 'grpProducts', 'products', 'comboProducts'])
             ->whereRaw('LOWER(cstatus) = ?', ['active'])
             ->whereDate('dstart', '<=', $today)
             ->where(function ($q) use ($today) {
@@ -112,6 +112,22 @@ class VoucherController extends Controller
                 $voucher->setAttribute('cust_type_names', $custTypeNames);
                 $voucher->unsetRelation('custTypes');
 
+                $comboProductIds = $voucher->comboProducts
+                    ->pluck('nid')
+                    ->map(fn ($id): int => (int) $id)
+                    ->values()
+                    ->all();
+                $comboProductNames = $voucher->comboProducts
+                    ->pluck('cname')
+                    ->filter()
+                    ->unique(fn ($name): string => mb_strtoupper(trim((string) $name)))
+                    ->values()
+                    ->all();
+
+                $voucher->setAttribute('combo_product_ids', $comboProductIds);
+                $voucher->setAttribute('combo_product_names', $comboProductNames);
+                $voucher->unsetRelation('comboProducts');
+
                 return $voucher;
             });
 
@@ -129,7 +145,7 @@ class VoucherController extends Controller
         $outlets = $this->getAvailableOutlets();
         $allowedOutletIds = $this->getUserAllowedOutletIds();
 
-        $query = MposVoucher::with(['outlet', 'custTypes', 'grpProducts', 'products'])
+        $query = MposVoucher::with(['outlet', 'custTypes', 'grpProducts', 'products', 'comboProducts'])
             ->leftJoin('mpos_outlet', 'mpos_voucher.nid_outlet', '=', 'mpos_outlet.nid')
             ->select('mpos_voucher.*');
 
@@ -164,40 +180,40 @@ class VoucherController extends Controller
         $outlets = $this->getAvailableOutlets();
         $allowedOutletIds = $this->getUserAllowedOutletIds();
 
-        [$custTypes, $categories, $products] = $this->getFormOptions($selectedOutletId, $isSuperAdmin, $allowedOutletIds);
+        [$custTypes, $categories, $products, $comboProducts] = $this->getFormOptions($selectedOutletId, $isSuperAdmin, $allowedOutletIds);
 
-        return view('vouchers.create', compact('outlets', 'custTypes', 'categories', 'products', 'selectedOutletId', 'isSuperAdmin'));
+        return view('vouchers.create', compact('outlets', 'custTypes', 'categories', 'products', 'comboProducts', 'selectedOutletId', 'isSuperAdmin'));
     }
 
     public function show(string $id)
     {
-        $voucher = MposVoucher::with(['outlet', 'custTypes', 'grpProducts', 'products'])->findOrFail($id);
+        $voucher = MposVoucher::with(['outlet', 'custTypes', 'grpProducts', 'products', 'comboProducts'])->findOrFail($id);
         $isSuperAdmin = $this->isSuperAdminUser();
         $outlets = $this->getAvailableOutlets();
         $allowedOutletIds = $this->getUserAllowedOutletIds();
 
-        [$custTypes, $categories, $products] = $this->getFormOptions($voucher->nid_outlet, $isSuperAdmin, $allowedOutletIds);
+        [$custTypes, $categories, $products, $comboProducts] = $this->getFormOptions($voucher->nid_outlet, $isSuperAdmin, $allowedOutletIds);
 
-        return view('vouchers.show', compact('voucher', 'outlets', 'custTypes', 'categories', 'products', 'isSuperAdmin'));
+        return view('vouchers.show', compact('voucher', 'outlets', 'custTypes', 'categories', 'products', 'comboProducts', 'isSuperAdmin'));
     }
 
     public function edit(string $id)
     {
-        $voucher = MposVoucher::with(['outlet', 'custTypes', 'grpProducts', 'products'])->findOrFail($id);
+        $voucher = MposVoucher::with(['outlet', 'custTypes', 'grpProducts', 'products', 'comboProducts'])->findOrFail($id);
         $isSuperAdmin = $this->isSuperAdminUser();
         $outlets = $this->getAvailableOutlets();
         $allowedOutletIds = $this->getUserAllowedOutletIds();
 
-        [$custTypes, $categories, $products] = $this->getFormOptions($voucher->nid_outlet, $isSuperAdmin, $allowedOutletIds);
+        [$custTypes, $categories, $products, $comboProducts] = $this->getFormOptions($voucher->nid_outlet, $isSuperAdmin, $allowedOutletIds);
 
-        return view('vouchers.edit', compact('voucher', 'outlets', 'custTypes', 'categories', 'products', 'isSuperAdmin'));
+        return view('vouchers.edit', compact('voucher', 'outlets', 'custTypes', 'categories', 'products', 'comboProducts', 'isSuperAdmin'));
     }
 
     public function store(Request $request)
     {
-        [$data, $targetOutlets, $custTypeNames, $categoryNames, $productNames] = $this->validateVoucher($request);
+        [$data, $targetOutlets, $custTypeNames, $categoryNames, $productNames, $comboNames] = $this->validateVoucher($request);
 
-        DB::transaction(function () use ($data, $targetOutlets, $custTypeNames, $categoryNames, $productNames): void {
+        DB::transaction(function () use ($data, $targetOutlets, $custTypeNames, $categoryNames, $productNames, $comboNames): void {
             foreach ($targetOutlets as $outletId) {
                 $voucher = MposVoucher::create(array_merge($data, [
                     'nid_outlet' => $outletId,
@@ -205,6 +221,7 @@ class VoucherController extends Controller
                 $this->syncVoucherCustTypes($voucher, $outletId, $custTypeNames);
                 $this->syncVoucherCategories($voucher, $outletId, $categoryNames);
                 $this->syncVoucherProducts($voucher, $outletId, $productNames);
+                $this->syncVoucherCombos($voucher, $outletId, $comboNames);
             }
         });
 
@@ -220,9 +237,9 @@ class VoucherController extends Controller
     public function update(Request $request, string $id)
     {
         $voucher = MposVoucher::findOrFail($id);
-        [$data, $targetOutlets, $custTypeNames, $categoryNames, $productNames] = $this->validateVoucher($request, $voucher);
+        [$data, $targetOutlets, $custTypeNames, $categoryNames, $productNames, $comboNames] = $this->validateVoucher($request, $voucher);
 
-        DB::transaction(function () use ($voucher, $data, $targetOutlets, $custTypeNames, $categoryNames, $productNames): void {
+        DB::transaction(function () use ($voucher, $data, $targetOutlets, $custTypeNames, $categoryNames, $productNames, $comboNames): void {
             $primaryOutletId = $targetOutlets[0];
             $voucher->update(array_merge($data, [
                 'nid_outlet' => $primaryOutletId,
@@ -230,6 +247,7 @@ class VoucherController extends Controller
             $this->syncVoucherCustTypes($voucher, $primaryOutletId, $custTypeNames);
             $this->syncVoucherCategories($voucher, $primaryOutletId, $categoryNames);
             $this->syncVoucherProducts($voucher, $primaryOutletId, $productNames);
+            $this->syncVoucherCombos($voucher, $primaryOutletId, $comboNames);
 
             // If user checked additional outlets during edit, create new rows for those outlets
             foreach (array_slice($targetOutlets, 1) as $extraOutletId) {
@@ -245,6 +263,7 @@ class VoucherController extends Controller
                     $this->syncVoucherCustTypes($extraVoucher, $extraOutletId, $custTypeNames);
                     $this->syncVoucherCategories($extraVoucher, $extraOutletId, $categoryNames);
                     $this->syncVoucherProducts($extraVoucher, $extraOutletId, $productNames);
+                    $this->syncVoucherCombos($extraVoucher, $extraOutletId, $comboNames);
                 }
             }
         });
@@ -259,6 +278,7 @@ class VoucherController extends Controller
         $voucher->custTypes()->detach();
         $voucher->grpProducts()->detach();
         $voucher->products()->detach();
+        $voucher->comboProducts()->detach();
         $voucher->delete();
 
         return redirect()->route('vouchers.index')
@@ -266,10 +286,10 @@ class VoucherController extends Controller
     }
 
     /**
-     * Load distinct customer type names, category names, and regular product names for voucher create/edit forms.
+     * Load distinct customer type names, category names, regular product names, and combo product names for voucher forms.
      *
      * @param array<int, int> $allowedOutletIds
-     * @return array{0: \Illuminate\Support\Collection<int, string>, 1: \Illuminate\Support\Collection<int, string>, 2: \Illuminate\Support\Collection<int, string>}
+     * @return array{0: \Illuminate\Support\Collection<int, string>, 1: \Illuminate\Support\Collection<int, string>, 2: \Illuminate\Support\Collection<int, string>, 3: \Illuminate\Support\Collection<int, string>}
      */
     private function getFormOptions(?int $outletId, bool $isSuperAdmin, array $allowedOutletIds): array
     {
@@ -319,13 +339,28 @@ class VoucherController extends Controller
             ->orderBy('cname', 'asc')
             ->pluck('cname');
 
-        return [$custTypes, $categories, $products];
+        $comboQuery = MposProduct::query()
+            ->whereNotNull('cname')
+            ->where('cname', '!=', '')
+            ->where('fcombo', 1);
+        if ($outletId !== null) {
+            $comboQuery->where('nid_outlet', $outletId);
+        } elseif (! $isSuperAdmin && ! empty($allowedOutletIds)) {
+            $comboQuery->whereIn('nid_outlet', $allowedOutletIds);
+        }
+        $comboProducts = $comboQuery
+            ->select('cname')
+            ->distinct()
+            ->orderBy('cname', 'asc')
+            ->pluck('cname');
+
+        return [$custTypes, $categories, $products, $comboProducts];
     }
 
     /**
-     * Validate and normalize voucher payload, supporting unlimited end date/qty, multi-outlet, customer types, product groups, and products.
+     * Validate and normalize voucher payload, supporting unlimited end date/qty, multi-outlet, customer types, product groups, products, and combos.
      *
-     * @return array{0: array<string, mixed>, 1: array<int, int|null>, 2: array<int, string>, 3: array<int, string>, 4: array<int, string>}
+     * @return array{0: array<string, mixed>, 1: array<int, int|null>, 2: array<int, string>, 3: array<int, string>, 4: array<int, string>, 5: array<int, string>}
      */
     private function validateVoucher(Request $request, ?MposVoucher $existingVoucher = null): array
     {
@@ -335,6 +370,7 @@ class VoucherController extends Controller
         $allCustTypes = $request->boolean('all_cust_types');
         $allCategories = $request->boolean('all_categories');
         $allProducts = $request->boolean('all_products');
+        $allCombos = $request->boolean('all_combos');
 
         $validated = $request->validate([
             'all_outlets' => 'nullable|boolean',
@@ -349,6 +385,9 @@ class VoucherController extends Controller
             'all_products' => 'nullable|boolean',
             'product_names' => 'nullable|array',
             'product_names.*' => 'string|max:255',
+            'all_combos' => 'nullable|boolean',
+            'combo_names' => 'nullable|array',
+            'combo_names.*' => 'string|max:255',
             'ckode' => 'required|string|max:50',
             'cdesc' => 'nullable|string',
             'dstart' => 'required|date',
@@ -465,7 +504,14 @@ class VoucherController extends Controller
                 $validated['product_names'] ?? []
             ))));
 
-        return [$payload, $targetOutlets, $custTypeNames, $categoryNames, $productNames];
+        $comboNames = $allCombos
+            ? []
+            : array_values(array_unique(array_filter(array_map(
+                fn ($name): string => trim((string) $name),
+                $validated['combo_names'] ?? []
+            ))));
+
+        return [$payload, $targetOutlets, $custTypeNames, $categoryNames, $productNames, $comboNames];
     }
 
     /**
@@ -557,5 +603,35 @@ class VoucherController extends Controller
 
         $productIds = $productQuery->pluck('nid')->map(fn ($id): int => (int) $id)->all();
         $voucher->products()->sync($productIds);
+    }
+
+    /**
+     * Sync selected combo product names to mpos_voucher_combo for the given voucher & outlet.
+     *
+     * @param array<int, string> $comboNames
+     */
+    private function syncVoucherCombos(MposVoucher $voucher, ?int $outletId, array $comboNames): void
+    {
+        if (empty($comboNames)) {
+            $voucher->comboProducts()->sync([]);
+
+            return;
+        }
+
+        $upperNames = array_values(array_unique(array_map(
+            fn (string $name): string => mb_strtoupper(trim($name)),
+            $comboNames
+        )));
+
+        $comboQuery = MposProduct::query()
+            ->whereIn(DB::raw('UPPER(TRIM(cname))'), $upperNames)
+            ->where('fcombo', 1);
+
+        if ($outletId !== null) {
+            $comboQuery->where('nid_outlet', $outletId);
+        }
+
+        $comboIds = $comboQuery->pluck('nid')->map(fn ($id): int => (int) $id)->all();
+        $voucher->comboProducts()->sync($comboIds);
     }
 }

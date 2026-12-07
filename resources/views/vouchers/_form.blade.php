@@ -65,6 +65,21 @@
     $formAllCustTypes = old('_token')
         ? ((bool) old('all_cust_types') || empty($formCustTypeNames))
         : empty($formCustTypeNames);
+
+    $formComboNames = old('_token')
+        ? array_map(fn ($n) => mb_strtoupper(trim((string) $n)), (array) old('combo_names', []))
+        : ($isEdit
+            ? $voucher->comboProducts
+                ->pluck('cname')
+                ->filter()
+                ->map(fn ($n) => mb_strtoupper(trim((string) $n)))
+                ->unique()
+                ->values()
+                ->all()
+            : []);
+    $formAllCombos = old('_token')
+        ? ((bool) old('all_combos') || empty($formComboNames))
+        : empty($formComboNames);
 @endphp
 
 <div class="px-lg-4 px-2">
@@ -289,7 +304,7 @@
                 </div>
 
                 <!-- Produk -->
-                <div class="mb-0">
+                <div class="mb-4">
                     <label class="form-label fw-semibold">Berlaku untuk Produk</label>
                     <div class="dropdown voucher-product-dropdown @error('product_names') is-invalid @enderror">
                         <button class="btn btn-outline-secondary w-100 text-start dropdown-toggle d-flex justify-content-between align-items-center" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
@@ -326,6 +341,46 @@
                     </div>
                     @error('product_names') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror
                     <div class="form-text small text-muted">Kosongkan / pilih Semua Produk agar berlaku untuk semua produk reguler.</div>
+                </div>
+
+                <!-- Paket Produk -->
+                <div class="mb-0">
+                    <label class="form-label fw-semibold">Berlaku untuk Paket Produk</label>
+                    <div class="dropdown voucher-combo-dropdown @error('combo_names') is-invalid @enderror">
+                        <button class="btn btn-outline-secondary w-100 text-start dropdown-toggle d-flex justify-content-between align-items-center" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                            <span><i class="bi bi-boxes me-2"></i> <span class="selected-text">Semua Paket Produk</span></span>
+                        </button>
+                        <div class="dropdown-menu w-100 p-2 shadow">
+                            <div class="px-1 pb-2">
+                                <input type="text" class="form-control form-control-sm combo-search-input" placeholder="Cari nama paket produk...">
+                            </div>
+                            <ul class="list-unstyled mb-0" style="max-height: 240px; overflow-y: auto;">
+                                <li>
+                                    <div class="form-check dropdown-item rounded py-1 px-3 mb-1 d-flex align-items-center">
+                                        <input class="form-check-input me-2 all-combos-checkbox" style="margin-left: 0; margin-top: 0;" type="checkbox" name="all_combos" value="1" id="form_all_combos" {{ $formAllCombos ? 'checked' : '' }}>
+                                        <label class="form-check-label w-100 ms-2 fw-semibold" for="form_all_combos" style="cursor:pointer;">
+                                            Semua Paket Produk
+                                        </label>
+                                    </div>
+                                </li>
+                                <li><hr class="dropdown-divider my-1"></li>
+                                @forelse($comboProducts as $comboName)
+                                <li class="combo-option-item" data-search="{{ mb_strtolower($comboName) }}">
+                                    <div class="form-check dropdown-item rounded py-1 px-3 mb-1 d-flex align-items-center">
+                                        <input class="form-check-input me-2 combo-checkbox" style="margin-left: 0; margin-top: 0;" type="checkbox" name="combo_names[]" value="{{ $comboName }}" id="form_combo_{{ md5($comboName) }}" data-name="{{ $comboName }}" {{ !$formAllCombos && in_array(mb_strtoupper(trim($comboName)), $formComboNames, true) ? 'checked' : '' }}>
+                                        <label class="form-check-label w-100 ms-2" for="form_combo_{{ md5($comboName) }}" style="cursor:pointer;">
+                                            {{ $comboName }}
+                                        </label>
+                                    </div>
+                                </li>
+                                @empty
+                                <li class="text-muted small px-3 py-1">Belum ada paket produk.</li>
+                                @endforelse
+                            </ul>
+                        </div>
+                    </div>
+                    @error('combo_names') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror
+                    <div class="form-text small text-muted">Kosongkan / pilih Semua Paket Produk agar berlaku untuk semua paket produk.</div>
                 </div>
             </div>
         </div>
@@ -459,12 +514,24 @@
         setupOptionalMultiDropdown('.voucher-cust-type-dropdown', '.all-cust-types-checkbox', '.cust-type-checkbox', 'Semua Tipe Pelanggan', 'Tipe Pelanggan Terpilih');
         setupOptionalMultiDropdown('.voucher-category-dropdown', '.all-categories-checkbox', '.category-checkbox', 'Semua Grup Produk', 'Grup Produk Terpilih');
         setupOptionalMultiDropdown('.voucher-product-dropdown', '.all-products-checkbox', '.product-checkbox', 'Semua Produk', 'Produk Terpilih');
+        setupOptionalMultiDropdown('.voucher-combo-dropdown', '.all-combos-checkbox', '.combo-checkbox', 'Semua Paket Produk', 'Paket Terpilih');
 
         document.querySelectorAll('.voucher-product-dropdown .product-search-input').forEach(function(searchInput) {
             searchInput.addEventListener('input', function() {
                 var keyword = searchInput.value.trim().toLowerCase();
                 var dropdown = searchInput.closest('.voucher-product-dropdown');
                 dropdown.querySelectorAll('.product-option-item').forEach(function(item) {
+                    var text = item.getAttribute('data-search') || '';
+                    item.style.display = text.indexOf(keyword) !== -1 ? '' : 'none';
+                });
+            });
+        });
+
+        document.querySelectorAll('.voucher-combo-dropdown .combo-search-input').forEach(function(searchInput) {
+            searchInput.addEventListener('input', function() {
+                var keyword = searchInput.value.trim().toLowerCase();
+                var dropdown = searchInput.closest('.voucher-combo-dropdown');
+                dropdown.querySelectorAll('.combo-option-item').forEach(function(item) {
                     var text = item.getAttribute('data-search') || '';
                     item.style.display = text.indexOf(keyword) !== -1 ? '' : 'none';
                 });
