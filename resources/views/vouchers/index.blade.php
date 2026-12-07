@@ -19,6 +19,7 @@
                     <tr>
                         <th class="text-center py-3 ps-4">Kode</th>
                         <th class="text-center py-3 ps-4">Outlet</th>
+                        <th class="text-center py-3 ps-4">Grup Produk</th>
                         <th class="text-center py-3 ps-4">Deskripsi</th>
                         <th class="text-center py-3 ps-4">Periode</th>
                         <th class="text-center py-3 ps-4">Kuota / Terpakai</th>
@@ -45,6 +46,24 @@
                             <span class="badge bg-info bg-opacity-10 text-info border border-info-subtle">{{ $voucher->outlet->cname }}</span>
                             @else
                             <span class="badge bg-light text-secondary border">Semua Outlet</span>
+                            @endif
+                        </td>
+                        <td class="text-center">
+                            @php
+                                $voucherCategoryNames = $voucher->grpProducts
+                                    ->pluck('cname')
+                                    ->filter()
+                                    ->unique(fn ($name) => mb_strtoupper(trim((string) $name)))
+                                    ->values();
+                            @endphp
+                            @if($voucherCategoryNames->isEmpty())
+                            <span class="badge bg-light text-secondary border">Semua Grup</span>
+                            @else
+                            <div class="d-flex flex-wrap justify-content-center gap-1">
+                                @foreach($voucherCategoryNames as $catName)
+                                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">{{ $catName }}</span>
+                                @endforeach
+                            </div>
                             @endif
                         </td>
                         <td>{{ \Illuminate\Support\Str::limit($voucher->cdesc, 30) }}</td>
@@ -143,6 +162,18 @@
                                             $editOutletIds = $isEditOld
                                                 ? array_map('intval', (array) old('outlet_ids', []))
                                                 : ($voucher->nid_outlet ? [(int) $voucher->nid_outlet] : []);
+                                            $editCategoryNames = $isEditOld
+                                                ? array_map(fn ($n) => mb_strtoupper(trim((string) $n)), (array) old('category_names', []))
+                                                : $voucher->grpProducts
+                                                    ->pluck('cname')
+                                                    ->filter()
+                                                    ->map(fn ($n) => mb_strtoupper(trim((string) $n)))
+                                                    ->unique()
+                                                    ->values()
+                                                    ->all();
+                                            $editAllCategories = $isEditOld
+                                                ? ((bool) old('all_categories') || empty($editCategoryNames))
+                                                : empty($editCategoryNames);
                                         @endphp
                                         <div class="col-md-12 mb-3">
                                             <label class="form-label">Pilih Outlet (Multi Outlet) <span class="text-danger">*</span></label>
@@ -176,6 +207,39 @@
                                             </div>
                                             @if($isEditOld) @error('outlet_ids') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror @endif
                                             <div class="form-text small text-muted">Centang outlet tujuan. Jika memilih lebih dari 1 outlet, voucher baru akan dibuat untuk outlet tambahan.</div>
+                                        </div>
+                                        <div class="col-md-12 mb-3">
+                                            <label class="form-label">Grup Produk (Opsional)</label>
+                                            <div class="dropdown voucher-category-dropdown @if($isEditOld) @error('category_names') is-invalid @enderror @endif">
+                                                <button class="btn btn-outline-secondary w-100 text-start dropdown-toggle d-flex justify-content-between align-items-center" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                                    <span><i class="bi bi-tags me-2"></i> <span class="selected-text">Semua Grup Produk</span></span>
+                                                </button>
+                                                <ul class="dropdown-menu w-100 p-2 shadow" style="max-height: 250px; overflow-y: auto;">
+                                                    <li>
+                                                        <div class="form-check dropdown-item rounded py-1 px-3 mb-1 d-flex align-items-center">
+                                                            <input class="form-check-input me-2 all-categories-checkbox" style="margin-left: 0; margin-top: 0;" type="checkbox" name="all_categories" value="1" id="edit_all_categories_{{ $voucher->nid }}" {{ $editAllCategories ? 'checked' : '' }}>
+                                                            <label class="form-check-label w-100 ms-2 fw-semibold" for="edit_all_categories_{{ $voucher->nid }}" style="cursor:pointer;">
+                                                                Semua Grup Produk
+                                                            </label>
+                                                        </div>
+                                                    </li>
+                                                    <li><hr class="dropdown-divider my-1"></li>
+                                                    @forelse($categories as $categoryName)
+                                                    <li>
+                                                        <div class="form-check dropdown-item rounded py-1 px-3 mb-1 d-flex align-items-center">
+                                                            <input class="form-check-input me-2 category-checkbox" style="margin-left: 0; margin-top: 0;" type="checkbox" name="category_names[]" value="{{ $categoryName }}" id="edit_cat_{{ $voucher->nid }}_{{ md5($categoryName) }}" data-name="{{ $categoryName }}" {{ !$editAllCategories && in_array(mb_strtoupper(trim($categoryName)), $editCategoryNames, true) ? 'checked' : '' }}>
+                                                            <label class="form-check-label w-100 ms-2" for="edit_cat_{{ $voucher->nid }}_{{ md5($categoryName) }}" style="cursor:pointer;">
+                                                                {{ $categoryName }}
+                                                            </label>
+                                                        </div>
+                                                    </li>
+                                                    @empty
+                                                    <li class="text-muted small px-3 py-1">Belum ada grup produk.</li>
+                                                    @endforelse
+                                                </ul>
+                                            </div>
+                                            @if($isEditOld) @error('category_names') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror @endif
+                                            <div class="form-text small text-muted">Kosongkan / pilih Semua Grup Produk agar voucher berlaku untuk semua produk.</div>
                                         </div>
                                         <div class="col-md-6 mb-3">
                                             <label for="dend_{{ $voucher->nid }}" class="form-label">Tanggal Berakhir</label>
@@ -252,7 +316,7 @@
                     @endif
                     @empty
                     <tr>
-                        <td colspan="{{ $canModifyData ? 8 : 7 }}" class="text-center text-muted py-4">Tidak ada data voucher.</td>
+                        <td colspan="{{ $canModifyData ? 9 : 8 }}" class="text-center text-muted py-4">Tidak ada data voucher.</td>
                     </tr>
                     @endforelse
                 </tbody>
@@ -314,6 +378,12 @@
                             : (!empty($selectedOutletId)
                                 ? [(int) $selectedOutletId]
                                 : ($outlets->count() === 1 ? [(int) $outlets->first()->nid] : []));
+                        $createCategoryNames = $isCreateOld
+                            ? array_map(fn ($n) => mb_strtoupper(trim((string) $n)), (array) old('category_names', []))
+                            : [];
+                        $createAllCategories = $isCreateOld
+                            ? ((bool) old('all_categories') || empty($createCategoryNames))
+                            : true;
                     @endphp
                     <div class="col-md-12 mb-3">
                         <label class="form-label">Pilih Outlet (Multi Outlet) <span class="text-danger">*</span></label>
@@ -347,6 +417,39 @@
                         </div>
                         @if($isCreateOld) @error('outlet_ids') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror @endif
                         <div class="form-text small text-muted">Centang satu atau beberapa outlet (otomatis dibuatkan baris per outlet), atau pilih Semua Outlet.</div>
+                    </div>
+                    <div class="col-md-12 mb-3">
+                        <label class="form-label">Grup Produk (Opsional)</label>
+                        <div class="dropdown voucher-category-dropdown @if($isCreateOld) @error('category_names') is-invalid @enderror @endif">
+                            <button class="btn btn-outline-secondary w-100 text-start dropdown-toggle d-flex justify-content-between align-items-center" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                <span><i class="bi bi-tags me-2"></i> <span class="selected-text">Semua Grup Produk</span></span>
+                            </button>
+                            <ul class="dropdown-menu w-100 p-2 shadow" style="max-height: 250px; overflow-y: auto;">
+                                <li>
+                                    <div class="form-check dropdown-item rounded py-1 px-3 mb-1 d-flex align-items-center">
+                                        <input class="form-check-input me-2 all-categories-checkbox" style="margin-left: 0; margin-top: 0;" type="checkbox" name="all_categories" value="1" id="create_all_categories" {{ $createAllCategories ? 'checked' : '' }}>
+                                        <label class="form-check-label w-100 ms-2 fw-semibold" for="create_all_categories" style="cursor:pointer;">
+                                            Semua Grup Produk
+                                        </label>
+                                    </div>
+                                </li>
+                                <li><hr class="dropdown-divider my-1"></li>
+                                @forelse($categories as $categoryName)
+                                <li>
+                                    <div class="form-check dropdown-item rounded py-1 px-3 mb-1 d-flex align-items-center">
+                                        <input class="form-check-input me-2 category-checkbox" style="margin-left: 0; margin-top: 0;" type="checkbox" name="category_names[]" value="{{ $categoryName }}" id="create_cat_{{ md5($categoryName) }}" data-name="{{ $categoryName }}" {{ !$createAllCategories && in_array(mb_strtoupper(trim($categoryName)), $createCategoryNames, true) ? 'checked' : '' }}>
+                                        <label class="form-check-label w-100 ms-2" for="create_cat_{{ md5($categoryName) }}" style="cursor:pointer;">
+                                            {{ $categoryName }}
+                                        </label>
+                                    </div>
+                                </li>
+                                @empty
+                                <li class="text-muted small px-3 py-1">Belum ada grup produk.</li>
+                                @endforelse
+                            </ul>
+                        </div>
+                        @if($isCreateOld) @error('category_names') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror @endif
+                        <div class="form-text small text-muted">Kosongkan / pilih Semua Grup Produk agar voucher berlaku untuk semua produk.</div>
                     </div>
                     <div class="col-md-6 mb-3">
                         <label for="dend" class="form-label">Tanggal Berakhir</label>
@@ -466,6 +569,56 @@
             });
 
             updateOutletDropdownText(dropdown);
+        });
+
+        function updateCategoryDropdownText(dropdown) {
+            var selectedText = dropdown.querySelector('.selected-text');
+            if (!selectedText) {
+                return;
+            }
+
+            var allCheckbox = dropdown.querySelector('.all-categories-checkbox');
+            var checkedCategories = dropdown.querySelectorAll('.category-checkbox:checked');
+
+            if ((allCheckbox && allCheckbox.checked) || checkedCategories.length === 0) {
+                selectedText.textContent = 'Semua Grup Produk';
+            } else if (checkedCategories.length === 1) {
+                selectedText.textContent = checkedCategories[0].getAttribute('data-name');
+            } else {
+                selectedText.textContent = checkedCategories.length + ' Grup Produk Terpilih';
+            }
+        }
+
+        document.querySelectorAll('.voucher-category-dropdown').forEach(function(dropdown) {
+            var allCheckbox = dropdown.querySelector('.all-categories-checkbox');
+            var categoryCheckboxes = dropdown.querySelectorAll('.category-checkbox');
+
+            if (allCheckbox) {
+                allCheckbox.addEventListener('change', function() {
+                    if (allCheckbox.checked) {
+                        categoryCheckboxes.forEach(function(cb) {
+                            cb.checked = false;
+                        });
+                    }
+                    updateCategoryDropdownText(dropdown);
+                });
+            }
+
+            categoryCheckboxes.forEach(function(cb) {
+                cb.addEventListener('change', function() {
+                    if (cb.checked && allCheckbox) {
+                        allCheckbox.checked = false;
+                    } else if (!cb.checked && allCheckbox) {
+                        var anyChecked = dropdown.querySelectorAll('.category-checkbox:checked').length > 0;
+                        if (!anyChecked) {
+                            allCheckbox.checked = true;
+                        }
+                    }
+                    updateCategoryDropdownText(dropdown);
+                });
+            });
+
+            updateCategoryDropdownText(dropdown);
         });
 
         var hasErrors = "{{ $errors->any() ? 'true' : 'false' }}" === "true";
