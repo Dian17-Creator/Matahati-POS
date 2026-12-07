@@ -194,7 +194,7 @@
                                 $lineSubtotal = (float) ($detail->nsubtotal ?: ($netQty * (float) $detail->nprice));
                                 $isCombo = (bool) ($product?->fcombo ?? false) && $product?->comboItems?->isNotEmpty();
                                 $photoUrl = !empty($product?->cphotos)
-                                    ? (str_starts_with((string) $product->cphotos, 'http') ? $product->cphotos : asset('storage/' . ltrim((string) $product->cphotos, '/')))
+                                    ? (str_starts_with((string) $product->cphotos, 'http') ? $product->cphotos : asset($product->cphotos))
                                     : null;
                             @endphp
                             <tr>
