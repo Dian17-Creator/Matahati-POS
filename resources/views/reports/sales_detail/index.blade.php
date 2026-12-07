@@ -645,7 +645,9 @@
                                     <td class="text-center">{{ \Carbon\Carbon::parse($row->dtransaction)->format('d/m/Y') }}</td>
                                     <td class="text-center">{{ \Carbon\Carbon::parse($row->dtransaction)->format('d/m/Y H:i') }}</td>
                                     <td class="text-center">
-                                        <strong>{{ $row->cnotransaction }}</strong>
+                                        <a href="{{ route('sales.show', ['id' => $row->nid, 'category' => $row->ctransaction_category, 'back' => request()->fullUrl()]) }}" class="fw-bold text-primary text-decoration-none">
+                                            {{ $row->cnotransaction }}
+                                        </a>
                                         @if($row->csource === 'OLSERA')
                                         <span class="badge bg-warning text-dark ms-1" style="font-size: 10px;">OLSERA</span>
                                         @endif

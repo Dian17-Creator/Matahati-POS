@@ -152,10 +152,12 @@ class SalesController extends Controller
         $category = strtoupper(trim((string) $request->input('category', '')));
         $with = [
             'details.product.category',
-            'customer',
+            'details.product.comboItems.product',
+            'customer.custType',
             'outlet',
             'payment',
             'paymentDual',
+            'voucher',
             'posUser.user',
         ];
 
@@ -205,6 +207,12 @@ class SalesController extends Controller
             abort(403, 'Anda tidak memiliki akses ke transaksi outlet ini.');
         }
 
-        return view('sales.show', compact('sale'));
+        $transactionCategory = $sale instanceof MposSalesoffH ? 'OFFLINE' : 'ONLINE';
+        $backCandidate = trim((string) $request->input('back', ''));
+        $backUrl = ($backCandidate !== '' && str_starts_with($backCandidate, url('/')))
+            ? $backCandidate
+            : route('sales.index');
+
+        return view('sales.show', compact('sale', 'transactionCategory', 'backUrl'));
     }
 }
