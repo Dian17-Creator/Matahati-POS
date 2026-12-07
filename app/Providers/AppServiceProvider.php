@@ -3,8 +3,10 @@
 namespace App\Providers;
 
 use App\Models\MposOutlet;
+use App\Models\MposProduct;
 use App\Models\MposUser;
 use App\Models\MposUserSpv;
+use App\Observers\MposProductObserver;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\View;
@@ -26,6 +28,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Paginator::useBootstrapFive();
+        MposProduct::observe(MposProductObserver::class);
 
         View::composer('*', function ($view) {
             $user = Auth::user();

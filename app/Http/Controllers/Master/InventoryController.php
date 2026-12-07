@@ -3886,12 +3886,10 @@ class InventoryController extends Controller
                 'created_time' => $createdTime,
             ];
         })->filter(function ($item) {
-            return $item->qty_awal > 0
-                || $item->qty_masuk > 0
-                || $item->qty_pengembalian > 0
-                || $item->qty_penjualan > 0
-                || $item->qty_keluar > 0
-                || $item->qty_sisa > 0;
+            return (float) $item->qty_masuk > 0
+                || (float) $item->qty_pengembalian > 0
+                || (float) $item->qty_penjualan > 0
+                || (float) $item->qty_keluar > 0;
         })->sortBy('cname')->values();
 
         return $allItems;
