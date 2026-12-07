@@ -21,6 +21,11 @@
         ->filter()
         ->unique(fn ($name) => mb_strtoupper(trim((string) $name)))
         ->values();
+    $voucherComboNames = $voucher->comboProducts
+        ->pluck('cname')
+        ->filter()
+        ->unique(fn ($name) => mb_strtoupper(trim((string) $name)))
+        ->values();
 @endphp
 
 <div id="voucherViewMode" class="px-lg-4 px-2 {{ $startInEditMode ? 'd-none' : '' }}">
@@ -196,7 +201,7 @@
                 </div>
 
                 <!-- Produk -->
-                <div class="mb-0">
+                <div class="mb-4">
                     <div class="d-flex align-items-center text-muted small mb-2">
                         <i class="bi bi-check2 me-2 text-primary"></i>
                         <span>Berlaku untuk produk:</span>
@@ -211,6 +216,28 @@
                         @foreach($voucherProductNames as $idx => $prodName)
                         <div class="list-group-item border-0 py-2 px-3 fw-semibold {{ $idx % 2 === 1 ? 'bg-light' : 'bg-white' }}" style="font-size: 0.9rem;">
                             {{ $prodName }}
+                        </div>
+                        @endforeach
+                    </div>
+                    @endif
+                </div>
+
+                <!-- Paket Produk -->
+                <div class="mb-0">
+                    <div class="d-flex align-items-center text-muted small mb-2">
+                        <i class="bi bi-check2 me-2 text-primary"></i>
+                        <span>Berlaku untuk paket produk:</span>
+                    </div>
+                    @if($voucherComboNames->isEmpty())
+                    <div class="d-flex align-items-center px-3 py-2 rounded" style="background-color: #edf7ed; color: #2e7d32; font-size: 0.9rem;">
+                        <i class="bi bi-check-circle-fill me-2"></i>
+                        <span>Berlaku untuk semua paket produk</span>
+                    </div>
+                    @else
+                    <div class="list-group list-group-flush border rounded overflow-hidden" style="max-height: 280px; overflow-y: auto;">
+                        @foreach($voucherComboNames as $idx => $comboName)
+                        <div class="list-group-item border-0 py-2 px-3 fw-semibold {{ $idx % 2 === 1 ? 'bg-light' : 'bg-white' }}" style="font-size: 0.9rem;">
+                            {{ $comboName }}
                         </div>
                         @endforeach
                     </div>

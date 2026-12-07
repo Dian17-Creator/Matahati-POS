@@ -99,4 +99,16 @@ class MposVoucher extends Model
             'nid'
         );
     }
+
+    public function comboProducts(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            MposProduct::class,
+            'mpos_voucher_combo',
+            'nid_voucher',
+            'nid_combo_product',
+            'nid',
+            'nid'
+        );
+    }
 }
