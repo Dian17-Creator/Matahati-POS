@@ -52,15 +52,22 @@
         : empty($formProductNames);
 @endphp
 
+<div class="px-lg-4 px-2">
 <div class="row g-3">
     <!-- Left Column: Rincian Diskon -->
     <div class="col-lg-8">
         <div class="card olsera-panel-card">
             <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
                 <h5 class="mb-0 fw-semibold">{{ $isEdit ? 'Ubah Voucher: ' . $voucher->ckode : 'Tambah Voucher Baru' }}</h5>
+                @if(!empty($inlineCancel))
+                <button type="button" class="btn btn-light border btn-sm px-3 js-cancel-inline-edit">
+                    Kembali
+                </button>
+                @else
                 <a href="{{ $isEdit ? route('vouchers.show', $voucher->nid) : route('vouchers.index') }}" class="btn btn-light border btn-sm px-3">
                     Kembali
                 </a>
+                @endif
             </div>
             <div class="card-body p-4">
                 <div class="row">
@@ -73,9 +80,9 @@
                     <div class="col-md-6 mb-3">
                         <label for="cstatus" class="form-label">Status <span class="text-danger">*</span></label>
                         <select class="form-select @error('cstatus') is-invalid @enderror" id="cstatus" name="cstatus" required>
-                            @php $statusVal = old('cstatus', $isEdit ? $voucher->cstatus : 'Active'); @endphp
-                            <option value="Active" {{ $statusVal === 'Active' ? 'selected' : '' }}>Aktif</option>
-                            <option value="Inactive" {{ $statusVal === 'Inactive' ? 'selected' : '' }}>Non-Aktif</option>
+                            @php $statusUpper = strtoupper((string) old('cstatus', $isEdit ? $voucher->cstatus : 'Active')); @endphp
+                            <option value="Active" {{ $statusUpper === 'ACTIVE' || $statusUpper === '1' || $statusUpper === 'AKTIF' ? 'selected' : '' }}>Aktif</option>
+                            <option value="Inactive" {{ $statusUpper === 'INACTIVE' || $statusUpper === '0' || $statusUpper === 'NON-AKTIF' ? 'selected' : '' }}>Non-Aktif</option>
                         </select>
                         @error('cstatus') <div class="invalid-feedback">{{ $message }}</div> @enderror
                     </div>
@@ -177,7 +184,11 @@
                 </div>
             </div>
             <div class="card-footer bg-white d-flex justify-content-end gap-2 py-3 px-4">
+                @if(!empty($inlineCancel))
+                <button type="button" class="btn btn-secondary js-cancel-inline-edit">Batal</button>
+                @else
                 <a href="{{ $isEdit ? route('vouchers.show', $voucher->nid) : route('vouchers.index') }}" class="btn btn-secondary">Batal</a>
+                @endif
                 <button type="submit" class="btn btn-primary px-4">
                     <i class="bi bi-check-lg me-1"></i> {{ $isEdit ? 'Simpan Perubahan' : 'Simpan Voucher' }}
                 </button>
@@ -269,6 +280,7 @@
             </div>
         </div>
     </div>
+</div>
 </div>
 
 @push('scripts')

@@ -155,8 +155,13 @@ class VoucherController extends Controller
     public function show(string $id)
     {
         $voucher = MposVoucher::with(['outlet', 'grpProducts', 'products'])->findOrFail($id);
+        $isSuperAdmin = $this->isSuperAdminUser();
+        $outlets = $this->getAvailableOutlets();
+        $allowedOutletIds = $this->getUserAllowedOutletIds();
 
-        return view('vouchers.show', compact('voucher'));
+        [$categories, $products] = $this->getFormOptions($voucher->nid_outlet, $isSuperAdmin, $allowedOutletIds);
+
+        return view('vouchers.show', compact('voucher', 'outlets', 'categories', 'products', 'isSuperAdmin'));
     }
 
     public function edit(string $id)
