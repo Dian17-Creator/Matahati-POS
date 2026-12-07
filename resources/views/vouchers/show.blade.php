@@ -6,6 +6,11 @@
 @php
     $isActive = in_array(strtolower((string) $voucher->cstatus), ['active', '1', 'aktif'], true);
     $startInEditMode = $canModifyData && $errors->any();
+    $voucherCustTypeNames = $voucher->custTypes
+        ->pluck('cname')
+        ->filter()
+        ->unique(fn ($name) => mb_strtoupper(trim((string) $name)))
+        ->values();
     $voucherCategoryNames = $voucher->grpProducts
         ->pluck('cname')
         ->filter()
@@ -146,6 +151,28 @@
                 <h5 class="mb-0 fw-semibold">Aturan Diskon</h5>
             </div>
             <div class="card-body p-4">
+                <!-- Tipe Pelanggan -->
+                <div class="mb-4">
+                    <div class="d-flex align-items-center text-muted small mb-2">
+                        <i class="bi bi-check2 me-2 text-primary"></i>
+                        <span>Berlaku untuk tipe pelanggan:</span>
+                    </div>
+                    @if($voucherCustTypeNames->isEmpty())
+                    <div class="d-flex align-items-center px-3 py-2 rounded" style="background-color: #edf7ed; color: #2e7d32; font-size: 0.9rem;">
+                        <i class="bi bi-check-circle-fill me-2"></i>
+                        <span>Berlaku untuk semua tipe pelanggan</span>
+                    </div>
+                    @else
+                    <div class="list-group list-group-flush border rounded overflow-hidden">
+                        @foreach($voucherCustTypeNames as $idx => $typeName)
+                        <div class="list-group-item border-0 py-2 px-3 fw-semibold {{ $idx % 2 === 1 ? 'bg-light' : 'bg-white' }}" style="font-size: 0.9rem;">
+                            {{ $typeName }}
+                        </div>
+                        @endforeach
+                    </div>
+                    @endif
+                </div>
+
                 <!-- Grup Produk -->
                 <div class="mb-4">
                     <div class="d-flex align-items-center text-muted small mb-2">

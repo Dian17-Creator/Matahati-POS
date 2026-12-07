@@ -19,7 +19,6 @@
                     <tr>
                         <th class="text-center py-3 ps-4">Kode</th>
                         <th class="text-center py-3 ps-4">Outlet</th>
-                        <th class="text-center py-3 ps-4">Aturan Produk</th>
                         <th class="text-center py-3 ps-4">Deskripsi</th>
                         <th class="text-center py-3 ps-4">Periode</th>
                         <th class="text-center py-3 ps-4">Kuota / Terpakai</th>
@@ -31,16 +30,16 @@
                 <tbody>
                     @forelse ($vouchers as $voucher)
                     @php
-                        $voucherCategoryNames = $voucher->grpProducts
-                            ->pluck('cname')
-                            ->filter()
-                            ->unique(fn ($name) => mb_strtoupper(trim((string) $name)))
-                            ->values();
-                        $voucherProductNames = $voucher->products
-                            ->pluck('cname')
-                            ->filter()
-                            ->unique(fn ($name) => mb_strtoupper(trim((string) $name)))
-                            ->values();
+                    $voucherCategoryNames = $voucher->grpProducts
+                    ->pluck('cname')
+                    ->filter()
+                    ->unique(fn ($name) => mb_strtoupper(trim((string) $name)))
+                    ->values();
+                    $voucherProductNames = $voucher->products
+                    ->pluck('cname')
+                    ->filter()
+                    ->unique(fn ($name) => mb_strtoupper(trim((string) $name)))
+                    ->values();
                     @endphp
                     <tr>
                         <td class="ps-4">
@@ -56,24 +55,6 @@
                             <span class="badge bg-info bg-opacity-10 text-info border border-info-subtle">{{ $voucher->outlet->cname }}</span>
                             @else
                             <span class="badge bg-light text-secondary border">Semua Outlet</span>
-                            @endif
-                        </td>
-                        <td class="text-center">
-                            @if($voucherCategoryNames->isEmpty() && $voucherProductNames->isEmpty())
-                            <span class="badge bg-light text-secondary border">Semua Produk</span>
-                            @else
-                            <div class="d-flex flex-wrap justify-content-center gap-1">
-                                @if($voucherCategoryNames->isNotEmpty())
-                                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">
-                                    {{ $voucherCategoryNames->count() }} Grup
-                                </span>
-                                @endif
-                                @if($voucherProductNames->isNotEmpty())
-                                <span class="badge bg-success bg-opacity-10 text-success border border-success-subtle">
-                                    {{ $voucherProductNames->count() }} Produk
-                                </span>
-                                @endif
-                            </div>
                             @endif
                         </td>
                         <td>{{ \Illuminate\Support\Str::limit($voucher->cdesc, 30) }}</td>
@@ -92,7 +73,7 @@
                             @else
                             <div class="progress" style="height: 6px; width: 80px;" title="{{ $voucher->nredeem ?? 0 }} / {{ $voucher->nqty }} Terpakai">
                                 @php $pct = $voucher->nqty > 0 ? min(100, (($voucher->nredeem ?? 0) / $voucher->nqty) * 100) : 0; @endphp
-                                <div class="progress-bar {{ $pct >= 100 ? 'bg-danger' : 'bg-success' }}" role="progressbar" @style(['width: ' . $pct . '%'])></div>
+                                <div class="progress-bar {{ $pct >= 100 ? 'bg-danger' : 'bg-success' }}" role="progressbar" @style(['width: ' . $pct . ' %'])></div>
                             </div>
                             <small class="text-muted">{{ $voucher->nredeem ?? 0 }} / {{ $voucher->nqty }}</small>
                             @endif
