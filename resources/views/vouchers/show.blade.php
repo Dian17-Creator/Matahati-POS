@@ -4,7 +4,8 @@
 
 @section('content')
 @php
-    $isActive = $voucher->cstatus === 'Active' || $voucher->cstatus === '1' || strtolower((string) $voucher->cstatus) === 'aktif';
+    $isActive = in_array(strtolower((string) $voucher->cstatus), ['active', '1', 'aktif'], true);
+    $startInEditMode = $canModifyData && $errors->any();
     $voucherCategoryNames = $voucher->grpProducts
         ->pluck('cname')
         ->filter()
@@ -17,6 +18,7 @@
         ->values();
 @endphp
 
+<div id="voucherViewMode" class="px-lg-4 px-2 {{ $startInEditMode ? 'd-none' : '' }}">
 <div class="row g-3">
     <!-- Left Column: Rincian Diskon -->
     <div class="col-lg-8">
@@ -29,9 +31,9 @@
                             Kembali
                         </a>
                         @if($canModifyData)
-                        <a href="{{ route('vouchers.edit', $voucher->nid) }}" class="btn btn-primary btn-sm px-3">
+                        <button type="button" class="btn btn-primary btn-sm px-3" id="btnEnterInlineEdit">
                             <i class="bi bi-pencil me-1"></i> Ubah
-                        </a>
+                        </button>
                         @endif
                     </div>
                 </div>
@@ -191,6 +193,17 @@
         </div>
     </div>
 </div>
+</div>
+
+@if($canModifyData)
+<div id="voucherEditMode" class="{{ $startInEditMode ? '' : 'd-none' }}">
+    <form action="{{ route('vouchers.update', $voucher->nid) }}" method="POST">
+        @csrf
+        @method('PUT')
+        @include('vouchers._form', ['voucher' => $voucher, 'inlineCancel' => true])
+    </form>
+</div>
+@endif
 
 @if($canModifyData)
 <!-- Delete Modal -->
@@ -219,3 +232,33 @@
 </div>
 @endif
 @endsection
+
+@if($canModifyData)
+@push('scripts')
+<script>
+    document.addEventListener("DOMContentLoaded", function() {
+        var viewMode = document.getElementById('voucherViewMode');
+        var editMode = document.getElementById('voucherEditMode');
+        var btnEdit = document.getElementById('btnEnterInlineEdit');
+
+        if (btnEdit && viewMode && editMode) {
+            btnEdit.addEventListener('click', function() {
+                viewMode.classList.add('d-none');
+                editMode.classList.remove('d-none');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            });
+        }
+
+        document.querySelectorAll('.js-cancel-inline-edit').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                if (viewMode && editMode) {
+                    editMode.classList.add('d-none');
+                    viewMode.classList.remove('d-none');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+            });
+        });
+    });
+</script>
+@endpush
+@endif
