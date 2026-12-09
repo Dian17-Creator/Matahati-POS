@@ -12,7 +12,7 @@ class SendSalesDetailReportCommand extends Command
 {
     protected $signature = 'sales-report:send {--date= : Tanggal laporan (Y-m-d), default kemarin}';
 
-    protected $description = 'Kirim laporan rincian penjualan (Excel Online dan Offline) via email';
+    protected $description = 'Kirim ringkasan penjualan harian beserta Excel Rincian Penjualan dan Item Penjualan via email';
 
     public function handle(SalesDetailEmailReportService $service): int
     {

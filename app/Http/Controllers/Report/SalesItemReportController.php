@@ -9,6 +9,7 @@ use App\Models\MposOutlet;
 use App\Models\MposProduct;
 use App\Models\MposSalesH;
 use App\Models\MposUser;
+use App\Services\SalesItemReportService;
 use App\Traits\ResolvesOutletScope;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -138,175 +139,26 @@ class SalesItemReportController extends Controller
         return Excel::download(new SalesItemExport($items, $summary, $startDate, $endDate, $outletName), "laporan_item_penjualan_{$dateSuffix}.xlsx");
     }
 
-    private function buildBaseQuery($startDate, $endDateParsed, $outletId, $productId, $search)
+    private function reportService(): SalesItemReportService
     {
-        if (!empty($outletId) && (int) $outletId > 0) {
-            $type = \App\Models\MposOutlet::resolveTransactionTypeForOutlet((int) $outletId);
-            $sources = $type === \App\Models\MposOutlet::TRANSACTION_TYPE_OFFLINE
-                ? [['mpos_sls_h', 'mpos_sls_d', 'OFFLINE']]
-                : [['mpos_sales_h', 'mpos_sales_d', 'ONLINE']];
-        } else {
-            $sources = [
-                ['mpos_sales_h', 'mpos_sales_d', 'ONLINE'],
-                ['mpos_sls_h', 'mpos_sls_d', 'OFFLINE'],
-            ];
-        }
-
-        $subQueries = [];
-        foreach ($sources as [$headerTable, $detailTable, $catLabel]) {
-            $subQueries[] = $this->buildSingleSourceItemQuery(
-                $headerTable,
-                $detailTable,
-                $catLabel,
-                $startDate,
-                $endDateParsed,
-                $outletId,
-                $productId,
-                $search
-            );
-        }
-
-        $combined = array_shift($subQueries);
-        foreach ($subQueries as $sub) {
-            $combined->unionAll($sub);
-        }
-
-        return DB::query()->fromSub($combined, 'combined_items');
+        return app(SalesItemReportService::class)->restrictToOutlets(
+            $this->isSuperAdminUser() ? null : $this->getUserAllowedOutletIds()
+        );
     }
 
-    private function buildSingleSourceItemQuery(
-        string $headerTable,
-        string $detailTable,
-        string $categoryLabel,
-        $startDate,
-        $endDateParsed,
-        $outletId,
-        $productId,
-        $search
-    ) {
-        $detailTotals = DB::table($detailTable)
-            ->select('nid_transaction', DB::raw('SUM(nsubtotal) as sum_detail_subtotal'))
-            ->groupBy('nid_transaction');
-
-        $baseQuery = DB::table($detailTable)
-            ->join($headerTable, "{$detailTable}.nid_transaction", '=', "{$headerTable}.nid")
-            ->leftJoinSub($detailTotals, 'dtot', "{$headerTable}.nid", '=', 'dtot.nid_transaction')
-            ->leftJoin('mpos_cust', "{$headerTable}.nid_customer", '=', 'mpos_cust.nid')
-            ->leftJoin('mpos_product', "{$detailTable}.nid_product", '=', 'mpos_product.nid')
-            ->leftJoin('mpos_user', "{$headerTable}.nid_user", '=', 'mpos_user.nid')
-            ->leftJoin('muser', 'mpos_user.nid_user', '=', 'muser.nid')
-            ->leftJoin('mpos_outlet', "{$headerTable}.nid_outlet", '=', 'mpos_outlet.nid')
-            ->where(function ($q) use ($headerTable) {
-                $q->whereIn("{$headerTable}.cstatus", [
-                    MposSalesH::STATUS_PAID,
-                    MposSalesH::STATUS_COMPLETED,
-                ])->orWhere(function ($sub) use ($headerTable) {
-                    $sub->whereNotIn("{$headerTable}.cstatus", [
-                        MposSalesH::STATUS_CANCELLED,
-                        MposSalesH::STATUS_DRAFT,
-                        MposSalesH::STATUS_VOID,
-                        MposSalesH::STATUS_REFUND,
-                    ])->whereNotNull("{$headerTable}.nid_payment");
-                });
-            })
-            ->where("{$headerTable}.dtransaction", '>=', $startDate)
-            ->where("{$headerTable}.dtransaction", '<=', $endDateParsed)
-            ->whereRaw("({$detailTable}.nqty - {$detailTable}.nqty_void - {$detailTable}.nqty_refund) > 0")
-            ->whereNotExists(function ($sub) use ($headerTable) {
-                $sub->select(DB::raw(1))
-                    ->from("{$headerTable} as rev_trx")
-                    ->whereColumn('rev_trx.nid_parent_transaction', "{$headerTable}.nid")
-                    ->where(function ($q) {
-                        $q->where('rev_trx.cnotransaction', 'like', '%-VOID')
-                          ->orWhere('rev_trx.cnotransaction', 'like', '%-REFUND');
-                    });
-            });
-
-        if (!empty($outletId)) {
-            $baseQuery->where("{$headerTable}.nid_outlet", $outletId);
-        } elseif (!$this->isSuperAdminUser()) {
-            $baseQuery->whereIn("{$headerTable}.nid_outlet", $this->getUserAllowedOutletIds());
-        }
-
-        if (!empty($productId)) {
-            $baseQuery->where("{$detailTable}.nid_product", $productId);
-        }
-
-        if (!empty($search)) {
-            $baseQuery->where(function ($q) use ($headerTable, $detailTable, $search) {
-                $q->where("{$headerTable}.cnotransaction", 'like', "%{$search}%")
-                  ->orWhere("{$detailTable}.cname", 'like', "%{$search}%")
-                  ->orWhere('mpos_cust.cname', 'like', "%{$search}%")
-                  ->orWhere("{$headerTable}.cname_customer", 'like', "%{$search}%");
-            });
-        }
-
-        $netQtyExpr = "({$detailTable}.nqty - {$detailTable}.nqty_void - {$detailTable}.nqty_refund)";
-        $isLegacyOlseraNetExpr = "({$headerTable}.csource = 'OLSERA' AND {$headerTable}.ndiscount > 0 AND (ABS({$headerTable}.nsubtotal - {$headerTable}.ngrandtotal) < 0.01 OR (COALESCE(dtot.sum_detail_subtotal, 0) > 0 AND ABS(COALESCE(dtot.sum_detail_subtotal, 0) - {$headerTable}.ngrandtotal) < ABS(COALESCE(dtot.sum_detail_subtotal, 0) - {$headerTable}.nsubtotal))))";
-        $discountBaseExpr = "(CASE WHEN {$isLegacyOlseraNetExpr} AND COALESCE(dtot.sum_detail_subtotal, 0) > 0 THEN dtot.sum_detail_subtotal ELSE {$headerTable}.nsubtotal END)";
-        $itemDiscountExpr = "(CASE WHEN {$discountBaseExpr} > 0 AND {$headerTable}.ndiscount > 0 THEN (({$netQtyExpr} * {$detailTable}.nprice) / {$discountBaseExpr}) * {$headerTable}.ndiscount ELSE 0 END)";
-        $totalPenjualanExpr = "(CASE WHEN {$isLegacyOlseraNetExpr} THEN ({$netQtyExpr} * {$detailTable}.nprice) ELSE GREATEST(0, ({$netQtyExpr} * {$detailTable}.nprice) - {$itemDiscountExpr}) END)";
-        $totalModalExpr = "({$netQtyExpr} * {$detailTable}.ncost)";
-
-        return $baseQuery->select([
-            "{$detailTable}.nid as item_id",
-            "{$detailTable}.nid_product",
-            "{$detailTable}.cname as item_name",
-            "{$detailTable}.nprice",
-            "{$detailTable}.ncost",
-            "{$detailTable}.nqty",
-            "{$detailTable}.nqty_void",
-            "{$detailTable}.nqty_refund",
-            "{$headerTable}.nid as transaction_id",
-            "{$headerTable}.cnotransaction",
-            "{$headerTable}.dtransaction",
-            "{$headerTable}.csource",
-            "{$headerTable}.nsubtotal as transaction_subtotal",
-            "{$headerTable}.ndiscount as transaction_discount",
-            "{$headerTable}.cstatus",
-            DB::raw("'{$categoryLabel}' as ctransaction_category"),
-            'muser.cname as cashier_name',
-            DB::raw("COALESCE(NULLIF(NULLIF(TRIM({$headerTable}.cname_customer), ''), 'Umum'), NULLIF(NULLIF(TRIM(mpos_cust.cname), ''), 'Umum'), '-') as customer_name"),
-            'mpos_outlet.cname as outlet_name',
-            DB::raw("{$netQtyExpr} as net_qty"),
-            DB::raw("{$itemDiscountExpr} as item_discount"),
-            DB::raw("{$totalPenjualanExpr} as total_penjualan"),
-            DB::raw("{$totalModalExpr} as total_modal"),
-            DB::raw("({$totalPenjualanExpr} - {$totalModalExpr}) as laba"),
-        ]);
+    private function buildBaseQuery($startDate, $endDateParsed, $outletId, $productId, $search)
+    {
+        return $this->reportService()->buildBaseQuery($startDate, $endDateParsed, $outletId, $productId, $search);
     }
 
     private function buildSummaryQuery($baseQuery)
     {
-        $summaryQuery = clone $baseQuery;
-
-        return $summaryQuery->select([
-            DB::raw('COALESCE(SUM(net_qty), 0) as total_qty'),
-            DB::raw('COALESCE(SUM(item_discount), 0) as total_discount'),
-            DB::raw('COALESCE(SUM(total_penjualan), 0) as total_penjualan'),
-            DB::raw('COALESCE(SUM(total_modal), 0) as total_modal'),
-            DB::raw('COALESCE(SUM(laba), 0) as total_laba'),
-        ]);
+        return $this->reportService()->buildSummaryQuery($baseQuery);
     }
 
     private function buildItemsQuery($baseQuery, string $sortCol = 'dtransaction', string $sortDir = 'desc')
     {
-        $itemsQuery = clone $baseQuery;
-        $itemsQuery->select('*');
-
-        $validSortCols = [
-            'cnotransaction', 'dtransaction', 'cashier_name', 'item_name',
-            'customer_name', 'net_qty', 'total_penjualan', 'total_modal', 'laba',
-        ];
-        $orderCol = in_array($sortCol, $validSortCols, true) ? $sortCol : 'dtransaction';
-
-        $itemsQuery->orderBy($orderCol, $sortDir);
-        if ($orderCol !== 'dtransaction') {
-            $itemsQuery->orderBy('dtransaction', 'desc');
-        }
-        $itemsQuery->orderBy('item_id', 'desc');
-
-        return $itemsQuery;
+        return $this->reportService()->buildItemsQuery($baseQuery, $sortCol, $sortDir);
     }
 
     /**
