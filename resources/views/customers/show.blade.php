@@ -67,6 +67,8 @@
                     <span>No. Member: <strong>{{ $customer->cmembership_no ?: '-' }}</strong></span>
                     <span>&bull;</span>
                     <span>Tipe: <strong>{{ $customer->type->cname ?? '-' }}</strong></span>
+                    <span>&bull;</span>
+                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle"><i class="bi bi-star-fill me-1"></i>{{ number_format($loyaltyBalance, 0, ',', '.') }} Poin</span>
                 </div>
             </div>
         </div>
@@ -213,6 +215,38 @@
                     </div>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- Card Loyalty Point -->
+    <div class="card olsera-panel-card mb-4">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h5 class="mb-0 fw-semibold">Loyalty Point</h5>
+            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fs-6"><i class="bi bi-star-fill me-1"></i>{{ number_format($loyaltyBalance, 0, ',', '.') }} Poin</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light text-secondary">
+                    <tr>
+                        <th class="ps-4">Tanggal</th>
+                        <th>No. Transaksi</th>
+                        <th class="text-end">Poin Didapat</th>
+                        <th class="text-end pe-4">Poin Dipakai</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($loyaltyHistory as $point)
+                        <tr>
+                            <td class="ps-4">{{ $point->dtransaction?->format('d M Y H:i') ?? '-' }}</td>
+                            <td>{{ $point->cnotransaction }}</td>
+                            <td class="text-end text-success">{{ (float) $point->npoint_earned > 0 ? '+' . number_format($point->npoint_earned, 0, ',', '.') : '-' }}</td>
+                            <td class="text-end pe-4 text-danger">{{ (float) $point->npoint_redeemed > 0 ? '-' . number_format($point->npoint_redeemed, 0, ',', '.') : '-' }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="4" class="text-center text-muted py-4">{{ $loyaltyPhone ? 'Belum ada riwayat poin.' : 'Nomor HP belum valid, poin tidak dapat dihitung.' }}</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
         </div>
     </div>
 

@@ -43,6 +43,7 @@ class MposProduct extends Model
 
     protected $fillable = [
         'cname',
+        'nloyalty_point',
         'cproduct_type',
         'csatuan',
         'csatuan_konversi',

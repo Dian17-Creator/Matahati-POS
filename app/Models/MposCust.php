@@ -43,6 +43,32 @@ class MposCust extends Model
         ];
     }
 
+    /**
+     * Normalisasi nomor HP ke format 62xxxxxxxxxx. Mengembalikan null bila kosong atau tidak valid.
+     */
+    public static function normalizePhone(?string $phone): ?string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $phone) ?? '';
+
+        if ($digits === '') {
+            return null;
+        }
+
+        if (str_starts_with($digits, '62')) {
+            $normalized = $digits;
+        } elseif (str_starts_with($digits, '0')) {
+            $normalized = '62'.substr($digits, 1);
+        } elseif (str_starts_with($digits, '8')) {
+            $normalized = '62'.$digits;
+        } else {
+            $normalized = $digits;
+        }
+
+        $length = strlen($normalized);
+
+        return $length >= 10 && $length <= 15 ? $normalized : null;
+    }
+
     public function type()
     {
         return $this->belongsTo(

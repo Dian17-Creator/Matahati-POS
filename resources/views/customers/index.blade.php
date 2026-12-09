@@ -77,6 +77,7 @@
                         <th class="py-3">Catatan</th>
                         <th class="py-3">Transaksi Terakhir</th>
                         <th class="py-3">Total Transaksi</th>
+                        <th class="py-3">Loyalty Point</th>
                         @if($canModifyData)
                         <th class="text-center py-3 pe-4 sticky-end bg-light">Aksi</th>
                         @endif
@@ -150,6 +151,7 @@
                             @endif
                         </td>
                         <td class="text-center fw-semibold">{{ number_format($customer->sales_count ?? 0, 0, ',', '.') }}</td>
+                        <td class="text-center"><span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle"><i class="bi bi-star-fill me-1"></i>{{ number_format($loyaltyBalances[$customer->nid] ?? 0, 0, ',', '.') }}</span></td>
                         @if($canModifyData)
                         <td class="text-center pe-4 sticky-end bg-white">
                             <div class="d-flex justify-content-center gap-2">

@@ -14,6 +14,7 @@ use App\Models\MposUser;
 use App\Models\MposUserSpv;
 use App\Models\Muser;
 use App\Services\KitchenOrderService;
+use App\Services\LoyaltyPointService;
 use App\Services\RecipeStockService;
 use App\Traits\ResolvesAuthenticatedMposUser;
 use App\Traits\ResolvesPosSalesModels;
@@ -912,6 +913,8 @@ class TransactionController extends Controller
                 ]);
             }
 
+            $this->syncLoyaltyPoints($salesH);
+
             $salesH->load(['details.product.comboItems.product', 'payment', 'paymentDual', 'outlet', 'posUser.user']);
             $salesH->setAttribute('ctransaction_category', $category);
 
@@ -942,6 +945,14 @@ class TransactionController extends Controller
                 'error' => config('app.debug') ? $e->getMessage() : null,
             ], 500);
         }
+    }
+
+    /**
+     * Catat atau perbarui poin loyalty transaksi. Kegagalan hanya dicatat di log dan tidak memengaruhi respons POS.
+     */
+    protected function syncLoyaltyPoints(MposSalesH|MposSalesoffH $transaction): void
+    {
+        app(LoyaltyPointService::class)->syncTransactionSafely($transaction);
     }
 
     protected function generateTransactionNumber(int $outletId, ?int $queue = null, string $category = MposTaxSetting::CATEGORY_ONLINE): array
@@ -1160,6 +1171,8 @@ class TransactionController extends Controller
 
             DB::commit();
 
+            $this->syncLoyaltyPoints($transaction);
+
             $reversalTransaction->load(['details', 'parentTransaction']);
 
             return response()->json([
@@ -1321,6 +1334,8 @@ class TransactionController extends Controller
             }
 
             DB::commit();
+
+            $this->syncLoyaltyPoints($transaction);
 
             $reversalTransaction->load(['details', 'parentTransaction']);
 
@@ -1598,6 +1613,8 @@ class TransactionController extends Controller
 
             DB::commit();
 
+            $this->syncLoyaltyPoints($transaction);
+
             $transaction->refresh();
             $transaction->load(['details', 'reversals']);
             $actionWord = $actionType === 'VOID' ? 'dibatalkan' : 'dikembalikan';
@@ -1715,6 +1732,8 @@ class TransactionController extends Controller
             ]);
 
             DB::commit();
+
+            $this->syncLoyaltyPoints($transaction);
 
             $transaction->load(['details.product.comboItems.product', 'payment', 'paymentDual', 'outlet', 'posUser.user']);
 

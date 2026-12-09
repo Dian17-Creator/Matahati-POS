@@ -1066,6 +1066,13 @@ $isProfilTabActive = !$isHargaTabActive && !$isResepTabActive;
                                     <input type="number" step="any" min="0" class="form-control d-none price-input" name="nprice_online" value="{{ $product->nprice_online }}">
                                 </div>
                             </div>
+                            <div class="col-md-4">
+                                <div class="harga-box mb-3">
+                                    <div class="title mb-1">Loyalty Point</div>
+                                    <div class="price price-display">{{ rtrim(rtrim(number_format($product->nloyalty_point ?? 0, 2, '.', ''), '0'), '.') ?: '0' }} poin</div>
+                                    <input type="number" step="any" min="0" class="form-control d-none price-input" name="nloyalty_point" value="{{ ($product->nloyalty_point ?? 0) + 0 }}">
+                                </div>
+                            </div>
                         </div>
                         <input type="hidden" name="stock_qty" value="{{ $product->nqty }}">
                     </form>
