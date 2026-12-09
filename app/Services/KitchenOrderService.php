@@ -27,6 +27,9 @@ class KitchenOrderService
 
     private const DATE_FORMAT = 'Y-m-d H:i:s';
 
+    /** Relasi detail yang dimuat bersama pesanan (kategori produk dipakai untuk filter di layar dapur). */
+    private const DETAIL_RELATIONS = ['details.product.category'];
+
     /**
      * Cek apakah kolom dapur sudah ditambahkan ke DB.
      * Hasil disimpan di cache 10 menit agar polling tidak terus-menerus query information_schema.
@@ -54,7 +57,7 @@ class KitchenOrderService
 
         $baseQuery = function () use ($headerClass, $outletId, $dayStart, $dayEnd) {
             return $headerClass::query()
-                ->with('details')
+                ->with(self::DETAIL_RELATIONS)
                 ->where('nid_outlet', $outletId)
                 ->where(function ($dateQuery) use ($dayStart, $dayEnd): void {
                     $dateQuery->whereBetween('dtransaction', [$dayStart, $dayEnd])
@@ -129,7 +132,7 @@ class KitchenOrderService
                 $detail->save();
             }
 
-            $order->load('details');
+            $order->load(self::DETAIL_RELATIONS);
             $allItemsServed = $order->details
                 ->filter(fn (MposSalesD|MposSalesoffD $item): bool => $this->effectiveQty($item) > 0)
                 ->every(fn (MposSalesD|MposSalesoffD $item): bool => $item->dserved_at !== null);
@@ -191,6 +194,8 @@ class KitchenOrderService
             ->map(fn (MposSalesD|MposSalesoffD $detail): array => [
                 'nid' => (int) $detail->nid,
                 'nid_product' => (int) $detail->nid_product,
+                'nid_category' => $detail->product?->nid_category !== null ? (int) $detail->product->nid_category : null,
+                'ccategory_name' => $detail->product?->category?->cname,
                 'cname' => (string) $detail->cname,
                 'nqty' => $this->effectiveQty($detail),
                 'cnote' => $this->cleanNote($detail->cnote),
