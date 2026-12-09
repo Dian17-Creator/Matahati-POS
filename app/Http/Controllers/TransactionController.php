@@ -13,7 +13,10 @@ use App\Models\MposTaxSetting;
 use App\Models\MposUser;
 use App\Models\MposUserSpv;
 use App\Models\Muser;
+use App\Services\KitchenOrderService;
 use App\Services\RecipeStockService;
+use App\Traits\ResolvesAuthenticatedMposUser;
+use App\Traits\ResolvesPosSalesModels;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,6 +28,9 @@ use Illuminate\Support\Facades\Schema;
 
 class TransactionController extends Controller
 {
+    use ResolvesAuthenticatedMposUser;
+    use ResolvesPosSalesModels;
+
     protected static ?bool $salesDHasCostCol = null;
     protected static ?bool $salesHHasCostCols = null;
 
@@ -64,18 +70,6 @@ class TransactionController extends Controller
         }
 
         return MposTaxSetting::CATEGORY_OFFLINE;
-    }
-
-    /**
-     * @return array{0: class-string<MposSalesH|MposSalesoffH>, 1: class-string<MposSalesD|MposSalesoffD>}
-     */
-    protected function modelClassesForCategory(string $category): array
-    {
-        if (strtoupper($category) === MposTaxSetting::CATEGORY_OFFLINE) {
-            return [MposSalesoffH::class, MposSalesoffD::class];
-        }
-
-        return [MposSalesH::class, MposSalesD::class];
     }
 
     /**
@@ -1362,8 +1356,16 @@ class TransactionController extends Controller
                 ], 404);
             }
 
-            $transaction->cstatus = MposSalesH::STATUS_COMPLETED;
-            $transaction->save();
+            $servedById = $this->resolveAuthenticatedMposUser($request)['mposUser']?->nid;
+
+            DB::transaction(function () use ($transaction, $servedById): void {
+                $transaction->cstatus = MposSalesH::STATUS_COMPLETED;
+                app(KitchenOrderService::class)->stampCompletion(
+                    $transaction,
+                    $servedById !== null ? (int) $servedById : null
+                );
+                $transaction->save();
+            });
 
             return response()->json([
                 'success' => true,
@@ -1736,35 +1738,6 @@ class TransactionController extends Controller
                 'error' => config('app.debug') ? $e->getMessage() : null,
             ], 500);
         }
-    }
-
-    /**
-     * Resolve user POS dan status akses SPV dari request API.
-     *
-     * @return array{mposUser: ?MposUser, hasSpvAccess: bool}
-     */
-    protected function resolveAuthenticatedMposUser(Request $request): array
-    {
-        $authUser = $request->user() ?? Auth::user();
-
-        if (! $authUser) {
-            $bearer = $request->bearerToken();
-            if ($bearer && str_starts_with($bearer, 'logged_in_')) {
-                $userId = (int) substr($bearer, strlen('logged_in_'));
-                $authUser = Muser::find($userId);
-            }
-        }
-
-        if (! $authUser) {
-            return ['mposUser' => null, 'hasSpvAccess' => false];
-        }
-
-        $userId = $authUser->nid ?? $authUser->id;
-
-        return [
-            'mposUser' => MposUser::where('nid_user', $userId)->first(),
-            'hasSpvAccess' => MposUserSpv::where('nid_user', $userId)->exists(),
-        ];
     }
 
     /**
