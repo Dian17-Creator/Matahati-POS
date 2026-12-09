@@ -31,6 +31,8 @@ class MposSalesoffD extends Model
         'ncost',
         'nsubtotal',
         'cnote',
+        'dserved_at',
+        'nid_served_by',
     ];
 
     protected function casts(): array
@@ -38,6 +40,8 @@ class MposSalesoffD extends Model
         return [
             'nid_transaction' => 'integer',
             'nid_product' => 'integer',
+            'nid_served_by' => 'integer',
+            'dserved_at' => 'datetime',
 
             'nqty' => 'integer',
             'nqty_void' => 'integer',

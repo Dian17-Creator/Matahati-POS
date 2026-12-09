@@ -136,6 +136,7 @@ class MposSalesH extends Model
         'ntotal_profit',
         'cpdf_url',
         'dcreated',
+        'dcompleted_at',
     ];
 
     protected function casts(): array
@@ -144,6 +145,7 @@ class MposSalesH extends Model
             'dtransaction' => 'datetime',
             'dpayment_date' => 'datetime',
             'dcreated' => 'datetime',
+            'dcompleted_at' => 'datetime',
 
             'nid_customer' => 'integer',
             'nid_user' => 'integer',

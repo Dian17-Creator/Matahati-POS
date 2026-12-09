@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\KitchenOrderController;
 use App\Http\Controllers\Api\Office\OfficeAuthController;
 use App\Http\Controllers\Api\Office\OfficeDashboardController;
 use App\Http\Controllers\Api\ShiftController;
@@ -87,6 +88,10 @@ Route::post('/pos/transactions/{id}/finish', [TransactionController::class, 'mar
 Route::post('/pos/transactions/{id}/pay', [TransactionController::class, 'settlePayment']);
 Route::post('/pos/transactions/{id}/items/void', [TransactionController::class, 'voidItems']);
 Route::post('/pos/transactions/{id}/items/refund', [TransactionController::class, 'refundItems']);
+
+// Layar Dapur (Pesanan Real-Time)
+Route::get('/pos/kitchen-orders', [KitchenOrderController::class, 'index']);
+Route::post('/pos/kitchen-orders/{id}/items/{detailId}/check', [KitchenOrderController::class, 'toggleItemServed']);
 
 Route::get('/transactions', [TransactionController::class, 'index']);
 Route::get('/transactions/history', [TransactionController::class, 'index']);
