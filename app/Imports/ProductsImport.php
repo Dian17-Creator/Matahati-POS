@@ -88,35 +88,21 @@ class ProductsImport implements ToCollection
                 $cname = $name . ' - ' . $variantName;
             }
 
-            // Mode sementara: hanya update gambar produk saja (tidak menambah produk/kategori baru atau mengubah field lain)
+            // Mode sementara: hanya update loyalty point produk yang sudah ada
+            // (tidak menambah produk/kategori baru atau mengubah field lain).
             $rowArray = is_array($row) ? $row : ($row instanceof Collection ? $row->toArray() : (array) $row);
 
-            // Parse foto (hanya update jika kolom photo_1 tersedia dan tidak kosong)
-            $hasPhotoColumn = array_key_exists('photo_1', $rowArray);
-            $rawPhoto = $hasPhotoColumn ? trim((string) ($row['photo_1'] ?? '')) : '';
-            $photo = null;
-            $shouldUpdatePhoto = false;
-
-            if ($hasPhotoColumn && $rawPhoto !== '') {
-                if (preg_match('#^https?://#i', $rawPhoto)) {
-                    $photo = $this->downloadProductPhoto($rawPhoto);
-                    $shouldUpdatePhoto = $photo !== null;
-                } else {
-                    $photo = $rawPhoto;
-                    $shouldUpdatePhoto = true;
-                }
-            }
-
-            if (!$shouldUpdatePhoto) {
+            $rawPoint = $rowArray['loyalty_points'] ?? $rowArray['loyalty_point'] ?? null;
+            if ($rawPoint === null || trim((string) $rawPoint) === '' || ! is_numeric(str_replace(',', '.', trim((string) $rawPoint)))) {
                 continue;
             }
+            $loyaltyPoint = max(0, (float) str_replace(',', '.', trim((string) $rawPoint)));
 
             $satuan = null;
             if (array_key_exists('satuan', $rowArray) && trim((string) ($row['satuan'] ?? '')) !== '') {
                 $satuan = $this->normalizeSatuan((string) $row['satuan']);
             }
 
-            // Cek Produk Berdasarkan cname, nid_outlet, dan satuan
             $existingQuery = MposProduct::where('cname', $cname)
                 ->where('nid_outlet', $this->outletId);
             if ($satuan !== null && MposProduct::hasSatuanColumn()) {
@@ -126,22 +112,16 @@ class ProductsImport implements ToCollection
 
             if (!$existing) {
                 $this->results['failed']++;
-                $this->results['errors'][] = "Row {$rowNum} ({$cname}): Produk tidak ditemukan di outlet ini (mode hanya update gambar).";
+                $this->results['errors'][] = "Row {$rowNum} ({$cname}): Produk tidak ditemukan di outlet ini (mode hanya update loyalty point).";
                 continue;
             }
 
-            // Hanya update kolom cphotos saja
             try {
-                DB::beginTransaction();
-                $existing->update([
-                    'cphotos' => $photo,
-                ]);
+                MposProduct::where('nid', $existing->nid)->update(['nloyalty_point' => $loyaltyPoint]);
                 $this->results['updated']++;
-                DB::commit();
             } catch (\Exception $e) {
-                DB::rollBack();
                 $this->results['failed']++;
-                $this->results['errors'][] = "Row {$rowNum} ({$cname}): Gagal update gambar. Error: " . $e->getMessage();
+                $this->results['errors'][] = "Row {$rowNum} ({$cname}): Gagal update loyalty point. Error: " . $e->getMessage();
             }
         }
     }
