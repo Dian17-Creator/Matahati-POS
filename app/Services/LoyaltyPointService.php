@@ -144,6 +144,41 @@ class LoyaltyPointService
     }
 
     /**
+     * Set saldo awal hasil import. Satu baris IMPORT per nomor HP per cakupan
+     * pool, sehingga import ulang (atau outlet lain di pool yang sama)
+     * menimpa nilainya, bukan menambah.
+     */
+    public function setOpeningBalance(MposCust $customer, float $points): void
+    {
+        $phone = MposCust::normalizePhone($customer->cphone);
+        $outlet = $customer->nid_outlet ? MposOutlet::find((int) $customer->nid_outlet) : null;
+
+        if ($phone === null || $outlet === null || $points < 0) {
+            return;
+        }
+
+        $existing = $this->pointsQuery($phone, $outlet)->where('ctype', 'IMPORT')->first();
+
+        if ($existing === null && $points <= 0.0) {
+            return;
+        }
+
+        MposLoyaltyPoint::updateOrCreate(
+            ['nid' => $existing?->nid ?? 0],
+            [
+                'cphone_norm' => $phone,
+                'nid_customer' => $customer->nid,
+                'nid_outlet' => (int) $outlet->nid,
+                'nid_dept' => $outlet->nid_dept,
+                'ctype' => 'IMPORT',
+                'npoint_earned' => $points,
+                'dtransaction' => now(),
+                'cnote' => 'Saldo awal import pelanggan',
+            ]
+        );
+    }
+
+    /**
      * Saldo poin satu nomor HP untuk cakupan outlet tertentu.
      */
     public function balanceFor(?string $phoneNorm, ?MposOutlet $outlet): float

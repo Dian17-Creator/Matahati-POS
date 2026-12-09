@@ -4,6 +4,7 @@ namespace App\Imports;
 
 use App\Models\MposCust;
 use App\Models\MposCustType;
+use App\Services\LoyaltyPointService;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\ToCollection;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
@@ -76,7 +77,7 @@ class CustomersImport implements ToCollection, WithHeadingRow
             $dbirth = $this->parseDate($row['birth_date'] ?? null);
             $dlast_transaction = $this->parseDate($row['last_transaction_date'] ?? null, true);
 
-            MposCust::updateOrCreate([
+            $customer = MposCust::updateOrCreate([
                 'cphone' => $row['phone'] ?? null,
                 'cname' => $row['name'],
                 'nid_outlet' => $this->outletId,
@@ -95,6 +96,10 @@ class CustomersImport implements ToCollection, WithHeadingRow
                 'ccountry' => $row['country'] ?? null,
                 'dlast_transaction' => $dlast_transaction,
             ]);
+
+            if (isset($row['loyalty_points']) && is_numeric($row['loyalty_points'])) {
+                app(LoyaltyPointService::class)->setOpeningBalance($customer, (float) $row['loyalty_points']);
+            }
         }
     }
 
