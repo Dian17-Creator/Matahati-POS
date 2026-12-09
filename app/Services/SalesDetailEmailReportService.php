@@ -5,8 +5,10 @@ namespace App\Services;
 use App\Exports\SalesDetailExport;
 use App\Exports\SalesItemExport;
 use App\Mail\SalesDetailReportMail;
+use App\Models\MposOutlet;
 use App\Models\MposReportEmailSetting;
 use Carbon\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Maatwebsite\Excel\Excel as ExcelType;
@@ -23,7 +25,8 @@ class SalesDetailEmailReportService
     }
 
     /**
-     * Kirim laporan rincian penjualan (Excel) untuk setiap outlet yang pengaturannya aktif dan punya penerima.
+     * Kirim laporan penjualan harian. Satu email dikirim untuk setiap unit laporan:
+     * satu outlet (mode per outlet) atau satu departemen yang menggabungkan outletnya.
      *
      * @return array{sent: int, failed: int}
      */
@@ -31,26 +34,16 @@ class SalesDetailEmailReportService
     {
         $date ??= now()->subDay();
 
-        $settings = MposReportEmailSetting::with('outlet')
-            ->where('bactive', true)
-            ->get();
-
         $sent = 0;
         $failed = 0;
 
-        foreach ($settings as $setting) {
-            $recipients = $setting->recipientList();
-
-            if ($recipients === [] || $setting->outlet === null) {
-                continue;
-            }
-
+        foreach ($this->resolveUnits() as $unit) {
             try {
-                $this->sendForOutlet($setting, $recipients, $date);
+                $this->sendUnit($unit, $date);
                 $sent++;
             } catch (Throwable $e) {
                 $failed++;
-                Log::error("Laporan penjualan outlet {$setting->nid_outlet} gagal dikirim: ".$e->getMessage(), [
+                Log::error("Laporan penjualan {$unit['title']} gagal dikirim: ".$e->getMessage(), [
                     'exception' => $e,
                 ]);
             }
@@ -60,56 +53,157 @@ class SalesDetailEmailReportService
     }
 
     /**
-     * @param  array<int, string>  $recipients
+     * Susun unit laporan dari pengaturan. Departemen yang memakai mode gabungan
+     * menggantikan pengaturan per outlet milik outlet-outletnya.
+     *
+     * @return array<int, array{title: string, outlets: Collection<int, MposOutlet>, recipients: array<int, string>}>
      */
-    private function sendForOutlet(MposReportEmailSetting $setting, array $recipients, Carbon $date): void
+    private function resolveUnits(): array
     {
-        $outlet = $setting->outlet;
-        $outletId = (int) $setting->nid_outlet;
+        $settings = MposReportEmailSetting::with(['outlet', 'department'])->get();
+
+        $departmentRows = $settings->where('cscope', MposReportEmailSetting::SCOPE_DEPARTMENT);
+        $mergedDepartmentIds = $departmentRows->pluck('nid_dept')->map(fn ($id): int => (int) $id)->all();
+
+        $units = [];
+
+        foreach ($departmentRows->where('bactive', true) as $row) {
+            $recipients = $row->recipientList();
+            $outlets = MposOutlet::where('nid_dept', $row->nid_dept)->orderBy('cname')->get();
+
+            if ($recipients === [] || $outlets->isEmpty()) {
+                continue;
+            }
+
+            $units[] = [
+                'title' => $row->department?->cname ?? "Departemen #{$row->nid_dept}",
+                'outlets' => $outlets,
+                'recipients' => $recipients,
+            ];
+        }
+
+        foreach ($settings->where('cscope', MposReportEmailSetting::SCOPE_OUTLET)->where('bactive', true) as $row) {
+            $outlet = $row->outlet;
+            $recipients = $row->recipientList();
+
+            if ($outlet === null || $recipients === [] || in_array((int) $outlet->nid_dept, $mergedDepartmentIds, true)) {
+                continue;
+            }
+
+            $units[] = [
+                'title' => (string) $outlet->cname,
+                'outlets' => collect([$outlet]),
+                'recipients' => $recipients,
+            ];
+        }
+
+        return $units;
+    }
+
+    /**
+     * @param  array{title: string, outlets: Collection<int, MposOutlet>, recipients: array<int, string>}  $unit
+     */
+    private function sendUnit(array $unit, Carbon $date): void
+    {
+        $title = $unit['title'];
+        $outlets = $unit['outlets'];
+        $isGroup = $outlets->count() > 1;
+
         $startDate = $date->copy()->startOfDay();
         $endDate = $date->copy()->endOfDay();
         $dateLabel = $date->format('d-m-Y');
 
-        $service = $this->reportService->restrictToOutlets(null);
+        $detailService = $this->reportService->restrictToOutlets(null);
+        $itemService = $this->itemReportService->restrictToOutlets(null);
 
-        $transactions = $service
-            ->buildTransactionsQuery($startDate, $endDate, '', $outletId, '', 'dtransaction', 'asc', '')
-            ->get();
-        $summary = $service
-            ->buildSummaryQuery($startDate, $endDate, $outletId, '', '', '')
-            ->first();
+        $transactions = collect();
+        $items = collect();
+        $detailSummaries = [];
+        $itemSummaries = [];
+        $outletSummaries = [];
 
-        $binary = Excel::raw(
-            new SalesDetailExport($transactions, $summary, $startDate->toDateString(), $endDate->toDateString(), $outlet->cname),
+        foreach ($outlets as $outlet) {
+            $outletId = (int) $outlet->nid;
+
+            $outletTransactions = $detailService
+                ->buildTransactionsQuery($startDate, $endDate, '', $outletId, '', 'dtransaction', 'asc', '')
+                ->get();
+            $outletTransactions->each(function (object $row) use ($outlet): void {
+                $row->outlet_name = $outlet->cname;
+            });
+            $detailSummary = $detailService
+                ->buildSummaryQuery($startDate, $endDate, $outletId, '', '', '')
+                ->first();
+
+            $itemBaseQuery = $itemService->buildBaseQuery($startDate, $endDate, $outletId, '', '');
+            $outletItems = $itemService->buildItemsQuery($itemBaseQuery, 'dtransaction', 'asc')->get();
+            $itemSummary = $itemService->buildSummaryQuery($itemBaseQuery)->first();
+
+            $transactions = $transactions->merge($outletTransactions);
+            $items = $items->merge($outletItems);
+            $detailSummaries[] = $detailSummary;
+            $itemSummaries[] = $itemSummary;
+
+            if ($isGroup) {
+                $outletSummaries[] = $this->summaryService->build(
+                    (string) $outlet->cname,
+                    collect([$outlet]),
+                    $date,
+                    $outletTransactions,
+                    $detailSummary
+                );
+            }
+        }
+
+        $transactions = $transactions->sortBy('dtransaction')->values();
+        $items = $items->sortBy('dtransaction')->values();
+        $detailSummary = $isGroup ? $this->mergeSummaries($detailSummaries) : $detailSummaries[0];
+        $itemSummary = $isGroup ? $this->mergeSummaries($itemSummaries) : $itemSummaries[0];
+
+        $detailBinary = Excel::raw(
+            new SalesDetailExport($transactions, $detailSummary, $startDate->toDateString(), $endDate->toDateString(), $title, $isGroup),
             ExcelType::XLSX
         );
-
-        $itemBaseQuery = $this->itemReportService
-            ->restrictToOutlets(null)
-            ->buildBaseQuery($startDate, $endDate, $outletId, '', '');
-        $items = $this->itemReportService->buildItemsQuery($itemBaseQuery, 'dtransaction', 'asc')->get();
-        $itemSummary = $this->itemReportService->buildSummaryQuery($itemBaseQuery)->first();
-
         $itemBinary = Excel::raw(
-            new SalesItemExport($items, $itemSummary, $startDate->toDateString(), $endDate->toDateString(), $outlet->cname),
+            new SalesItemExport($items, $itemSummary, $startDate->toDateString(), $endDate->toDateString(), $title, $isGroup),
             ExcelType::XLSX
         );
 
-        $outletSlug = str($outlet->cname)->slug('_');
+        $slug = str($title)->slug('_');
 
         $reports = [
             [
-                'fileName' => "laporan_rincian_penjualan_{$outletSlug}_{$dateLabel}.xlsx",
-                'binary' => $binary,
+                'fileName' => "laporan_rincian_penjualan_{$slug}_{$dateLabel}.xlsx",
+                'binary' => $detailBinary,
             ],
             [
-                'fileName' => "laporan_item_penjualan_{$outletSlug}_{$dateLabel}.xlsx",
+                'fileName' => "laporan_item_penjualan_{$slug}_{$dateLabel}.xlsx",
                 'binary' => $itemBinary,
             ],
         ];
 
-        $closingSummary = $this->summaryService->build($outlet, $date, $transactions, $summary);
+        $closingSummary = $this->summaryService->build($title, $outlets, $date, $transactions, $detailSummary);
+        $closingSummary['isGroup'] = $isGroup;
+        $closingSummary['outlets'] = $outletSummaries;
 
-        Mail::to($recipients)->send(new SalesDetailReportMail($closingSummary, $reports));
+        Mail::to($unit['recipients'])->send(new SalesDetailReportMail($closingSummary, $reports));
+    }
+
+    /**
+     * Jumlahkan seluruh kolom ringkasan dari beberapa outlet.
+     *
+     * @param  array<int, object|null>  $summaries
+     */
+    private function mergeSummaries(array $summaries): object
+    {
+        $merged = [];
+
+        foreach ($summaries as $summary) {
+            foreach ((array) $summary as $column => $value) {
+                $merged[$column] = ($merged[$column] ?? 0) + (float) $value;
+            }
+        }
+
+        return (object) $merged;
     }
 }

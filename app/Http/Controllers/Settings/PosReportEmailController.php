@@ -7,7 +7,9 @@ use App\Models\MposOutlet;
 use App\Models\MposReportEmailSetting;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class PosReportEmailController extends Controller
@@ -15,8 +17,22 @@ class PosReportEmailController extends Controller
     public function index(): View
     {
         $selectedOutletId = TaxSettingWebController::resolveSelectedOutletId();
-        $selectedOutlet = $selectedOutletId > 0 ? MposOutlet::find($selectedOutletId) : null;
-        $setting = $selectedOutletId > 0 ? MposReportEmailSetting::getForOutlet($selectedOutletId) : null;
+        $selectedOutlet = $selectedOutletId > 0 ? MposOutlet::with('department')->find($selectedOutletId) : null;
+        $departmentId = (int) ($selectedOutlet?->nid_dept ?? 0);
+
+        $departmentSetting = $departmentId > 0 ? MposReportEmailSetting::getForDepartment($departmentId) : null;
+        $outletSetting = $selectedOutletId > 0 ? MposReportEmailSetting::getForOutlet($selectedOutletId) : null;
+
+        $scope = $departmentSetting !== null
+            ? MposReportEmailSetting::SCOPE_DEPARTMENT
+            : MposReportEmailSetting::SCOPE_OUTLET;
+        $scope = old('cscope', $scope);
+
+        $setting = $departmentSetting !== null ? $departmentSetting : $outletSetting;
+
+        $departmentOutlets = $departmentId > 0
+            ? MposOutlet::where('nid_dept', $departmentId)->orderBy('cname')->get()
+            : collect();
 
         $recipients = old('emails', $setting?->recipientList() ?? []);
 
@@ -24,6 +40,8 @@ class PosReportEmailController extends Controller
             'selectedOutletId',
             'selectedOutlet',
             'setting',
+            'scope',
+            'departmentOutlets',
             'recipients'
         ));
     }
@@ -32,11 +50,21 @@ class PosReportEmailController extends Controller
     {
         $validated = $request->validate([
             'nid_outlet' => 'required|integer|exists:mpos_outlet,nid',
+            'cscope' => ['required', Rule::in([MposReportEmailSetting::SCOPE_OUTLET, MposReportEmailSetting::SCOPE_DEPARTMENT])],
             'emails' => 'nullable|array',
             'emails.*' => 'string',
             'new_emails' => 'nullable|string|max:2000',
             'bactive' => 'nullable|boolean',
         ]);
+
+        $outlet = MposOutlet::findOrFail((int) $validated['nid_outlet']);
+        $scope = $validated['cscope'];
+
+        if ($scope === MposReportEmailSetting::SCOPE_DEPARTMENT && empty($outlet->nid_dept)) {
+            return back()
+                ->withInput()
+                ->withErrors(['cscope' => 'Outlet ini belum memiliki departemen, gunakan mode Per Outlet.']);
+        }
 
         $emails = MposReportEmailSetting::parseEmails(
             implode(',', $validated['emails'] ?? []).','.($validated['new_emails'] ?? '')
@@ -60,13 +88,32 @@ class PosReportEmailController extends Controller
                 ->withErrors(['new_emails' => 'Isi minimal 1 email penerima, atau matikan pengiriman laporan.']);
         }
 
-        MposReportEmailSetting::updateOrCreate(
-            ['nid_outlet' => (int) $validated['nid_outlet']],
-            [
-                'cemails' => implode(',', $emails),
-                'bactive' => $isActive,
-            ]
-        );
+        $values = [
+            'cemails' => implode(',', $emails),
+            'bactive' => $isActive,
+        ];
+
+        DB::transaction(function () use ($scope, $outlet, $values): void {
+            if ($scope === MposReportEmailSetting::SCOPE_DEPARTMENT) {
+                MposReportEmailSetting::updateOrCreate(
+                    ['cscope' => MposReportEmailSetting::SCOPE_DEPARTMENT, 'nid_dept' => (int) $outlet->nid_dept],
+                    $values + ['nid_outlet' => null]
+                );
+
+                return;
+            }
+
+            MposReportEmailSetting::updateOrCreate(
+                ['cscope' => MposReportEmailSetting::SCOPE_OUTLET, 'nid_outlet' => (int) $outlet->nid],
+                $values + ['nid_dept' => null]
+            );
+
+            if (! empty($outlet->nid_dept)) {
+                MposReportEmailSetting::where('cscope', MposReportEmailSetting::SCOPE_DEPARTMENT)
+                    ->where('nid_dept', (int) $outlet->nid_dept)
+                    ->delete();
+            }
+        });
 
         return redirect()
             ->route('settings.pos.report-email')

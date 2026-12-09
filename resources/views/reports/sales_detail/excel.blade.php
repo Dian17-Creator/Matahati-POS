@@ -1,10 +1,10 @@
 <table>
     <thead>
         <tr>
-            <th colspan="18" style="font-size: 14pt; font-weight: bold; text-align: center;">LAPORAN RINCIAN PENJUALAN</th>
+            <th colspan="{{ ($showOutlet ?? false) ? 19 : 18 }}" style="font-size: 14pt; font-weight: bold; text-align: center;">LAPORAN RINCIAN PENJUALAN</th>
         </tr>
         <tr>
-            <th colspan="18" style="text-align: center;">Periode: {{ \Carbon\Carbon::parse($startDate)->format('d M Y') }} - {{ \Carbon\Carbon::parse($endDate)->format('d M Y') }} | Outlet: {{ $outletName }}</th>
+            <th colspan="{{ ($showOutlet ?? false) ? 19 : 18 }}" style="text-align: center;">Periode: {{ \Carbon\Carbon::parse($startDate)->format('d M Y') }} - {{ \Carbon\Carbon::parse($endDate)->format('d M Y') }} | Outlet: {{ $outletName }}</th>
         </tr>
         <tr>
             <th>Tanggal Transaksi</th>
@@ -25,6 +25,9 @@
             <th>Laba</th>
             <th>Deposit</th>
             <th>Pengunjung</th>
+            @if($showOutlet ?? false)
+                <th>Outlet</th>
+            @endif
         </tr>
     </thead>
     <tbody>
@@ -91,6 +94,9 @@
                 <td>{{ $labaValue }}</td>
                 <td>0</td>
                 <td>{{ (int) ($row->nvisitor ?? 0) }}</td>
+                @if($showOutlet ?? false)
+                    <td>{{ $row->outlet_name ?? '-' }}</td>
+                @endif
             </tr>
         @endforeach
     </tbody>
@@ -108,6 +114,9 @@
             <td style="font-weight: bold;">{{ (float) ($summary->valid_total_laba ?? 0) }}</td>
             <td style="font-weight: bold;">0</td>
             <td style="font-weight: bold;">{{ (int) ($summary->total_visitor ?? 0) }}</td>
+            @if($showOutlet ?? false)
+                <td></td>
+            @endif
         </tr>
     </tfoot>
 </table>
