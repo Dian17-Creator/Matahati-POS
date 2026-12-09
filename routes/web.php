@@ -85,6 +85,8 @@ Route::middleware(['auth', 'prevent.cashier.write'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::match(['get', 'post'], '/switch-outlet', [\App\Http\Controllers\OutletSwitchController::class, 'switch'])->name('switch-outlet');
 
+    Route::get('/settings/about', [\App\Http\Controllers\Settings\AboutController::class, 'index'])->name('settings.about');
+
     // Profile Routes
     Route::get('/profile', [ProfileController::class, 'index'])->name('profile');
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
