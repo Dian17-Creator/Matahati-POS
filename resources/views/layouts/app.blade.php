@@ -928,9 +928,14 @@
                             <a href="{{ route('payments.index') }}" class="sidebar-sub-item {{ request()->routeIs(['settings.pos.*', 'payments.*']) ? 'active' : '' }}">
                                 <span>Point of Sale</span>
                             </a>
+                            <a href="{{ route('settings.about') }}" class="sidebar-sub-item {{ request()->routeIs('settings.about') ? 'active' : '' }}">
+                                <span>Tentang Aplikasi</span>
+                            </a>
                         </div>
                     </div>
                 </div>
+
+                <div class="text-center text-muted small py-3">Versi {{ trim((string) @file_get_contents(base_path('VERSION'))) ?: '-' }}</div>
             </div>
         </div>
 
