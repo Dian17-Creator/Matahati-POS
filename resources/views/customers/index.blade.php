@@ -392,10 +392,16 @@
                                     <span><i class="bi bi-shop me-2"></i> <span class="selected-text">Pilih Outlet...</span></span>
                                 </button>
                                 <ul class="dropdown-menu w-100 p-2 shadow" style="max-height: 250px; overflow-y: auto;">
+                                    <li>
+                                        <div class="form-check dropdown-item rounded py-1 px-3 mb-1 d-flex align-items-center border-bottom">
+                                            <input class="form-check-input me-2 outlet-select-all" style="margin-left: 0; margin-top: 0;" type="checkbox" id="create_outlet_all">
+                                            <label class="form-check-label w-100 ms-2 fw-semibold" for="create_outlet_all" style="cursor:pointer;">Semua Outlet</label>
+                                        </div>
+                                    </li>
                                     @foreach($outlets as $outlet)
                                     <li>
                                         <div class="form-check dropdown-item rounded py-1 px-3 mb-1 d-flex align-items-center">
-                                            <input class="form-check-input me-2 outlet-checkbox" style="margin-left: 0; margin-top: 0;" type="checkbox" name="outlet_ids[]" value="{{ $outlet->nid }}" id="create_outlet_{{ $outlet->nid }}" data-name="{{ $outlet->cname }}" {{ (old('modal_id') == 'create' ? (is_array(old('outlet_ids')) && in_array($outlet->nid, old('outlet_ids'))) : (!empty($selectedOutletId) && (string)$selectedOutletId === (string)$outlet->nid)) ? 'checked' : '' }}>
+                                            <input class="form-check-input me-2 outlet-checkbox" style="margin-left: 0; margin-top: 0;" type="checkbox" name="outlet_ids[]" value="{{ $outlet->nid }}" id="create_outlet_{{ $outlet->nid }}" data-name="{{ $outlet->cname }}" {{ (old('modal_id') == 'create' ? (is_array(old('outlet_ids')) && in_array($outlet->nid, old('outlet_ids'))) : true) ? 'checked' : '' }}>
                                             <label class="form-check-label w-100 ms-2" for="create_outlet_{{ $outlet->nid }}" style="cursor:pointer;">
                                                 {{ $outlet->cname }}
                                             </label>
@@ -560,6 +566,8 @@
 
                 if (checkboxes.length === 0) {
                     selectedText.textContent = 'Pilih Outlet...';
+                } else if (checkboxes.length > 1 && checkboxes.length === dropdown.querySelectorAll('.outlet-checkbox').length) {
+                    selectedText.textContent = 'Semua Outlet';
                 } else if (checkboxes.length === 1) {
                     selectedText.textContent = checkboxes[0].getAttribute('data-name');
                 } else {
@@ -572,6 +580,22 @@
         document.querySelectorAll('.outlet-checkbox').forEach(checkbox => {
             checkbox.removeEventListener('change', updateDropdownText);
             checkbox.addEventListener('change', updateDropdownText);
+        });
+
+        // Select-all handling
+        document.querySelectorAll('.outlet-select-all').forEach(all => {
+            const dropdown = all.closest('.dropdown');
+            const items = () => dropdown.querySelectorAll('.outlet-checkbox');
+            const syncAll = () => {
+                const list = items();
+                all.checked = list.length > 0 && Array.from(list).every(c => c.checked);
+            };
+            all.onchange = () => {
+                items().forEach(c => c.checked = all.checked);
+                updateDropdownText();
+            };
+            items().forEach(c => c.addEventListener('change', syncAll));
+            syncAll();
         });
 
         // Initial update
