@@ -21,7 +21,7 @@ class SalesDetailReportMail extends Mailable
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: "Ringkasan Penjualan Harian {$this->summary['outletName']} - {$this->summary['dateLabel']}");
+        return new Envelope(subject: "{$this->summary['outletName']} - Laporan Penjualan Harian - {$this->summary['dateLabel']}");
     }
 
     public function content(): Content
