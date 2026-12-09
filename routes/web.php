@@ -233,6 +233,8 @@ Route::middleware(['auth', 'prevent.cashier.write'])->group(function () {
         Route::put('pos/receipt', [\App\Http\Controllers\Settings\TaxSettingWebController::class, 'updateReceipt'])->name('pos.receipt.update');
         Route::get('pos/pass-key', [\App\Http\Controllers\Settings\PosPassKeyController::class, 'index'])->name('pos.pass-key');
         Route::put('pos/pass-key', [\App\Http\Controllers\Settings\PosPassKeyController::class, 'update'])->name('pos.pass-key.update');
+        Route::get('pos/report-email', [\App\Http\Controllers\Settings\PosReportEmailController::class, 'index'])->name('pos.report-email');
+        Route::put('pos/report-email', [\App\Http\Controllers\Settings\PosReportEmailController::class, 'update'])->name('pos.report-email.update');
         Route::get('pos/resto/layout', [\App\Http\Controllers\Settings\RestoLayoutController::class, 'index'])->name('pos.resto.layout');
         Route::post('pos/resto/layout', [\App\Http\Controllers\Settings\RestoLayoutController::class, 'store'])->name('pos.resto.layout.store');
         Route::put('pos/resto/layout/area', [\App\Http\Controllers\Settings\RestoLayoutController::class, 'updateArea'])->name('pos.resto.layout.update-area');
