@@ -16,12 +16,25 @@
     </div>
     @endif
 
+    @if($errors->has('cscope'))
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        {{ $errors->first('cscope') }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+    @endif
+
     @if($selectedOutletId <= 0)
     <div class="alert alert-warning py-2 small mb-3">
         <i class="bi bi-exclamation-triangle-fill me-1"></i>
         Saat ini Anda berada pada mode <strong>Semua Outlet</strong>. Silakan pilih salah satu outlet pada dropdown di pojok kanan atas untuk mengatur Email Laporan outlet tersebut.
     </div>
     @else
+    @php
+        $departmentName = $selectedOutlet?->department?->cname;
+        $hasDepartment = !empty($selectedOutlet?->nid_dept);
+        $isDepartmentScope = $scope === \App\Models\MposReportEmailSetting::SCOPE_DEPARTMENT;
+        $isActive = (bool) old('bactive', $setting?->bactive ?? false);
+    @endphp
     <div class="row g-3">
         <div class="col-lg-3 col-xl-2">
             @include('settings.partials.pos_menu')
@@ -33,8 +46,8 @@
                     <div class="mb-4">
                         <h5 class="fw-bold mb-1 text-dark">Email Laporan</h5>
                         <p class="text-muted small mb-0">
-                            Outlet: <strong>{{ $selectedOutlet?->cname }}</strong>.
-                            Laporan Rincian Penjualan (Excel) dikirim otomatis setiap pukul 07:00 untuk transaksi hari sebelumnya.
+                            Laporan Penjualan Harian (ringkasan di badan email, serta Excel Rincian Penjualan dan Item Penjualan)
+                            dikirim otomatis setiap pukul 07:00 untuk transaksi hari sebelumnya.
                         </p>
                     </div>
 
@@ -42,6 +55,55 @@
                         @csrf
                         @method('PUT')
                         <input type="hidden" name="nid_outlet" value="{{ $selectedOutletId }}">
+
+                        {{-- Mode pengiriman --}}
+                        <div class="mb-4">
+                            <label class="form-label fw-semibold small">Mode Pengiriman</label>
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <input type="radio" class="btn-check" name="cscope" id="scope-outlet"
+                                        value="{{ \App\Models\MposReportEmailSetting::SCOPE_OUTLET }}" {{ !$isDepartmentScope ? 'checked' : '' }}>
+                                    <label for="scope-outlet" class="scope-card w-100 h-100">
+                                        <span class="d-flex align-items-center gap-2 fw-semibold text-dark">
+                                            <i class="bi bi-shop"></i> Per Outlet
+                                        </span>
+                                        <span class="d-block small text-muted mt-1">
+                                            Satu email khusus untuk outlet <strong>{{ $selectedOutlet?->cname }}</strong>.
+                                            Setiap outlet punya penerima sendiri.
+                                        </span>
+                                    </label>
+                                </div>
+                                <div class="col-md-6">
+                                    <input type="radio" class="btn-check" name="cscope" id="scope-department"
+                                        value="{{ \App\Models\MposReportEmailSetting::SCOPE_DEPARTMENT }}"
+                                        {{ $isDepartmentScope ? 'checked' : '' }} {{ !$hasDepartment ? 'disabled' : '' }}>
+                                    <label for="scope-department" class="scope-card w-100 h-100 {{ !$hasDepartment ? 'scope-card-disabled' : '' }}">
+                                        <span class="d-flex align-items-center gap-2 fw-semibold text-dark">
+                                            <i class="bi bi-diagram-3"></i> Per Departemen (Gabungan)
+                                        </span>
+                                        <span class="d-block small text-muted mt-1">
+                                            @if($hasDepartment)
+                                                Satu email gabungan untuk departemen <strong>{{ $departmentName }}</strong>
+                                                ({{ $departmentOutlets->pluck('cname')->implode(', ') }}).
+                                            @else
+                                                Outlet ini belum memiliki departemen.
+                                            @endif
+                                        </span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div id="scope-note-department" class="alert alert-info py-2 small mt-3 mb-0 {{ $isDepartmentScope ? '' : 'd-none' }}">
+                                <i class="bi bi-info-circle me-1"></i>
+                                Pengaturan penerima dan status di bawah ini berlaku untuk <strong>seluruh outlet</strong>
+                                di departemen {{ $departmentName }}. Selama mode ini dipakai, outlet di departemen tersebut
+                                tidak mengirim email sendiri-sendiri.
+                            </div>
+                            <div id="scope-note-outlet" class="text-muted small mt-3 {{ $isDepartmentScope ? 'd-none' : '' }}">
+                                Pengaturan di bawah ini hanya berlaku untuk outlet <strong>{{ $selectedOutlet?->cname }}</strong>.
+                                Memilih mode ini lalu menyimpan akan menghentikan pengiriman gabungan departemen.
+                            </div>
+                        </div>
 
                         <div class="mb-3">
                             <label class="form-label fw-semibold small">Email Penerima</label>
@@ -65,18 +127,16 @@
                             @error('new_emails')
                             <div class="invalid-feedback">{{ $message }}</div>
                             @enderror
-                            <div class="form-text">Tuliskan email penerima "Laporan Rincian Penjualan". Multi akun pisahkan dengan koma.</div>
+                            <div class="form-text">Tuliskan email penerima "Laporan Penjualan Harian". Multi akun pisahkan dengan koma.</div>
                         </div>
 
                         <div class="d-flex align-items-center justify-content-between gap-3 py-3 border-top mt-4">
-                            <div class="text-dark">Setiap pagi sistem akan otomatis mengirimkan laporan rincian penjualan</div>
+                            <div class="text-dark">Setiap pagi sistem akan otomatis mengirimkan laporan penjualan harian</div>
                             <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                                <span class="small fw-semibold" id="label-bactive">
-                                    {{ old('bactive', $setting?->bactive ?? false) ? 'Ya' : 'Tidak' }}
-                                </span>
+                                <span class="small fw-semibold" id="label-bactive">{{ $isActive ? 'Ya' : 'Tidak' }}</span>
                                 <div class="form-check form-switch m-0">
                                     <input class="form-check-input" type="checkbox" role="switch" id="bactive" name="bactive" value="1"
-                                        {{ old('bactive', $setting?->bactive ?? false) ? 'checked' : '' }}
+                                        {{ $isActive ? 'checked' : '' }}
                                         style="width: 2.6em; height: 1.35em; cursor: pointer;">
                                 </div>
                             </div>
@@ -100,6 +160,31 @@
         background-color: #2563eb;
         border-color: #2563eb;
     }
+
+    .scope-card {
+        display: block;
+        padding: 14px 16px;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        background: #fff;
+        cursor: pointer;
+        transition: border-color .15s, background-color .15s;
+    }
+
+    .scope-card:hover {
+        border-color: #b63352;
+    }
+
+    .btn-check:checked + .scope-card {
+        border-color: #b63352;
+        background-color: #fff1f2;
+        box-shadow: 0 0 0 1px #b63352 inset;
+    }
+
+    .scope-card-disabled {
+        opacity: .6;
+        cursor: not-allowed;
+    }
 </style>
 
 @push('scripts')
@@ -109,6 +194,8 @@ document.addEventListener('DOMContentLoaded', function () {
     const emptyHint = document.getElementById('recipient-empty');
     const toggle = document.getElementById('bactive');
     const label = document.getElementById('label-bactive');
+    const noteDepartment = document.getElementById('scope-note-department');
+    const noteOutlet = document.getElementById('scope-note-outlet');
 
     function refreshEmptyHint() {
         emptyHint.classList.toggle('d-none', chips.querySelectorAll('.recipient-chip').length > 0);
@@ -123,6 +210,14 @@ document.addEventListener('DOMContentLoaded', function () {
 
     toggle.addEventListener('change', function () {
         label.textContent = this.checked ? 'Ya' : 'Tidak';
+    });
+
+    document.querySelectorAll('input[name="cscope"]').forEach(function (radio) {
+        radio.addEventListener('change', function () {
+            const isDepartment = this.value === '{{ \App\Models\MposReportEmailSetting::SCOPE_DEPARTMENT }}';
+            noteDepartment.classList.toggle('d-none', !isDepartment);
+            noteOutlet.classList.toggle('d-none', isDepartment);
+        });
     });
 });
 </script>

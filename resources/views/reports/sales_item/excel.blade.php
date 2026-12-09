@@ -1,10 +1,10 @@
 <table>
     <thead>
         <tr>
-            <th colspan="11" style="font-size: 14pt; font-weight: bold; text-align: center;">LAPORAN ITEM PENJUALAN</th>
+            <th colspan="{{ ($showOutlet ?? false) ? 12 : 11 }}" style="font-size: 14pt; font-weight: bold; text-align: center;">LAPORAN ITEM PENJUALAN</th>
         </tr>
         <tr>
-            <th colspan="11" style="text-align: center;">Periode: {{ \Carbon\Carbon::parse($startDate)->format('d M Y') }} - {{ \Carbon\Carbon::parse($endDate)->format('d M Y') }} | Outlet: {{ $outletName }}</th>
+            <th colspan="{{ ($showOutlet ?? false) ? 12 : 11 }}" style="text-align: center;">Periode: {{ \Carbon\Carbon::parse($startDate)->format('d M Y') }} - {{ \Carbon\Carbon::parse($endDate)->format('d M Y') }} | Outlet: {{ $outletName }}</th>
         </tr>
         <tr>
             <th>No. Pesanan</th>
@@ -18,6 +18,9 @@
             <th>Modal Produk</th>
             <th>Laba</th>
             <th>Komisi</th>
+            @if($showOutlet ?? false)
+                <th>Outlet</th>
+            @endif
         </tr>
     </thead>
     <tbody>
@@ -41,6 +44,9 @@
                 <td>{{ $totalModal }}</td>
                 <td>{{ $laba }}</td>
                 <td>0</td>
+                @if($showOutlet ?? false)
+                    <td>{{ $row->outlet_name ?? '-' }}</td>
+                @endif
             </tr>
         @endforeach
     </tbody>
@@ -53,6 +59,9 @@
             <td style="font-weight: bold;">{{ (float) ($summary->total_modal ?? 0) }}</td>
             <td style="font-weight: bold;">{{ (float) ($summary->total_laba ?? 0) }}</td>
             <td style="font-weight: bold;">0</td>
+            @if($showOutlet ?? false)
+                <td></td>
+            @endif
         </tr>
     </tfoot>
 </table>

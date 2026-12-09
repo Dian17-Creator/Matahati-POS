@@ -16,9 +16,11 @@ class SalesItemExport implements FromView, ShouldAutoSize, WithStyles, WithTitle
     protected $startDate;
     protected $endDate;
     protected $outletName;
+    protected bool $showOutlet;
 
-    public function __construct($items, $summary, $startDate, $endDate, $outletName = 'Semua Outlet')
+    public function __construct($items, $summary, $startDate, $endDate, $outletName = 'Semua Outlet', bool $showOutlet = false)
     {
+        $this->showOutlet = $showOutlet;
         $this->items = $items;
         $this->summary = $summary;
         $this->startDate = $startDate;
@@ -34,13 +36,14 @@ class SalesItemExport implements FromView, ShouldAutoSize, WithStyles, WithTitle
             'startDate' => $this->startDate,
             'endDate' => $this->endDate,
             'outletName' => $this->outletName,
+            'showOutlet' => $this->showOutlet,
         ]);
     }
 
     public function styles(Worksheet $sheet): array
     {
-        // Filter otomatis pada baris header (Baris ke-3, kolom A sampai K)
-        $sheet->setAutoFilter('A3:K3');
+        // Filter otomatis pada baris header (Baris ke-3, kolom A sampai K, atau L bila ada kolom Outlet)
+        $sheet->setAutoFilter($this->showOutlet ? 'A3:L3' : 'A3:K3');
 
         return [
             1 => ['font' => ['bold' => true]],

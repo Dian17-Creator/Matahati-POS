@@ -10,13 +10,15 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Menyusun data ringkasan penjualan harian (closing) per outlet untuk badan email.
+ * Menyusun data ringkasan penjualan harian (closing) untuk badan email.
+ * Satu ringkasan bisa mencakup satu outlet atau beberapa outlet (gabungan departemen).
  */
 class SalesClosingSummaryService
 {
     private const TOP_LIMIT = 3;
 
     /**
+     * @param  Collection<int, MposOutlet>  $outlets  Outlet yang dicakup ringkasan ini.
      * @param  Collection<int, object>  $transactions  Hasil buildTransactionsQuery untuk outlet dan tanggal yang sama.
      * @return array{
      *     outletName: string,
@@ -34,16 +36,15 @@ class SalesClosingSummaryService
      *     totalCashOut: float
      * }
      */
-    public function build(MposOutlet $outlet, Carbon $date, Collection $transactions, ?object $summary): array
+    public function build(string $title, Collection $outlets, Carbon $date, Collection $transactions, ?object $summary): array
     {
         $start = $date->copy()->startOfDay();
         $end = $date->copy()->endOfDay();
-        $outletId = (int) $outlet->nid;
 
-        $cashMovements = $this->cashMovements($outletId, $start, $end);
+        $cashMovements = $this->cashMovements($outlets->pluck('nid')->map(fn ($id): int => (int) $id)->all(), $start, $end);
 
         return [
-            'outletName' => (string) $outlet->cname,
+            'outletName' => $title,
             'dateLabel' => $date->copy()->locale('id')->translatedFormat('l, d F Y'),
             'payments' => $this->paymentBreakdown($transactions),
             'totalPenjualan' => (float) ($summary->gross_sales ?? 0),
@@ -51,8 +52,8 @@ class SalesClosingSummaryService
             'diskon' => (float) ($summary->total_discount ?? 0),
             'penjualanNett' => (float) ($summary->net_sales ?? 0),
             'totalTransaksi' => (int) ($summary->total_transaksi ?? 0),
-            'topGroups' => $this->topItems($outlet, $start, $end, 'category_name'),
-            'topProducts' => $this->topItems($outlet, $start, $end, 'product_name'),
+            'topGroups' => $this->topItems($outlets, $start, $end, 'category_name'),
+            'topProducts' => $this->topItems($outlets, $start, $end, 'product_name'),
             'cashMovements' => $cashMovements,
             'totalCashIn' => (float) collect($cashMovements)->where('type', 'CASH_IN')->sum('amount'),
             'totalCashOut' => (float) collect($cashMovements)->where('type', 'CASH_OUT')->sum('amount'),
@@ -80,19 +81,36 @@ class SalesClosingSummaryService
     /**
      * Top grup produk atau top produk berdasarkan nilai penjualan bersih (setelah void/refund).
      *
+     * @param  Collection<int, MposOutlet>  $outlets
      * @param  'category_name'|'product_name'  $groupColumn
      * @return array<int, array{name: string, amount: float, qty: float}>
      */
-    private function topItems(MposOutlet $outlet, Carbon $start, Carbon $end, string $groupColumn): array
+    private function topItems(Collection $outlets, Carbon $start, Carbon $end, string $groupColumn): array
     {
-        [$headerTable, $detailTable] = $outlet->isOfflineTransaction()
-            ? ['mpos_sls_h', 'mpos_sls_d']
-            : ['mpos_sales_h', 'mpos_sales_d'];
+        $union = null;
 
-        $base = $this->itemSalesQuery($headerTable, $detailTable, (int) $outlet->nid, $start, $end);
+        foreach ($outlets->groupBy(fn (MposOutlet $outlet): int => $outlet->isOfflineTransaction() ? 1 : 0) as $isOffline => $group) {
+            [$headerTable, $detailTable] = (int) $isOffline === 1
+                ? ['mpos_sls_h', 'mpos_sls_d']
+                : ['mpos_sales_h', 'mpos_sales_d'];
+
+            $query = $this->itemSalesQuery(
+                $headerTable,
+                $detailTable,
+                $group->pluck('nid')->map(fn ($id): int => (int) $id)->all(),
+                $start,
+                $end
+            );
+
+            $union = $union === null ? $query : $union->unionAll($query);
+        }
+
+        if ($union === null) {
+            return [];
+        }
 
         return DB::query()
-            ->fromSub($base, 'sub')
+            ->fromSub($union, 'sub')
             ->select($groupColumn.' as name', DB::raw('SUM(net_qty) as total_qty'), DB::raw('SUM(net_amount) as total_amount'))
             ->groupBy($groupColumn)
             ->havingRaw('SUM(net_qty) > 0')
@@ -107,13 +125,16 @@ class SalesClosingSummaryService
             ->all();
     }
 
-    private function itemSalesQuery(string $headerTable, string $detailTable, int $outletId, Carbon $start, Carbon $end): Builder
+    /**
+     * @param  array<int, int>  $outletIds
+     */
+    private function itemSalesQuery(string $headerTable, string $detailTable, array $outletIds, Carbon $start, Carbon $end): Builder
     {
         return DB::table($detailTable)
             ->join($headerTable, "{$detailTable}.nid_transaction", '=', "{$headerTable}.nid")
             ->leftJoin('mpos_product', "{$detailTable}.nid_product", '=', 'mpos_product.nid')
             ->leftJoin('mpos_grp_product', 'mpos_product.nid_category', '=', 'mpos_grp_product.nid')
-            ->where("{$headerTable}.nid_outlet", $outletId)
+            ->whereIn("{$headerTable}.nid_outlet", $outletIds)
             ->where("{$headerTable}.dtransaction", '>=', $start)
             ->where("{$headerTable}.dtransaction", '<=', $end)
             ->whereNull("{$headerTable}.nid_parent_transaction")
@@ -139,13 +160,14 @@ class SalesClosingSummaryService
     }
 
     /**
+     * @param  array<int, int>  $outletIds
      * @return array<int, array{type: string, amount: float, description: string, time: string}>
      */
-    private function cashMovements(int $outletId, Carbon $start, Carbon $end): array
+    private function cashMovements(array $outletIds, Carbon $start, Carbon $end): array
     {
         return DB::table('mpos_cash_movement')
             ->join('mpos_shift', 'mpos_cash_movement.nid_shift', '=', 'mpos_shift.nid')
-            ->where('mpos_shift.nid_outlet', $outletId)
+            ->whereIn('mpos_shift.nid_outlet', $outletIds)
             ->where('mpos_cash_movement.dcreated_at', '>=', $start)
             ->where('mpos_cash_movement.dcreated_at', '<=', $end)
             ->orderBy('mpos_cash_movement.dcreated_at')
