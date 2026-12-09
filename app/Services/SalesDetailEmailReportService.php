@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exports\SalesDetailExport;
+use App\Exports\SalesItemExport;
 use App\Mail\SalesDetailReportMail;
 use App\Models\MposReportEmailSetting;
 use Carbon\Carbon;
@@ -14,8 +15,11 @@ use Throwable;
 
 class SalesDetailEmailReportService
 {
-    public function __construct(private SalesDetailReportService $reportService)
-    {
+    public function __construct(
+        private SalesDetailReportService $reportService,
+        private SalesItemReportService $itemReportService,
+        private SalesClosingSummaryService $summaryService,
+    ) {
     }
 
     /**
@@ -80,16 +84,32 @@ class SalesDetailEmailReportService
             ExcelType::XLSX
         );
 
-        $typeLabel = $outlet->isOfflineTransaction() ? 'Offline' : 'Online';
+        $itemBaseQuery = $this->itemReportService
+            ->restrictToOutlets(null)
+            ->buildBaseQuery($startDate, $endDate, $outletId, '', '');
+        $items = $this->itemReportService->buildItemsQuery($itemBaseQuery, 'dtransaction', 'asc')->get();
+        $itemSummary = $this->itemReportService->buildSummaryQuery($itemBaseQuery)->first();
 
-        $reports = [[
-            'label' => $typeLabel,
-            'fileName' => 'laporan_penjualan_'.str($outlet->cname)->slug('_')."_{$dateLabel}.xlsx",
-            'binary' => $binary,
-            'totalTransaksi' => (int) ($summary->total_transaksi ?? 0),
-            'netSales' => (float) ($summary->net_sales ?? 0),
-        ]];
+        $itemBinary = Excel::raw(
+            new SalesItemExport($items, $itemSummary, $startDate->toDateString(), $endDate->toDateString(), $outlet->cname),
+            ExcelType::XLSX
+        );
 
-        Mail::to($recipients)->send(new SalesDetailReportMail($outlet->cname, $dateLabel, $reports));
+        $outletSlug = str($outlet->cname)->slug('_');
+
+        $reports = [
+            [
+                'fileName' => "laporan_rincian_penjualan_{$outletSlug}_{$dateLabel}.xlsx",
+                'binary' => $binary,
+            ],
+            [
+                'fileName' => "laporan_item_penjualan_{$outletSlug}_{$dateLabel}.xlsx",
+                'binary' => $itemBinary,
+            ],
+        ];
+
+        $closingSummary = $this->summaryService->build($outlet, $date, $transactions, $summary);
+
+        Mail::to($recipients)->send(new SalesDetailReportMail($closingSummary, $reports));
     }
 }
