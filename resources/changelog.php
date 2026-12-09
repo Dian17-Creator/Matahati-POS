@@ -11,7 +11,6 @@ return [
         'changes' => [
             'Baru' => [
                 'Loyalty point: poin per produk, saldo poin pelanggan, dan riwayat poin di halaman pelanggan.',
-                'Import poin loyalty dari Excel untuk pelanggan (saldo awal) dan produk.',
                 'Laporan penjualan harian dikirim ke email per outlet atau per departemen.',
                 'Halaman Tentang Aplikasi dan keterangan versi di sidebar.',
             ],
