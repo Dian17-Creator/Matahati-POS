@@ -34,7 +34,10 @@ class PosReportEmailController extends Controller
             ? MposOutlet::where('nid_dept', $departmentId)->orderBy('cname')->get()
             : collect();
 
-        $recipients = old('emails', $setting?->recipientList() ?? []);
+        // Setelah validasi gagal, daftar chip yang dikirim (termasuk yang sudah dikosongkan) harus dipertahankan.
+        $recipients = old('emails_submitted')
+            ? (array) old('emails', [])
+            : ($setting?->recipientList() ?? []);
 
         return view('settings.pos_report_email', compact(
             'selectedOutletId',
@@ -51,6 +54,7 @@ class PosReportEmailController extends Controller
         $validated = $request->validate([
             'nid_outlet' => 'required|integer|exists:mpos_outlet,nid',
             'cscope' => ['required', Rule::in([MposReportEmailSetting::SCOPE_OUTLET, MposReportEmailSetting::SCOPE_DEPARTMENT])],
+            'emails_submitted' => 'nullable',
             'emails' => 'nullable|array',
             'emails.*' => 'string',
             'new_emails' => 'nullable|string|max:2000',

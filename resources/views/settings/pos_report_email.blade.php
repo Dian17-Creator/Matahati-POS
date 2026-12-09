@@ -55,6 +55,7 @@
                         @csrf
                         @method('PUT')
                         <input type="hidden" name="nid_outlet" value="{{ $selectedOutletId }}">
+                        <input type="hidden" name="emails_submitted" value="1">
 
                         {{-- Mode pengiriman --}}
                         <div class="mb-4">
@@ -117,6 +118,9 @@
                                 @endforeach
                             </div>
                             <div id="recipient-empty" class="text-muted small {{ count($recipients) ? 'd-none' : '' }}">Belum ada penerima.</div>
+                            <div id="unsaved-hint" class="small text-warning-emphasis mt-2 d-none">
+                                <i class="bi bi-exclamation-circle me-1"></i>Perubahan belum disimpan. Klik <strong>Simpan</strong> untuk menerapkannya.
+                            </div>
                         </div>
 
                         <div class="mb-3">
@@ -192,6 +196,7 @@
 document.addEventListener('DOMContentLoaded', function () {
     const chips = document.getElementById('recipient-chips');
     const emptyHint = document.getElementById('recipient-empty');
+    const unsavedHint = document.getElementById('unsaved-hint');
     const toggle = document.getElementById('bactive');
     const label = document.getElementById('label-bactive');
     const noteDepartment = document.getElementById('scope-note-department');
@@ -206,6 +211,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!button) return;
         button.closest('.recipient-chip').remove();
         refreshEmptyHint();
+        unsavedHint.classList.remove('d-none');
     });
 
     toggle.addEventListener('change', function () {
