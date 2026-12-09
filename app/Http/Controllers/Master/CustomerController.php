@@ -8,6 +8,7 @@ use App\Models\MposCust;
 use App\Models\MposCustType;
 use App\Models\MposOutlet;
 use App\Models\MposSalesH;
+use App\Services\LoyaltyPointService;
 use App\Traits\ResolvesOutletScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -242,7 +243,9 @@ class CustomerController extends Controller
                              ->paginate(10)
                              ->withQueryString();
 
-        return view('customers.index', compact('customers', 'customerTypes', 'outlets', 'selectedOutletId', 'isCashierOnly', 'isSuperAdmin', 'isOutletLocked', 'allowedOutletIds'));
+        $loyaltyBalances = app(LoyaltyPointService::class)->balancesForCustomers(collect($customers->items()));
+
+        return view('customers.index', compact('customers', 'loyaltyBalances', 'customerTypes', 'outlets', 'selectedOutletId', 'isCashierOnly', 'isSuperAdmin', 'isOutletLocked', 'allowedOutletIds'));
     }
 
     /**
@@ -356,8 +359,17 @@ class CustomerController extends Controller
             ->paginate($perPage)
             ->withQueryString();
 
+        $loyaltyService = app(LoyaltyPointService::class);
+        $loyaltyPhone = MposCust::normalizePhone($customer->cphone);
+        $loyaltyOutlet = $customer->outlet;
+        $loyaltyBalance = $loyaltyService->balanceFor($loyaltyPhone, $loyaltyOutlet);
+        $loyaltyHistory = $loyaltyService->historyFor($loyaltyPhone, $loyaltyOutlet, 50);
+
         return view('customers.show', compact(
             'customer',
+            'loyaltyBalance',
+            'loyaltyHistory',
+            'loyaltyPhone',
             'relatedCustomers',
             'totalTransactions',
             'totalNominal',

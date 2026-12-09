@@ -266,6 +266,12 @@
                                     @if(old('modal_id') == $product->nid) @error('nprice_buy') <div class="invalid-feedback">{{ $message }}</div> @enderror @endif
                                 </div>
                                 <div class="col-md-4 mb-3">
+                                    <label for="nloyalty_point_{{ $product->nid }}" class="form-label">Loyalty Point</label>
+                                    <input type="number" step="any" min="0" class="form-control @if(old('modal_id') == $product->nid) @error('nloyalty_point') is-invalid @enderror @endif" id="nloyalty_point_{{ $product->nid }}" name="nloyalty_point" value="{{ old('modal_id') == $product->nid ? old('nloyalty_point') : ($product->nloyalty_point ?? 0) + 0 }}" placeholder="0">
+                                    <div class="form-text">Poin per 1 qty yang dibeli</div>
+                                    @if(old('modal_id') == $product->nid) @error('nloyalty_point') <div class="invalid-feedback">{{ $message }}</div> @enderror @endif
+                                </div>
+                                <div class="col-md-4 mb-3">
                                     <label for="nprice_{{ $product->nid }}" class="form-label">Harga POS</label>
                                     <input type="number" step="any" min="0" class="form-control @if(old('modal_id') == $product->nid) @error('nprice') is-invalid @enderror @endif" id="nprice_{{ $product->nid }}" name="nprice" value="{{ old('modal_id') == $product->nid ? old('nprice') : $product->nprice }}" required>
                                     @if(old('modal_id') == $product->nid) @error('nprice') <div class="invalid-feedback">{{ $message }}</div> @enderror @endif
@@ -448,6 +454,12 @@
                         <label for="nprice_buy" class="form-label">Harga Beli</label>
                         <input type="number" step="any" min="0" class="form-control @if(old('modal_id') == 'create') @error('nprice_buy') is-invalid @enderror @endif" id="nprice_buy" name="nprice_buy" value="{{ old('modal_id') == 'create' ? old('nprice_buy') : '' }}" placeholder="0">
                         @if(old('modal_id') == 'create') @error('nprice_buy') <div class="invalid-feedback">{{ $message }}</div> @enderror @endif
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label for="nloyalty_point" class="form-label">Loyalty Point</label>
+                        <input type="number" step="any" min="0" class="form-control @if(old('modal_id') == 'create') @error('nloyalty_point') is-invalid @enderror @endif" id="nloyalty_point" name="nloyalty_point" value="{{ old('modal_id') == 'create' ? old('nloyalty_point') : '' }}" placeholder="0">
+                        <div class="form-text">Poin per 1 qty yang dibeli</div>
+                        @if(old('modal_id') == 'create') @error('nloyalty_point') <div class="invalid-feedback">{{ $message }}</div> @enderror @endif
                     </div>
                     <div class="col-md-4 mb-3">
                         <label for="nprice" class="form-label">Harga POS</label>

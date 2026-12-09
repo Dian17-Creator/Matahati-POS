@@ -392,6 +392,7 @@ class ProductController extends Controller
             'nprice' => 'required|numeric|min:0',
             'nprice_online' => 'nullable|numeric|min:0',
             'nprice_buy' => 'nullable|numeric|min:0',
+            'nloyalty_point' => 'nullable|numeric|min:0|max:999999',
             'cstatus' => 'required|string',
             'photo' => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
             'outlet_ids' => 'required|array|min:1',
@@ -428,6 +429,7 @@ class ProductController extends Controller
         $data['fcombo'] = $request->has('fcombo') ? 1 : 0;
         $data['nprice_online'] = $request->input('nprice_online') ?: 0.00;
         $data['nprice_buy'] = $request->input('nprice_buy') ?: 0.00;
+        $data['nloyalty_point'] = $request->input('nloyalty_point') ?: 0;
         $data['nqty'] = $request->input('stock_qty') ?: 0;
         $data['dcreated'] = Carbon::now();
         $data['updated_by'] = Auth::id() ?? 1;
@@ -531,6 +533,7 @@ class ProductController extends Controller
             'nprice' => 'required|numeric|min:0',
             'nprice_online' => 'nullable|numeric|min:0',
             'nprice_buy' => 'nullable|numeric|min:0',
+            'nloyalty_point' => 'nullable|numeric|min:0|max:999999',
             'cstatus' => 'required|string',
             'photo' => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
             'outlet_ids' => 'required|array|min:1',
@@ -574,6 +577,9 @@ class ProductController extends Controller
         $data['ftrack_stock'] = $request->has('ftrack_stock') ? 1 : 0;
         $data['fcombo'] = $request->has('fcombo') ? 1 : 0;
         $data['nprice_online'] = $request->input('nprice_online') ?: 0.00;
+        if ($request->has('nloyalty_point')) {
+            $data['nloyalty_point'] = $request->input('nloyalty_point') ?: 0;
+        }
         if ($request->has('nprice_buy')) {
             $data['nprice_buy'] = $request->input('nprice_buy') ?: 0.00;
         }
