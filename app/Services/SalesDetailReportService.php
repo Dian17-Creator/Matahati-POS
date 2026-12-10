@@ -184,6 +184,7 @@ class SalesDetailReportService
             "{$headerTable}.nservice_charge",
             "{$headerTable}.nrounding",
             "{$headerTable}.nvisitor",
+            "{$headerTable}.cnote",
             "{$headerTable}.cstatus",
             "{$headerTable}.csource",
             "{$headerTable}.ntotal_cost",

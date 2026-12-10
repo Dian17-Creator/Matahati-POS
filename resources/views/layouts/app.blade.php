@@ -849,9 +849,9 @@
                             <a href="{{ route('purchases.index') }}" class="sidebar-sub-item {{ request()->routeIs('purchases.*') ? 'active' : '' }}">
                                 <span>Pembelian</span>
                             </a>
-                            <!-- <a href="{{ route('sales.index') }}" class="sidebar-sub-item {{ request()->routeIs('sales.*') ? 'active' : '' }}">
+                            <a href="{{ route('sales.index') }}" class="sidebar-sub-item {{ request()->routeIs('sales.*') ? 'active' : '' }}">
                                 <span>Penjualan</span>
-                            </a> -->
+                            </a>
                         </div>
                     </div>
 
@@ -930,6 +930,9 @@
                             </a>
                             <a href="{{ route('payments.index') }}" class="sidebar-sub-item {{ request()->routeIs(['settings.pos.*', 'payments.*']) ? 'active' : '' }}">
                                 <span>Point of Sale</span>
+                            </a>
+                            <a href="{{ route('settings.feature-map') }}" class="sidebar-sub-item {{ request()->routeIs('settings.feature-map') ? 'active' : '' }}">
+                                <span>Peta Fitur</span>
                             </a>
                             <a href="{{ route('settings.about') }}" class="sidebar-sub-item {{ request()->routeIs('settings.about') ? 'active' : '' }}">
                                 <span>Tentang Aplikasi</span>

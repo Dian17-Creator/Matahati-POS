@@ -230,20 +230,33 @@
                     <tr>
                         <th class="ps-4">Tanggal</th>
                         <th>No. Transaksi</th>
+                        <th>Keterangan</th>
                         <th class="text-end">Poin Didapat</th>
                         <th class="text-end pe-4">Poin Dipakai</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($loyaltyHistory as $point)
-                        <tr>
+                        <tr class="{{ $point->is_reversed ? 'text-muted' : '' }}">
                             <td class="ps-4">{{ $point->dtransaction?->format('d M Y H:i') ?? '-' }}</td>
                             <td>{{ $point->cnotransaction }}</td>
+                            <td>
+                                {{ $point->keterangan ?: '-' }}
+                                @if($point->reversal_number)
+                                    <div class="small text-muted">{{ $point->reversal_number }}</div>
+                                @endif
+                            </td>
                             <td class="text-end text-success">{{ (float) $point->npoint_earned > 0 ? '+' . number_format($point->npoint_earned, 0, ',', '.') : '-' }}</td>
-                            <td class="text-end pe-4 text-danger">{{ (float) $point->npoint_redeemed > 0 ? '-' . number_format($point->npoint_redeemed, 0, ',', '.') : '-' }}</td>
+                            <td class="text-end pe-4 {{ $point->npoint_returned > 0 ? 'text-muted' : 'text-danger' }}">
+                                @if($point->npoint_returned > 0)
+                                    <s>-{{ number_format($point->npoint_returned, 0, ',', '.') }}</s>
+                                @else
+                                    {{ (float) $point->npoint_redeemed > 0 ? '-' . number_format($point->npoint_redeemed, 0, ',', '.') : '-' }}
+                                @endif
+                            </td>
                         </tr>
                     @empty
-                        <tr><td colspan="4" class="text-center text-muted py-4">{{ $loyaltyPhone ? 'Belum ada riwayat poin.' : 'Nomor HP belum valid, poin tidak dapat dihitung.' }}</td></tr>
+                        <tr><td colspan="5" class="text-center text-muted py-4">{{ $loyaltyPhone ? 'Belum ada riwayat poin.' : 'Nomor HP belum valid, poin tidak dapat dihitung.' }}</td></tr>
                     @endforelse
                 </tbody>
             </table>

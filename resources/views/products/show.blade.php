@@ -1066,15 +1066,61 @@ $isProfilTabActive = !$isHargaTabActive && !$isResepTabActive;
                                     <input type="number" step="any" min="0" class="form-control d-none price-input" name="nprice_online" value="{{ $product->nprice_online }}">
                                 </div>
                             </div>
-                            <div class="col-md-4">
-                                <div class="harga-box mb-3">
-                                    <div class="title mb-1">Loyalty Point</div>
-                                    <div class="price price-display">{{ rtrim(rtrim(number_format($product->nloyalty_point ?? 0, 2, '.', ''), '0'), '.') ?: '0' }} poin</div>
-                                    <input type="number" step="any" min="0" class="form-control d-none price-input" name="nloyalty_point" value="{{ ($product->nloyalty_point ?? 0) + 0 }}">
+                        </div>
+                        <input type="hidden" name="stock_qty" value="{{ $product->nqty }}">
+                    </form>
+                </div>
+            </div>
+
+            <!-- Loyalty Point Card -->
+            <div class="card product-detail-card mb-4">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center pt-3 pb-2 border-bottom">
+                    <h5 class="mb-0">Loyalty Point</h5>
+                    @if($canModifyData)
+                    <div>
+                        <button type="button" class="btn btn-sm btn-outline-primary" id="btnEditLoyalty">
+                            <i class="bi bi-pencil"></i> Ubah
+                        </button>
+                        <button type="button" class="btn btn-sm btn-secondary d-none" id="btnCancelLoyalty">
+                            Batal
+                        </button>
+                        <button type="submit" form="formUpdateLoyalty" class="btn btn-sm btn-success d-none" id="btnSaveLoyalty">
+                            Simpan
+                        </button>
+                    </div>
+                    @endif
+                </div>
+                <div class="card-body">
+                    <form action="{{ route('products.update', $product->nid) }}" method="POST" id="formUpdateLoyalty">
+                        @csrf
+                        @method('PUT')
+                        <input type="hidden" name="modal_id" value="{{ $product->nid }}_loyalty">
+                        <input type="hidden" name="cname" value="{{ $product->cname }}">
+                        <input type="hidden" name="nid_category" value="{{ $product->nid_category }}">
+                        <input type="hidden" name="cstatus" value="{{ $product->cstatus }}">
+                        <input type="hidden" name="nprice" value="{{ $product->nprice }}">
+                        <input type="hidden" name="nprice_online" value="{{ $product->nprice_online }}">
+                        <input type="hidden" name="nprice_buy" value="{{ $product->nprice_buy }}">
+                        <input type="hidden" name="stock_qty" value="{{ $product->nqty }}">
+
+                        @foreach($productOutlets as $oid)
+                        <input type="hidden" name="outlet_ids[]" value="{{ $oid }}">
+                        @endforeach
+
+                        @if($product->fcombo)
+                        <input type="hidden" name="fcombo" value="1">
+                        @endif
+
+                        <div class="row">
+                            <div class="col-md-12">
+                                <div class="harga-box mb-0">
+                                    <div class="title mb-1">Poin yang didapat per item</div>
+                                    <div class="price loyalty-display">{{ rtrim(rtrim(number_format($product->nloyalty_point ?? 0, 2, '.', ''), '0'), '.') ?: '0' }} poin</div>
+                                    <input type="number" step="any" min="0" class="form-control d-none loyalty-input @error('nloyalty_point') is-invalid @enderror" name="nloyalty_point" value="{{ ($product->nloyalty_point ?? 0) + 0 }}">
+                                    @error('nloyalty_point') <div class="invalid-feedback">{{ $message }}</div> @enderror
                                 </div>
                             </div>
                         </div>
-                        <input type="hidden" name="stock_qty" value="{{ $product->nqty }}">
                     </form>
                 </div>
             </div>
@@ -1741,6 +1787,38 @@ $recipeProductOutlets = \App\Models\MposProduct::where('cname', $product->cname)
 
             if (hasErrors && modalId === '{{ $product->nid }}') {
                 btnEditHarga.click();
+            }
+        }
+
+        // Inline Loyalty Point Edit Logic
+        const btnEditLoyalty = document.getElementById('btnEditLoyalty');
+        const btnCancelLoyalty = document.getElementById('btnCancelLoyalty');
+        const btnSaveLoyalty = document.getElementById('btnSaveLoyalty');
+        const loyaltyDisplays = document.querySelectorAll('.loyalty-display');
+        const loyaltyInputs = document.querySelectorAll('.loyalty-input');
+
+        if (btnEditLoyalty) {
+            btnEditLoyalty.addEventListener('click', function() {
+                loyaltyDisplays.forEach(d => d.classList.add('d-none'));
+                loyaltyInputs.forEach(i => i.classList.remove('d-none'));
+                btnEditLoyalty.classList.add('d-none');
+                btnCancelLoyalty.classList.remove('d-none');
+                btnSaveLoyalty.classList.remove('d-none');
+            });
+
+            btnCancelLoyalty.addEventListener('click', function() {
+                loyaltyDisplays.forEach(d => d.classList.remove('d-none'));
+                loyaltyInputs.forEach(i => {
+                    i.classList.add('d-none');
+                    i.value = i.defaultValue;
+                });
+                btnEditLoyalty.classList.remove('d-none');
+                btnCancelLoyalty.classList.add('d-none');
+                btnSaveLoyalty.classList.add('d-none');
+            });
+
+            if (hasErrors && modalId === '{{ $product->nid }}_loyalty') {
+                btnEditLoyalty.click();
             }
         }
 

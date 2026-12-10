@@ -31,6 +31,7 @@ class MposSalesoffD extends Model
         'ncost',
         'nsubtotal',
         'cnote',
+        'bis_reward',
         'dserved_at',
         'nid_served_by',
     ];

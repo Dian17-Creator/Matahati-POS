@@ -388,6 +388,11 @@
                 </div>
                 <div class="card-body p-3 small">
                     <div class="text-dark" style="white-space: pre-line;">{{ $sale->cnote ?: '-' }}</div>
+                    @if(!empty($sale->cremark))
+                        <hr class="my-2">
+                        <div class="fw-semibold text-dark">Remark:</div>
+                        <div class="text-dark">{{ $sale->cremark }}</div>
+                    @endif
                     @if(!empty($sale->ccancel_note))
                         <hr class="my-2">
                         <div class="text-danger fw-semibold">Catatan Batal / Void:</div>

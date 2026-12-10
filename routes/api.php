@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\KitchenOrderController;
+use App\Http\Controllers\Api\LoyaltyController;
 use App\Http\Controllers\Api\Office\OfficeAuthController;
 use App\Http\Controllers\Api\Office\OfficeDashboardController;
 use App\Http\Controllers\Api\ShiftController;
@@ -72,6 +73,7 @@ Route::get('/pos/reports/product-summary', [PosReportController::class, 'product
 Route::get('/pos/transactions', [TransactionController::class, 'index']);
 Route::get('/pos/transactions/history', [TransactionController::class, 'index']);
 Route::get('/pos/transactions/{id}', [TransactionController::class, 'show']);
+Route::get('/pos/loyalty/rewards', [LoyaltyController::class, 'rewards']);
 
 // Customer API
 Route::get('/customers', [CustomerController::class, 'apiIndex']);
