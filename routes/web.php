@@ -16,6 +16,7 @@ use App\Http\Controllers\Master\OutletController;
 use App\Http\Controllers\Master\PosUserController;
 use App\Http\Controllers\Master\PaymentController;
 use App\Http\Controllers\Master\VoucherController;
+use App\Http\Controllers\Master\LoyaltyRewardController;
 use App\Http\Controllers\Master\SupplierController;
 use App\Http\Controllers\Master\InventoryController;
 use App\Http\Controllers\Purchase\PurchaseController;
@@ -181,6 +182,7 @@ Route::middleware(['auth', 'prevent.cashier.write'])->group(function () {
     Route::resource('customers', CustomerController::class);
     Route::resource('payments', PaymentController::class);
     Route::resource('vouchers', VoucherController::class);
+    Route::resource('loyalty-rewards', LoyaltyRewardController::class)->only(['index', 'store', 'update', 'destroy']);
 
     // Supplier & Purchase / Kontrol Stok
     Route::resource('suppliers', SupplierController::class);
