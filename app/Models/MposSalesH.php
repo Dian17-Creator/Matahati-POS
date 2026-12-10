@@ -124,6 +124,7 @@ class MposSalesH extends Model
 
         'nitem',
         'cnote',
+        'cremark',
 
         'cstatus',
         'ccancel_note',

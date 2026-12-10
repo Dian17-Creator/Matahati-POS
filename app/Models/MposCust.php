@@ -92,6 +92,11 @@ class MposCust extends Model
         return $this->belongsTo(MposOutlet::class, 'nid_outlet', 'nid');
     }
 
+    public function custType()
+    {
+        return $this->belongsTo(MposCustType::class, 'nid_type', 'nid');
+    }
+
     public function customerType()
     {
         return $this->belongsTo(MposCustType::class, 'nid_type', 'nid');

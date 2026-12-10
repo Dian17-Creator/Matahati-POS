@@ -57,6 +57,7 @@ class MposSalesoffH extends Model
 
         'nitem',
         'cnote',
+        'cremark',
 
         'cstatus',
         'ccancel_note',

@@ -11,6 +11,10 @@ class MposLoyaltyRedemption extends Model
 
     public const STATUS_REVERSED = 'REVERSED';
 
+    public const SOURCE_ONLINE = 'ONLINE';
+
+    public const SOURCE_OFFLINE = 'OFFLINE';
+
     protected $table = 'mpos_loyalty_redemption';
 
     protected $primaryKey = 'nid';
@@ -28,6 +32,9 @@ class MposLoyaltyRedemption extends Model
         'nid_customer',
         'cphone_norm',
         'nid_outlet',
+        'nid_reward',
+        'nseq',
+        'cclient_ref',
         'cname_reward',
         'ctype',
         'npoint_used',

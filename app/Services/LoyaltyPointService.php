@@ -9,6 +9,7 @@ use App\Models\MposOutlet;
 use App\Models\MposSalesH;
 use App\Models\MposSalesoffH;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -90,10 +91,17 @@ class LoyaltyPointService
      */
     private function calculatePoints(string $detailTable, int $transactionId): float
     {
-        $total = DB::table($detailTable)
+        $query = DB::table($detailTable)
             ->join('mpos_product', "{$detailTable}.nid_product", '=', 'mpos_product.nid')
             ->where("{$detailTable}.nid_transaction", $transactionId)
-            ->where('mpos_product.nloyalty_point', '>', 0)
+            ->where('mpos_product.nloyalty_point', '>', 0);
+
+        // Item hasil tebus poin tidak menghasilkan poin.
+        if (LoyaltyRedemptionService::detailHasRewardFlag($detailTable)) {
+            $query->where("{$detailTable}.bis_reward", 0);
+        }
+
+        $total = $query
             ->selectRaw("COALESCE(SUM(GREATEST(0, {$detailTable}.nqty - {$detailTable}.nqty_void - {$detailTable}.nqty_refund) * mpos_product.nloyalty_point), 0) as total_points")
             ->value('total_points');
 
@@ -213,9 +221,10 @@ class LoyaltyPointService
     }
 
     /**
-     * Riwayat poin satu nomor HP (terbaru dulu).
+     * Riwayat poin satu nomor HP (terbaru dulu): poin didapat digabung dengan penukaran reward.
+     * Penukaran yang dibatalkan tetap tampil, tetapi tidak mengurangi poin.
      *
-     * @return Collection<int, MposLoyaltyPoint>
+     * @return Collection<int, object{dtransaction: ?Carbon, cnotransaction: ?string, npoint_earned: float, npoint_redeemed: float, keterangan: ?string, is_reversed: bool, npoint_returned: float, reversal_number: ?string}>
      */
     public function historyFor(?string $phoneNorm, ?MposOutlet $outlet, int $limit = 100): Collection
     {
@@ -223,11 +232,128 @@ class LoyaltyPointService
             return collect();
         }
 
-        return $this->pointsQuery($phoneNorm, $outlet)
+        $earned = $this->pointsQuery($phoneNorm, $outlet)
             ->orderByDesc('dtransaction')
             ->orderByDesc('nid')
             ->limit($limit)
-            ->get();
+            ->get()
+            ->map(fn (MposLoyaltyPoint $row): object => (object) [
+                'dtransaction' => $row->dtransaction,
+                'cnotransaction' => $row->cnotransaction,
+                'npoint_earned' => (float) $row->npoint_earned,
+                'npoint_redeemed' => (float) $row->npoint_redeemed,
+                'keterangan' => $row->cnote,
+                'is_reversed' => false,
+                'npoint_returned' => 0.0,
+                'source' => $row->ctransaction_source,
+                'transaction_id' => $row->nid_transaction ? (int) $row->nid_transaction : null,
+            ]);
+
+        $redeemed = $this->scopedRedemptionQuery(MposLoyaltyRedemption::query(), $outlet, onlyActive: false)
+            ->where('cphone_norm', $phoneNorm)
+            ->orderByDesc('dredeemed_at')
+            ->orderByDesc('nid')
+            ->limit($limit)
+            ->get()
+            ->map(function (MposLoyaltyRedemption $row): object {
+                $isReversed = $row->cstatus === MposLoyaltyRedemption::STATUS_REVERSED;
+
+                return (object) [
+                    'dtransaction' => $row->dredeemed_at,
+                    'cnotransaction' => $row->cnotransaction,
+                    'npoint_earned' => 0.0,
+                    'npoint_redeemed' => $isReversed ? 0.0 : (float) $row->npoint_used,
+                    'keterangan' => 'Tukar: '.$row->cname_reward,
+                    'is_reversed' => $isReversed,
+                    'npoint_returned' => $isReversed ? (float) $row->npoint_used : 0.0,
+                    'source' => $row->ctransaction_source,
+                    'transaction_id' => (int) $row->nid_transaction,
+                ];
+            });
+
+        $entries = $earned->concat($redeemed);
+        $reversalNumbers = $this->reversalNumbersFor($entries);
+
+        return $entries
+            ->map(fn (object $entry): object => $this->describeReversal($entry, $reversalNumbers))
+            ->sortByDesc(fn (object $entry): int => $entry->dtransaction?->getTimestamp() ?? 0)
+            ->take($limit)
+            ->values();
+    }
+
+    /**
+     * Nomor transaksi void/refund (misalnya 5BD...-VOID) untuk transaksi asal yang dibatalkan penuh.
+     *
+     * @param  Collection<int, object>  $entries
+     * @return array<string, string> Nomor pembatalan dengan kunci "SUMBER:id transaksi asal".
+     */
+    private function reversalNumbersFor(Collection $entries): array
+    {
+        $numbers = [];
+
+        foreach ([
+            MposLoyaltyPoint::SOURCE_ONLINE => 'mpos_sales_h',
+            MposLoyaltyPoint::SOURCE_OFFLINE => 'mpos_sls_h',
+        ] as $source => $headerTable) {
+            $transactionIds = $entries
+                ->where('source', $source)
+                ->pluck('transaction_id')
+                ->filter()
+                ->unique()
+                ->all();
+
+            if ($transactionIds === []) {
+                continue;
+            }
+
+            DB::table($headerTable)
+                ->whereIn('nid_parent_transaction', $transactionIds)
+                ->where(function ($q): void {
+                    $q->where('cnotransaction', 'like', '%-VOID')
+                        ->orWhere('cnotransaction', 'like', '%-REFUND');
+                })
+                ->orderBy('nid')
+                ->get(['nid_parent_transaction', 'cnotransaction'])
+                ->each(function (object $header) use (&$numbers, $source): void {
+                    $numbers[$source.':'.$header->nid_parent_transaction] ??= $header->cnotransaction;
+                });
+        }
+
+        return $numbers;
+    }
+
+    /**
+     * Beri keterangan singkat dan nomor void/refund (reversal_number) pada baris yang terdampak pembatalan.
+     * Baris poin didapat yang nilainya sudah menjadi 0 karena transaksinya dibatalkan juga dijelaskan.
+     *
+     * @param  array<string, string>  $reversalNumbers
+     */
+    private function describeReversal(object $entry, array $reversalNumbers): object
+    {
+        $reversalNumber = $reversalNumbers[$entry->source.':'.$entry->transaction_id] ?? null;
+        $isEarnedRowCancelled = ! $entry->is_reversed && $entry->npoint_earned <= 0.0 && $entry->npoint_redeemed <= 0.0 && $reversalNumber !== null;
+
+        $entry->reversal_number = null;
+
+        if ($isEarnedRowCancelled) {
+            $entry->is_reversed = true;
+            $entry->keterangan = 'Poin dibatalkan';
+            $entry->reversal_number = $reversalNumber;
+        } elseif ($entry->is_reversed) {
+            $entry->keterangan .= ' (dikembalikan)';
+            $entry->reversal_number = $reversalNumber;
+        }
+
+        return $entry;
+    }
+
+    /**
+     * Kunci baris poin satu nomor HP (cakupan departemen/outlet) agar penukaran bersamaan berjalan berurutan.
+     * Harus dipanggil di dalam DB transaction.
+     */
+    public function lockBalanceRows(string $phoneNorm, MposOutlet $outlet): void
+    {
+        $this->pointsQuery($phoneNorm, $outlet)->lockForUpdate()->get(['nid']);
     }
 
     private function pointsQuery(string $phoneNorm, MposOutlet $outlet): Builder
@@ -245,12 +371,15 @@ class LoyaltyPointService
     }
 
     /**
-     * Penukaran aktif dalam cakupan saldo yang sama. Tabel redemption tidak menyimpan departemen,
-     * sehingga cakupan departemen diterjemahkan menjadi daftar outlet di departemen tersebut.
+     * Penukaran dalam cakupan saldo yang sama (hanya yang aktif, kecuali $onlyActive false untuk riwayat).
+     * Tabel redemption tidak menyimpan departemen, sehingga cakupan departemen diterjemahkan
+     * menjadi daftar outlet di departemen tersebut.
      */
-    private function scopedRedemptionQuery(Builder $query, MposOutlet $outlet): Builder
+    private function scopedRedemptionQuery(Builder $query, MposOutlet $outlet, bool $onlyActive = true): Builder
     {
-        $query->where('cstatus', MposLoyaltyRedemption::STATUS_ACTIVE);
+        if ($onlyActive) {
+            $query->where('cstatus', MposLoyaltyRedemption::STATUS_ACTIVE);
+        }
 
         if (! empty($outlet->nid_dept)) {
             return $query->whereIn('nid_outlet', MposOutlet::query()->where('nid_dept', $outlet->nid_dept)->select('nid'));

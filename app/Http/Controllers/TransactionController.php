@@ -15,6 +15,8 @@ use App\Models\MposUserSpv;
 use App\Models\Muser;
 use App\Services\KitchenOrderService;
 use App\Services\LoyaltyPointService;
+use App\Services\LoyaltyRedemptionException;
+use App\Services\LoyaltyRedemptionService;
 use App\Services\RecipeStockService;
 use App\Traits\ResolvesAuthenticatedMposUser;
 use App\Traits\ResolvesPosSalesModels;
@@ -405,11 +407,18 @@ class TransactionController extends Controller
             'btax_exempt' => 'nullable|boolean',
 
             'cnote' => 'nullable|string|max:1000',
+            'cremark' => 'nullable|string|max:255',
 
             'details' => 'nullable|array',
             'details.*.nid_product' => 'required_with:details|integer',
             'details.*.nqty' => 'required_with:details|integer|min:1',
             'details.*.cnote' => 'nullable|string|max:500',
+
+            'loyalty_redemptions' => 'nullable|array|max:' . LoyaltyRedemptionService::MAX_UNITS_PER_TRANSACTION,
+            'loyalty_redemptions.*.nid_reward' => 'required_with:loyalty_redemptions|integer',
+            'loyalty_redemptions.*.cnote' => 'nullable|string|max:500',
+            'loyalty_redemptions.*.qty' =>'nullable|integer|min:1|max:' . LoyaltyRedemptionService::MAX_UNITS_PER_TRANSACTION,
+            'loyalty_client_ref' => 'nullable|string|max:64',
 
             'ccancel_note' => 'nullable|string|max:1000',
             'cstatus' => 'nullable|string|max:50',
@@ -445,7 +454,41 @@ class TransactionController extends Controller
             ], 403);
         }
 
+        $loyaltyRequests = array_values($validated['loyalty_redemptions'] ?? []);
+        $loyaltyClientRef = $validated['loyalty_client_ref'] ?? null;
+        $loyaltyService = app(LoyaltyRedemptionService::class);
+
+        // Retry dari aplikasi dengan client_ref yang sama: kembalikan transaksi yang sudah dibuat, jangan potong poin lagi.
+        if ($loyaltyRequests !== [] && $loyaltyClientRef !== null && $loyaltyClientRef !== '') {
+            $replayed = $loyaltyService->findTransactionByClientRef($loyaltyClientRef);
+            if ($replayed) {
+                $replayed->load(['details.product.comboItems.product', 'payment', 'paymentDual', 'outlet', 'posUser.user']);
+                $replayed->setAttribute('ctransaction_category', $this->categoryForTransaction($replayed));
+                $replayed->setAttribute('loyalty_redemptions', $loyaltyService->summaryFor($replayed));
+
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Transaksi berhasil dibuat',
+                    'data' => [
+                        'transaction' => $replayed,
+                        'details' => $replayed->details,
+                    ],
+                ], 200);
+            }
+        }
+
         $outletId = (int) $validated['nid_outlet'];
+
+        if ($loyaltyRequests !== []) {
+            $requestedStatus = strtoupper((string) ($validated['cstatus'] ?? ''));
+            if (in_array($requestedStatus, [MposSalesH::STATUS_DRAFT, MposSalesH::STATUS_CANCELLED], true)) {
+                return response()->json([
+                    'success' => false,
+                    'code' => 'REDEEM_NOT_ALLOWED',
+                    'message' => 'Tebus poin tidak dapat dipakai pada transaksi draft atau pembatalan.',
+                ], 422);
+            }
+        }
 
         if (strtoupper((string) ($validated['cstatus'] ?? '')) === MposSalesH::STATUS_CANCELLED) {
             $passKeyError = $this->validateCashierPassKey($request, $outletId, false);
@@ -659,6 +702,55 @@ class TransactionController extends Controller
 
             // 3. Calculate header totals & tax
             $ndiscount = (float) ($validated['ndiscount'] ?? 0);
+
+            // Tebus poin: diskon reward dihitung server dari subtotal setelah voucher/diskon manual,
+            // item reward produk ditambahkan sebagai baris terpisah berharga 0.
+            $loyaltyPlan = null;
+            $loyaltyOutlet = null;
+            if ($loyaltyRequests !== []) {
+                $loyaltyOutlet = \App\Models\MposOutlet::find($outletId);
+                if (! $loyaltyOutlet) {
+                    throw new LoyaltyRedemptionException('OUTLET_NOT_FOUND', 'Outlet tidak ditemukan.');
+                }
+
+                $loyaltyCustomer = ! empty($customerId) ? \App\Models\MposCust::find($customerId) : null;
+                $loyaltyPlan = $loyaltyService->plan(
+                    $loyaltyCustomer,
+                    $loyaltyOutlet,
+                    $loyaltyRequests,
+                    max(0.0, $nsubtotal - $ndiscount)
+                );
+
+                $ndiscount += $loyaltyPlan['discount'];
+                $ntotalCost += $loyaltyPlan['cost'];
+                $nitem += $loyaltyPlan['item_count'];
+
+                $rewardFlagSupported = LoyaltyRedemptionService::detailHasRewardFlag(
+                    $detailModelClass === MposSalesoffD::class ? 'mpos_sls_d' : 'mpos_sales_d'
+                );
+
+                foreach ($loyaltyPlan['reward_rows'] as $rewardRow) {
+                    $rewardDetail = [
+                        'nid_product' => $rewardRow['nid_product'],
+                        'cname' => $rewardRow['cname'],
+                        'nqty' => $rewardRow['nqty'],
+                        'nprice' => 0,
+                        'nsubtotal' => 0,
+                        'cnote' => $rewardRow['note'],
+                    ];
+                    if ($hasDetailCostCol) {
+                        $rewardDetail['ncost'] = $rewardRow['unit_cost'];
+                    }
+                    if ($rewardFlagSupported) {
+                        $rewardDetail['bis_reward'] = 1;
+                    }
+                    $detailsToInsert[] = $rewardDetail;
+                }
+
+                foreach ($loyaltyPlan['quantities'] as $rewardProductId => $rewardQty) {
+                    $requestedQtys[$rewardProductId] = ($requestedQtys[$rewardProductId] ?? 0) + $rewardQty;
+                }
+            }
             $orderType = strtoupper((string) ($validated['cordertype'] ?? ''));
             $taxSetting = MposTaxSetting::getForOutlet($outletId, $category);
 
@@ -815,6 +907,7 @@ class TransactionController extends Controller
                     'nchange' => $nchange,
                     'nitem' => $nitem,
                     'cnote' => $validated['cnote'] ?? null,
+                    ...$this->remarkAttributesFor($validated['cremark'] ?? null, $headerModelClass),
                     'cstatus' => $status,
                     'ccancel_note' => $validated['ccancel_note'] ?? null,
                     'cpdf_url' => $pdfUrl,
@@ -865,6 +958,7 @@ class TransactionController extends Controller
                     'nchange' => $nchange,
                     'nitem' => $nitem,
                     'cnote' => $validated['cnote'] ?? null,
+                    ...$this->remarkAttributesFor($validated['cremark'] ?? null, $headerModelClass),
                     'cstatus' => $status,
                     'ccancel_note' => $validated['ccancel_note'] ?? null,
                     'cpdf_url' => $validated['cpdf_url'] ?? null,
@@ -893,6 +987,12 @@ class TransactionController extends Controller
                 $detail['nid_transaction'] = $salesH->nid;
                 $detailModelClass::create($detail);
             }
+            unset($detail);
+
+            $loyaltyRedemptionSummary = [];
+            if ($loyaltyPlan !== null && $loyaltyOutlet !== null) {
+                $loyaltyRedemptionSummary = $loyaltyService->persist($salesH, $loyaltyOutlet, $loyaltyPlan, $loyaltyClientRef);
+            }
 
             // Update voucher redeem count if applicable
             if ($salesH->nid_voucher && $salesH->cstatus === MposSalesH::STATUS_PAID) {
@@ -917,6 +1017,9 @@ class TransactionController extends Controller
 
             $salesH->load(['details.product.comboItems.product', 'payment', 'paymentDual', 'outlet', 'posUser.user']);
             $salesH->setAttribute('ctransaction_category', $category);
+            if ($loyaltyRedemptionSummary !== []) {
+                $salesH->setAttribute('loyalty_redemptions', $loyaltyRedemptionSummary);
+            }
 
             return response()->json([
                 'success' => true,
@@ -926,6 +1029,14 @@ class TransactionController extends Controller
                     'details' => $salesH->details,
                 ],
             ], 201);
+        } catch (LoyaltyRedemptionException $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'success' => false,
+                'code' => $e->errorCode,
+                'message' => $e->getMessage(),
+            ], $e->status);
         } catch (\Throwable $e) {
             DB::rollBack();
             Log::error('Gagal membuat transaksi POS: ' . $e->getMessage(), [
@@ -945,6 +1056,24 @@ class TransactionController extends Controller
                 'error' => config('app.debug') ? $e->getMessage() : null,
             ], 500);
         }
+    }
+
+    /**
+     * Atribut remark (cremark) untuk header transaksi. Kosong bila kolom belum ada di database
+     * sehingga transaksi tetap tersimpan sebelum migrasi dijalankan.
+     *
+     * @param  class-string<MposSalesH|MposSalesoffH>  $headerModelClass
+     * @return array<string, string|null>
+     */
+    protected function remarkAttributesFor(?string $remark, string $headerModelClass): array
+    {
+        $table = (new $headerModelClass)->getTable();
+
+        if (! Schema::hasColumn($table, 'cremark')) {
+            return [];
+        }
+
+        return ['cremark' => $remark !== null && trim($remark) !== '' ? trim($remark) : null];
     }
 
     /**
@@ -1002,6 +1131,7 @@ class TransactionController extends Controller
             $transaction = $this->findTransactionByIdOrNo($id, $category);
             if (! empty($transaction)) {
                 $detailClass = $this->detailClassFor($transaction);
+                app(LoyaltyRedemptionService::class)->reverseForTransaction($transaction);
                 $detailClass::where('nid_transaction', $transaction->nid)->delete();
                 $transaction->delete();
                 DB::commit();
@@ -1042,6 +1172,7 @@ class TransactionController extends Controller
             $transaction = $this->findTransactionByIdOrNo($id, $category, ['details']);
 
             if (! $transaction) {
+                DB::rollBack();
                 return response()->json([
                     'success' => false,
                     'message' => 'Transaksi tidak ditemukan',
@@ -1059,6 +1190,7 @@ class TransactionController extends Controller
             $detailClass = $this->detailClassFor($transaction);
 
             if (!empty($transaction->nid_parent_transaction)) {
+                DB::rollBack();
                 return response()->json([
                     'success' => false,
                     'message' => 'Tidak dapat membatalkan transaksi pembatalan (Reversal).',
@@ -1074,6 +1206,7 @@ class TransactionController extends Controller
                 })
                 ->exists();
             if ($alreadyReversed) {
+                DB::rollBack();
                 return response()->json([
                     'success' => false,
                     'message' => 'Transaksi ini sudah memiliki transaksi pembatalan (Reversal).',
@@ -1114,6 +1247,7 @@ class TransactionController extends Controller
                 'nchange' => 0,
                 'nitem' => -1 * abs((int) $transaction->nitem),
                 'cnote' => $transaction->cnote,
+                ...$this->remarkAttributesFor($transaction->cremark ?? null, $headerClass),
                 'cstatus' => MposSalesH::STATUS_VOID,
                 'cvoid_note' => $request->cvoid_note,
             ];
@@ -1169,6 +1303,8 @@ class TransactionController extends Controller
                 }
             }
 
+            app(LoyaltyRedemptionService::class)->reverseForTransaction($transaction);
+
             DB::commit();
 
             $this->syncLoyaltyPoints($transaction);
@@ -1206,6 +1342,7 @@ class TransactionController extends Controller
             $transaction = $this->findTransactionByIdOrNo($id, $category, ['details']);
 
             if (! $transaction) {
+                DB::rollBack();
                 return response()->json([
                     'success' => false,
                     'message' => 'Transaksi tidak ditemukan',
@@ -1223,6 +1360,7 @@ class TransactionController extends Controller
             $detailClass = $this->detailClassFor($transaction);
 
             if (!empty($transaction->nid_parent_transaction)) {
+                DB::rollBack();
                 return response()->json([
                     'success' => false,
                     'message' => 'Tidak dapat me-refund transaksi pembatalan (Reversal).',
@@ -1238,6 +1376,7 @@ class TransactionController extends Controller
                 })
                 ->exists();
             if ($alreadyReversed) {
+                DB::rollBack();
                 return response()->json([
                     'success' => false,
                     'message' => 'Transaksi ini sudah memiliki transaksi pembatalan (Reversal).',
@@ -1278,6 +1417,7 @@ class TransactionController extends Controller
                 'nchange' => 0,
                 'nitem' => -1 * abs((int) $transaction->nitem),
                 'cnote' => $transaction->cnote,
+                ...$this->remarkAttributesFor($transaction->cremark ?? null, $headerClass),
                 'cstatus' => MposSalesH::STATUS_REFUND,
                 'crefund_note' => $request->crefund_note,
             ];
@@ -1332,6 +1472,8 @@ class TransactionController extends Controller
                     $shift->save();
                 }
             }
+
+            app(LoyaltyRedemptionService::class)->reverseForTransaction($transaction);
 
             DB::commit();
 
@@ -1575,6 +1717,7 @@ class TransactionController extends Controller
                 'nchange' => 0,
                 'nitem' => -1 * abs($totalActionQty),
                 'cnote' => $transaction->cnote,
+                ...$this->remarkAttributesFor($transaction->cremark ?? null, $headerClass),
                 'cstatus' => $statusToSet,
                 'cvoid_note' => $actionType === 'VOID' ? $request->reason : null,
                 'crefund_note' => $actionType === 'REFUND' ? $request->reason : null,
@@ -1611,6 +1754,10 @@ class TransactionController extends Controller
 
             $this->resolveTransactionItemActionStatus($transaction);
 
+            $loyaltyRedemptions = app(LoyaltyRedemptionService::class);
+            $loyaltyRedemptions->assertItemActionKeepsRewardsConsistent($transaction);
+            $loyaltyRedemptions->reconcileAfterItemAction($transaction);
+
             DB::commit();
 
             $this->syncLoyaltyPoints($transaction);
@@ -1630,6 +1777,14 @@ class TransactionController extends Controller
                     'items' => $processedItems,
                 ]
             ], 200);
+        } catch (LoyaltyRedemptionException $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'success' => false,
+                'code' => $e->errorCode,
+                'message' => $e->getMessage(),
+            ], $e->status);
         } catch (\Throwable $e) {
             DB::rollBack();
             Log::error("Gagal melakukan {$actionType} item: " . $e->getMessage(), [

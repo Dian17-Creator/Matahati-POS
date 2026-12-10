@@ -87,6 +87,7 @@ Route::middleware(['auth', 'prevent.cashier.write'])->group(function () {
     Route::match(['get', 'post'], '/switch-outlet', [\App\Http\Controllers\OutletSwitchController::class, 'switch'])->name('switch-outlet');
 
     Route::get('/settings/about', [\App\Http\Controllers\Settings\AboutController::class, 'index'])->name('settings.about');
+    Route::get('/settings/feature-map', [\App\Http\Controllers\Settings\FeatureMapController::class, 'index'])->name('settings.feature-map');
 
     // Profile Routes
     Route::get('/profile', [ProfileController::class, 'index'])->name('profile');
