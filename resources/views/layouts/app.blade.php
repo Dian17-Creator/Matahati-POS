@@ -752,7 +752,7 @@
 
                     @php
                     $isProductActive = request()->routeIs(['categories.*', 'products.*', 'ingredients.*', 'combos.*', 'inventory.*']);
-                    $isMarketingActive = request()->routeIs(['vouchers.*']);
+                    $isMarketingActive = request()->routeIs(['vouchers.*', 'loyalty-rewards.*']);
                     $isCustomerSupplierActive = request()->routeIs(['customer-types.*', 'customers.*', 'suppliers.*']);
                     $isTransactionsActive = request()->routeIs(['purchases.*', 'sales.*']);
                     $isReportsActive = request()->routeIs(['reports.*']);
@@ -814,6 +814,9 @@
                         <div class="nav-sub-menu">
                             <a href="{{ route('vouchers.index') }}" class="sidebar-sub-item {{ request()->routeIs('vouchers.*') ? 'active' : '' }}">
                                 <span>Voucher</span>
+                            </a>
+                            <a href="{{ route('loyalty-rewards.index') }}" class="sidebar-sub-item {{ request()->routeIs('loyalty-rewards.*') ? 'active' : '' }}">
+                                <span>Loyalty Point</span>
                             </a>
                         </div>
                     </div>

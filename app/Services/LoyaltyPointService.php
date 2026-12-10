@@ -4,7 +4,7 @@ namespace App\Services;
 
 use App\Models\MposCust;
 use App\Models\MposLoyaltyPoint;
-use App\Models\MposLoyaltySetting;
+use App\Models\MposLoyaltyRedemption;
 use App\Models\MposOutlet;
 use App\Models\MposSalesH;
 use App\Models\MposSalesoffH;
@@ -16,8 +16,9 @@ use Throwable;
 
 /**
  * Poin loyalty: dicatat per transaksi dari produk yang memiliki nilai poin (mpos_product.nloyalty_point).
- * Kunci member adalah nomor HP ternormalisasi, sehingga pelanggan yang sama di banyak outlet berbagi saldo
- * sesuai cakupan (outlet, departemen, atau semua outlet).
+ * Kunci member adalah nomor HP ternormalisasi, sehingga pelanggan yang sama di banyak outlet dalam satu
+ * departemen berbagi saldo (outlet tanpa departemen memakai saldo sendiri). Poin tidak kedaluwarsa.
+ * Saldo = total poin didapat dikurangi penukaran reward berstatus ACTIVE (mpos_loyalty_redemption).
  */
 class LoyaltyPointService
 {
@@ -57,10 +58,8 @@ class LoyaltyPointService
         $outlet = MposOutlet::find($transaction->nid_outlet);
 
         $points = 0.0;
-        $setting = $outlet ? $this->resolveSetting($outlet) : null;
-        $isActive = $setting === null || $setting->bactive;
 
-        if ($phone !== null && $outlet !== null && $isActive
+        if ($phone !== null && $outlet !== null
             && in_array($transaction->cstatus, [MposSalesH::STATUS_PAID, MposSalesH::STATUS_COMPLETED], true)
             && ! $this->isFullyReversed($headerTable, (int) $transaction->nid)
         ) {
@@ -70,10 +69,6 @@ class LoyaltyPointService
         if ($existing === null && $points <= 0.0) {
             return;
         }
-
-        $expiredAt = $setting?->nexpiry_months
-            ? now()->parse($transaction->dtransaction)->addMonths((int) $setting->nexpiry_months)->toDateString()
-            : null;
 
         MposLoyaltyPoint::updateOrCreate(
             ['ctransaction_source' => $source, 'nid_transaction' => (int) $transaction->nid],
@@ -86,7 +81,6 @@ class LoyaltyPointService
                 'ctype' => MposLoyaltyPoint::TYPE_TRANSACTION,
                 'npoint_earned' => $points,
                 'dtransaction' => $transaction->dtransaction ?? now(),
-                'dexpired_at' => $expiredAt,
             ]
         );
     }
@@ -115,32 +109,6 @@ class LoyaltyPointService
                     ->orWhere('cnotransaction', 'like', '%-REFUND');
             })
             ->exists();
-    }
-
-    /**
-     * Pengaturan yang berlaku: khusus outlet, lalu departemen, lalu semua outlet. Null berarti belum diatur.
-     */
-    public function resolveSetting(MposOutlet $outlet): ?MposLoyaltySetting
-    {
-        $setting = MposLoyaltySetting::where('cscope', MposLoyaltySetting::SCOPE_OUTLET)
-            ->where('nid_outlet', $outlet->nid)
-            ->first();
-
-        if ($setting === null && ! empty($outlet->nid_dept)) {
-            $setting = MposLoyaltySetting::where('cscope', MposLoyaltySetting::SCOPE_DEPARTMENT)
-                ->where('nid_dept', $outlet->nid_dept)
-                ->first();
-        }
-
-        return $setting ?? MposLoyaltySetting::where('cscope', MposLoyaltySetting::SCOPE_ALL)->first();
-    }
-
-    /**
-     * Cakupan saldo poin untuk sebuah outlet. Bawaan: per departemen.
-     */
-    public function poolScopeFor(MposOutlet $outlet): string
-    {
-        return $this->resolveSetting($outlet)?->cscope ?? MposLoyaltySetting::SCOPE_DEPARTMENT;
     }
 
     /**
@@ -179,7 +147,7 @@ class LoyaltyPointService
     }
 
     /**
-     * Saldo poin satu nomor HP untuk cakupan outlet tertentu.
+     * Saldo poin satu nomor HP untuk cakupan departemen (atau outlet bila tanpa departemen).
      */
     public function balanceFor(?string $phoneNorm, ?MposOutlet $outlet): float
     {
@@ -187,7 +155,11 @@ class LoyaltyPointService
             return 0.0;
         }
 
-        return $this->balanceFromQuery($this->pointsQuery($phoneNorm, $outlet));
+        $redeemedByReward = (float) $this->scopedRedemptionQuery(MposLoyaltyRedemption::query(), $outlet)
+            ->where('cphone_norm', $phoneNorm)
+            ->sum('npoint_used');
+
+        return $this->balanceFromQuery($this->pointsQuery($phoneNorm, $outlet), $redeemedByReward);
     }
 
     /**
@@ -216,11 +188,21 @@ class LoyaltyPointService
                 continue;
             }
 
-            $rows = $this->scopedQuery(MposLoyaltyPoint::query(), $outlet)
-                ->whereIn('cphone_norm', array_values(array_unique($phonesByCustomer)))
-                ->get(['cphone_norm', 'npoint_earned', 'npoint_redeemed', 'dexpired_at']);
+            $phones = array_values(array_unique($phonesByCustomer));
 
-            $byPhone = $rows->groupBy('cphone_norm')->map(fn (Collection $items): float => $this->sumBalance($items));
+            $rows = $this->scopedQuery(MposLoyaltyPoint::query(), $outlet)
+                ->whereIn('cphone_norm', $phones)
+                ->get(['cphone_norm', 'npoint_earned', 'npoint_redeemed']);
+
+            $redeemedByPhone = $this->scopedRedemptionQuery(MposLoyaltyRedemption::query(), $outlet)
+                ->whereIn('cphone_norm', $phones)
+                ->selectRaw('cphone_norm, SUM(npoint_used) as total_used')
+                ->groupBy('cphone_norm')
+                ->pluck('total_used', 'cphone_norm');
+
+            $byPhone = $rows->groupBy('cphone_norm')->map(
+                fn (Collection $items, string $phone): float => $this->sumBalance($items, (float) ($redeemedByPhone[$phone] ?? 0.0))
+            );
 
             foreach ($phonesByCustomer as $customerId => $phone) {
                 $balances[$customerId] = (float) ($byPhone[$phone] ?? 0.0);
@@ -255,37 +237,43 @@ class LoyaltyPointService
 
     private function scopedQuery(Builder $query, MposOutlet $outlet): Builder
     {
-        $scope = $this->poolScopeFor($outlet);
-
-        if ($scope === MposLoyaltySetting::SCOPE_ALL) {
-            return $query;
-        }
-
-        if ($scope === MposLoyaltySetting::SCOPE_DEPARTMENT && ! empty($outlet->nid_dept)) {
+        if (! empty($outlet->nid_dept)) {
             return $query->where('nid_dept', $outlet->nid_dept);
         }
 
         return $query->where('nid_outlet', $outlet->nid);
     }
 
-    private function balanceFromQuery(Builder $query): float
+    /**
+     * Penukaran aktif dalam cakupan saldo yang sama. Tabel redemption tidak menyimpan departemen,
+     * sehingga cakupan departemen diterjemahkan menjadi daftar outlet di departemen tersebut.
+     */
+    private function scopedRedemptionQuery(Builder $query, MposOutlet $outlet): Builder
     {
-        return $this->sumBalance($query->get(['npoint_earned', 'npoint_redeemed', 'dexpired_at']));
+        $query->where('cstatus', MposLoyaltyRedemption::STATUS_ACTIVE);
+
+        if (! empty($outlet->nid_dept)) {
+            return $query->whereIn('nid_outlet', MposOutlet::query()->where('nid_dept', $outlet->nid_dept)->select('nid'));
+        }
+
+        return $query->where('nid_outlet', $outlet->nid);
+    }
+
+    private function balanceFromQuery(Builder $query, float $redeemedByReward = 0.0): float
+    {
+        return $this->sumBalance($query->get(['npoint_earned', 'npoint_redeemed']), $redeemedByReward);
     }
 
     /**
      * @param  Collection<int, MposLoyaltyPoint>  $rows
+     * @param  float  $redeemedByReward  Total poin yang sudah ditukar dengan reward (redemption ACTIVE).
      */
-    private function sumBalance(Collection $rows): float
+    private function sumBalance(Collection $rows, float $redeemedByReward = 0.0): float
     {
-        $today = now()->toDateString();
+        $earned = $rows->sum(fn (MposLoyaltyPoint $row): float => (float) $row->npoint_earned);
 
-        $earned = $rows
-            ->filter(fn (MposLoyaltyPoint $row): bool => $row->dexpired_at === null || $row->dexpired_at->toDateString() >= $today)
-            ->sum(fn (MposLoyaltyPoint $row): float => (float) $row->npoint_earned);
+        $redeemedLegacy = $rows->sum(fn (MposLoyaltyPoint $row): float => (float) $row->npoint_redeemed);
 
-        $redeemed = $rows->sum(fn (MposLoyaltyPoint $row): float => (float) $row->npoint_redeemed);
-
-        return round(max(0.0, $earned - $redeemed), 2);
+        return round(max(0.0, $earned - $redeemedLegacy - $redeemedByReward), 2);
     }
 }
