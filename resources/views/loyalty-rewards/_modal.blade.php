@@ -277,8 +277,7 @@
                 const selected = productSelect.options[productSelect.getValue()];
                 if (selected) {
                     const quantity = parseFloat(qtyInput.value);
-                    const quantityLabel = quantity > 0 && quantity !== 1 ? formatNumber(quantity) + ' ' : '';
-                    name = 'Gratis ' + quantityLabel + selected.text;
+                    name = 'Gratis ' + selected.text + ' ' + formatNumber(quantity > 0 ? quantity : 1) + 'x';
                 }
             }
 

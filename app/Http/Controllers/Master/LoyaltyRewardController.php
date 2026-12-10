@@ -204,9 +204,8 @@ class LoyaltyRewardController extends Controller
         }
 
         $quantity = (float) ($validated['nproduct_qty'] ?? 1);
-        $quantityLabel = $quantity === 1.0 ? '' : $this->formatNumber($quantity).' ';
 
-        return $this->basePayload($validated, $outletId, 'Gratis '.$quantityLabel.$product->cname) + [
+        return $this->basePayload($validated, $outletId, 'Gratis '.$product->cname.' '.$this->formatNumber($quantity).'x') + [
             'cdiscount_type' => null,
             'ndiscount_value' => null,
             'nid_product' => (int) $validated['nid_product'],

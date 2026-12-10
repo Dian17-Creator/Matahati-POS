@@ -38,19 +38,14 @@
                                     <i class="bi bi-gift-fill fs-6"></i>
                                 </div>
                                 @endif
-                                <div>
-                                    <div class="fw-semibold">{{ $reward->cname }}</div>
-                                    <small class="text-muted">
-                                        @if($reward->ctype === \App\Models\MposLoyaltyReward::TYPE_DISCOUNT)
-                                            Diskon
-                                            {{ $reward->cdiscount_type === \App\Models\MposLoyaltyReward::DISCOUNT_PERCENT
-                                                ? floatval($reward->ndiscount_value) . '%'
-                                                : 'Rp ' . number_format($reward->ndiscount_value, 0, ',', '.') }}
-                                        @else
-                                            Gratis {{ floatval($reward->nproduct_qty) }} x {{ $productNames[$reward->nid_product] ?? '-' }}
-                                        @endif
-                                    </small>
-                                </div>
+                                @php
+                                    $rewardLabel = $reward->ctype === \App\Models\MposLoyaltyReward::TYPE_DISCOUNT
+                                        ? 'Diskon '.($reward->cdiscount_type === \App\Models\MposLoyaltyReward::DISCOUNT_PERCENT
+                                            ? floatval($reward->ndiscount_value).'%'
+                                            : 'Rp '.number_format($reward->ndiscount_value, 0, ',', '.'))
+                                        : 'Gratis '.($productNames[$reward->nid_product] ?? $reward->cname).' '.floatval($reward->nproduct_qty).'x';
+                                @endphp
+                                <div class="fw-semibold">{{ $rewardLabel }}</div>
                             </div>
                         </td>
                         <td class="text-center">{{ number_format($reward->npoint_required, 0, ',', '.') }} Poin</td>
