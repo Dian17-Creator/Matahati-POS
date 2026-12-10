@@ -10,5 +10,5 @@ Artisan::command('inspire', function () {
 
 // Laporan rincian penjualan (Excel Online + Offline) via email setiap jam 07:00
 Schedule::command('sales-report:send')
-    ->dailyAt('08:30')
+    ->dailyAt('07:00')
     ->withoutOverlapping();
