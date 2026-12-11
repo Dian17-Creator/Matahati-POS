@@ -3264,6 +3264,34 @@ class InventoryController extends Controller
     }
 
     /**
+     * Pasangan tabel penjualan: outlet online memakai mpos_sales_*, outlet offline memakai mpos_sls_*.
+     *
+     * @var array<int, array{0: string, 1: string}>
+     */
+    private const SALES_TABLE_PAIRS = [
+        ['mpos_sales_h', 'mpos_sales_d'],
+        ['mpos_sls_h', 'mpos_sls_d'],
+    ];
+
+    /**
+     * Batasi query ke transaksi yang dihitung sebagai penjualan (PAID/COMPLETED, atau sudah punya pembayaran
+     * dan bukan CANCELLED/DRAFT/VOID/REFUND).
+     */
+    private function applyCountedSalesStatusFilter(\Illuminate\Database\Query\Builder $query, string $headerTable): void
+    {
+        $query->where(function ($q) use ($headerTable) {
+            $q->whereIn("{$headerTable}.cstatus", [MposSalesH::STATUS_PAID, MposSalesH::STATUS_COMPLETED])
+                ->orWhere(function ($sub) use ($headerTable) {
+                    $sub->whereNotIn("{$headerTable}.cstatus", [
+                        MposSalesH::STATUS_CANCELLED,
+                        MposSalesH::STATUS_DRAFT,
+                        MposSalesH::STATUS_VOID,
+                        MposSalesH::STATUS_REFUND,
+                    ])->whereNotNull("{$headerTable}.nid_payment");
+                });
+        });
+    }
+    /**
      * Menghitung data pergerakan stok (gabungan penjualan, mutasi stok, dan PO).
      *
      * @param string $startDate
@@ -3301,32 +3329,26 @@ class InventoryController extends Controller
         $legacyPoAfterRows = collect();
 
         if ($isHistoric) {
-            $salesAfterQuery = DB::table('mpos_sales_d')
-                ->join('mpos_sales_h', 'mpos_sales_d.nid_transaction', '=', 'mpos_sales_h.nid')
-                ->where('mpos_sales_h.dtransaction', '>', $endDateTime)
-                ->where(function ($q) {
-                    $q->whereIn('mpos_sales_h.cstatus', [MposSalesH::STATUS_PAID, MposSalesH::STATUS_COMPLETED])
-                        ->orWhere(function ($sub) {
-                            $sub->whereNotIn('mpos_sales_h.cstatus', [
-                                MposSalesH::STATUS_CANCELLED,
-                                MposSalesH::STATUS_DRAFT,
-                                MposSalesH::STATUS_VOID,
-                                MposSalesH::STATUS_REFUND,
-                            ])->whereNotNull('mpos_sales_h.nid_payment');
-                        });
-                });
+            foreach (self::SALES_TABLE_PAIRS as [$headerTable, $detailTable]) {
+                $salesAfterQuery = DB::table($detailTable)
+                    ->join($headerTable, "{$detailTable}.nid_transaction", '=', "{$headerTable}.nid")
+                    ->where("{$headerTable}.dtransaction", '>', $endDateTime);
+                $this->applyCountedSalesStatusFilter($salesAfterQuery, $headerTable);
 
-            if ($scopeOutletIds !== null) {
-                $salesAfterQuery->whereIn('mpos_sales_h.nid_outlet', $scopeOutletIds);
+                if ($scopeOutletIds !== null) {
+                    $salesAfterQuery->whereIn("{$headerTable}.nid_outlet", $scopeOutletIds);
+                }
+
+                $salesAfterRows = $salesAfterRows->concat(
+                    $salesAfterQuery->select(
+                        "{$detailTable}.nid_product",
+                        "{$headerTable}.nid_outlet",
+                        DB::raw("SUM(GREATEST(0, {$detailTable}.nqty - {$detailTable}.nqty_void - {$detailTable}.nqty_refund)) as total_sales_after"),
+                        DB::raw("SUM(GREATEST(0, {$detailTable}.nqty_refund)) as total_refund_after")
+                    )->groupBy("{$detailTable}.nid_product", "{$headerTable}.nid_outlet")->get()
+                );
             }
-
-            $salesAfterRows = $salesAfterQuery->select(
-                'mpos_sales_d.nid_product',
-                'mpos_sales_h.nid_outlet',
-                DB::raw('SUM(GREATEST(0, mpos_sales_d.nqty - mpos_sales_d.nqty_void - mpos_sales_d.nqty_refund)) as total_sales_after'),
-                DB::raw('SUM(GREATEST(0, mpos_sales_d.nqty_refund)) as total_refund_after')
-            )->groupBy('mpos_sales_d.nid_product', 'mpos_sales_h.nid_outlet')->get()->keyBy('nid_product');
-
+            $salesAfterRows = $salesAfterRows->keyBy('nid_product');
             // Mutasi stok setelah endDateTime
             $mutationAfterQuery = DB::table('mpos_stock_mutations')
                 ->where('dmutation', '>', $endDateTime)
@@ -3372,66 +3394,55 @@ class InventoryController extends Controller
             )->groupBy('mpos_purchase_d.citem_type', 'mpos_purchase_d.nid_product', 'mpos_purchase_d.nid_ingredient')->get();
         }
 
-        // 1. Ambil seluruh data penjualan di periode tersebut
-        $salesQuery = DB::table('mpos_sales_d')
-            ->join('mpos_sales_h', 'mpos_sales_d.nid_transaction', '=', 'mpos_sales_h.nid')
-            ->whereBetween('mpos_sales_h.dtransaction', [$startDateTime, $endDateTime])
-            ->where(function ($q) {
-                $q->whereIn('mpos_sales_h.cstatus', [MposSalesH::STATUS_PAID, MposSalesH::STATUS_COMPLETED])
-                    ->orWhere(function ($sub) {
-                        $sub->whereNotIn('mpos_sales_h.cstatus', [
-                            MposSalesH::STATUS_CANCELLED,
-                            MposSalesH::STATUS_DRAFT,
-                            MposSalesH::STATUS_VOID,
-                            MposSalesH::STATUS_REFUND,
-                        ])->whereNotNull('mpos_sales_h.nid_payment');
-                    });
-            });
+        // 1. Ambil seluruh data penjualan di periode tersebut (outlet online di mpos_sales_*, offline di mpos_sls_*)
+        $salesRows = collect();
+        $latestSalesRows = collect();
 
-        if ($scopeOutletIds !== null) {
-            $salesQuery->whereIn('mpos_sales_h.nid_outlet', $scopeOutletIds);
+        foreach (self::SALES_TABLE_PAIRS as [$headerTable, $detailTable]) {
+            $salesQuery = DB::table($detailTable)
+                ->join($headerTable, "{$detailTable}.nid_transaction", '=', "{$headerTable}.nid")
+                ->whereBetween("{$headerTable}.dtransaction", [$startDateTime, $endDateTime]);
+            $this->applyCountedSalesStatusFilter($salesQuery, $headerTable);
+
+            if ($scopeOutletIds !== null) {
+                $salesQuery->whereIn("{$headerTable}.nid_outlet", $scopeOutletIds);
+            }
+
+            $salesRows = $salesRows->concat(
+                $salesQuery->select(
+                    "{$detailTable}.nid_product",
+                    "{$headerTable}.nid_outlet",
+                    DB::raw("SUM(GREATEST(0, {$detailTable}.nqty - {$detailTable}.nqty_void - {$detailTable}.nqty_refund)) as total_sales"),
+                    DB::raw("SUM(GREATEST(0, {$detailTable}.nqty_refund)) as total_refund")
+                )->groupBy("{$detailTable}.nid_product", "{$headerTable}.nid_outlet")->get()
+            );
+
+            // Transaksi penjualan terakhir per produk untuk created_by & created_time
+            $latestSalesQuery = DB::table($detailTable)
+                ->join($headerTable, "{$detailTable}.nid_transaction", '=', "{$headerTable}.nid")
+                ->leftJoin('mpos_user', "{$headerTable}.nid_user", '=', 'mpos_user.nid')
+                ->leftJoin('muser as u_pos', 'mpos_user.nid_user', '=', 'u_pos.nid')
+                ->leftJoin('muser as u_direct', "{$headerTable}.nid_user", '=', 'u_direct.nid')
+                ->whereBetween("{$headerTable}.dtransaction", [$startDateTime, $endDateTime]);
+            $this->applyCountedSalesStatusFilter($latestSalesQuery, $headerTable);
+
+            if ($scopeOutletIds !== null) {
+                $latestSalesQuery->whereIn("{$headerTable}.nid_outlet", $scopeOutletIds);
+            }
+
+            $latestSalesRows = $latestSalesRows->concat(
+                $latestSalesQuery->select(
+                    "{$detailTable}.nid_product",
+                    "{$headerTable}.dtransaction",
+                    DB::raw("COALESCE(u_pos.cname, u_direct.cname, 'System') as user_name")
+                )->orderBy("{$headerTable}.dtransaction", 'desc')->get()
+            );
         }
 
-        $salesRows = $salesQuery->select(
-            'mpos_sales_d.nid_product',
-            'mpos_sales_h.nid_outlet',
-            DB::raw('SUM(GREATEST(0, mpos_sales_d.nqty - mpos_sales_d.nqty_void - mpos_sales_d.nqty_refund)) as total_sales'),
-            DB::raw('SUM(GREATEST(0, mpos_sales_d.nqty_refund)) as total_refund')
-        )->groupBy('mpos_sales_d.nid_product', 'mpos_sales_h.nid_outlet')->get();
-
-        // 1b. Ambil transaksi penjualan terakhir per produk untuk created_by & created_time
-        $latestSalesQuery = DB::table('mpos_sales_d')
-            ->join('mpos_sales_h', 'mpos_sales_d.nid_transaction', '=', 'mpos_sales_h.nid')
-            ->leftJoin('mpos_user', 'mpos_sales_h.nid_user', '=', 'mpos_user.nid')
-            ->leftJoin('muser as u_pos', 'mpos_user.nid_user', '=', 'u_pos.nid')
-            ->leftJoin('muser as u_direct', 'mpos_sales_h.nid_user', '=', 'u_direct.nid')
-            ->whereBetween('mpos_sales_h.dtransaction', [$startDateTime, $endDateTime])
-            ->where(function ($q) {
-                $q->whereIn('mpos_sales_h.cstatus', [MposSalesH::STATUS_PAID, MposSalesH::STATUS_COMPLETED])
-                    ->orWhere(function ($sub) {
-                        $sub->whereNotIn('mpos_sales_h.cstatus', [
-                            MposSalesH::STATUS_CANCELLED,
-                            MposSalesH::STATUS_DRAFT,
-                            MposSalesH::STATUS_VOID,
-                            MposSalesH::STATUS_REFUND,
-                        ])->whereNotNull('mpos_sales_h.nid_payment');
-                    });
-            });
-
-        if ($scopeOutletIds !== null) {
-            $latestSalesQuery->whereIn('mpos_sales_h.nid_outlet', $scopeOutletIds);
-        }
-
-        $latestSales = $latestSalesQuery->select(
-            'mpos_sales_d.nid_product',
-            'mpos_sales_h.dtransaction',
-            DB::raw("COALESCE(u_pos.cname, u_direct.cname, 'System') as user_name")
-        )
-            ->orderBy('mpos_sales_h.dtransaction', 'desc')
-            ->get()
+        $latestSales = $latestSalesRows
+            ->sortByDesc('dtransaction')
             ->groupBy('nid_product')
-            ->map(fn($g) => $g->first());
-
+            ->map(fn ($g) => $g->first());
         $productMovements = [];
         $ingredientMovements = [];
 

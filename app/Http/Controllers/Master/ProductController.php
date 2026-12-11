@@ -235,6 +235,9 @@ class ProductController extends Controller
 
         $this->applyProductFilters($query, $request);
 
+        // Produk gabungan yang kembar antar outlet ditampilkan satu baris (outlet pasangan tampil sebagai badge).
+        $this->hideDuplicateSharedProducts($query, $selectedOutletId, $allowedOutletIds);
+
         $products = $query->orderBy('cname')->orderBy('nid_outlet')->paginate(10)->withQueryString();
 
         $categoriesQuery = MposGrpProduct::whereIn('nid', function($q) use ($selectedOutletId, $allowedOutletIds) {
@@ -281,10 +284,106 @@ class ProductController extends Controller
 
         $satuans = MposProduct::SATUAN_LIST;
         $sharedStockOutlets = $this->resolveSharedStockOutlets($products->getCollection());
+        $duplicateOutlets = empty($selectedOutletId)
+            ? $this->resolveDuplicateOutletNames($products->getCollection(), $allowedOutletIds)
+            : [];
 
-        return view('products.index', compact('products', 'categories', 'ingredients', 'outlets', 'selectedOutletId', 'isCashierOnly', 'isSuperAdmin', 'isOutletLocked', 'allowedOutletIds', 'satuans', 'sharedStockOutlets'));
+        return view('products.index', compact('products', 'categories', 'ingredients', 'outlets', 'selectedOutletId', 'isCashierOnly', 'isSuperAdmin', 'isOutletLocked', 'allowedOutletIds', 'satuans', 'sharedStockOutlets', 'duplicateOutlets'));
     }
 
+    /**
+     * Sembunyikan produk yang punya kembaran dengan nid lebih kecil di outlet lain
+     * pada departemen yang sama (nama dan satuan sama), supaya tampil satu baris saja.
+     * Tidak berlaku saat satu outlet dipilih karena kembarannya memang di luar cakupan.
+     *
+     * @param \Illuminate\Database\Eloquent\Builder<MposProduct> $query
+     * @param array<int, int> $allowedOutletIds
+     */
+    private function hideDuplicateSharedProducts($query, mixed $selectedOutletId, array $allowedOutletIds): void
+    {
+        if (! empty($selectedOutletId)) {
+            return;
+        }
+
+        $unitSql = MposProduct::hasSatuanColumn()
+            ? "UPPER(COALESCE(NULLIF(TRIM(%s.csatuan), ''), 'PCS'))"
+            : "'PCS'";
+        $ownUnit = sprintf($unitSql, 'mpos_product');
+        $twinUnit = sprintf($unitSql, 'twin');
+
+        $scopeIds = $this->isSuperAdminUser() ? null : array_map('intval', $allowedOutletIds);
+
+        $query->whereNotExists(function ($sub) use ($ownUnit, $twinUnit, $scopeIds) {
+            $sub->select(DB::raw(1))
+                ->from('mpos_product as twin')
+                ->join('mpos_outlet as twin_outlet', 'twin_outlet.nid', '=', 'twin.nid_outlet')
+                ->where('twin.fcombo', 0)
+                ->whereRaw('twin_outlet.nid_dept = (SELECT own_outlet.nid_dept FROM mpos_outlet AS own_outlet WHERE own_outlet.nid = mpos_product.nid_outlet)')
+                ->whereColumn('twin.nid_outlet', '!=', 'mpos_product.nid_outlet')
+                ->whereColumn('twin.nid', '<', 'mpos_product.nid')
+                ->whereRaw('UPPER(TRIM(twin.cname)) = UPPER(TRIM(mpos_product.cname))')
+                ->whereRaw("{$twinUnit} = {$ownUnit}");
+
+            if ($scopeIds !== null) {
+                $sub->whereIn('twin.nid_outlet', $scopeIds);
+            }
+        });
+    }
+    /**
+     * Nama outlet lain (departemen sama) yang punya produk kembar (nama dan satuan sama) untuk tiap produk di halaman.
+     *
+     * @param \Illuminate\Support\Collection<int, MposProduct> $products
+     * @param array<int, int> $allowedOutletIds
+     * @return array<int, array<int, string>> Map product nid => nama outlet kembaran
+     */
+    private function resolveDuplicateOutletNames($products, array $allowedOutletIds): array
+    {
+        if ($products->isEmpty()) {
+            return [];
+        }
+
+        $deptByOutlet = MposOutlet::query()->whereNotNull('nid_dept')->pluck('nid_dept', 'nid');
+        $pageDeptIds = $products->map(fn ($p) => $deptByOutlet[$p->nid_outlet] ?? null)->filter()->unique();
+        if ($pageDeptIds->isEmpty()) {
+            return [];
+        }
+
+        $deptOutletIds = $deptByOutlet->filter(fn ($deptId) => $pageDeptIds->contains($deptId))->keys();
+        if (! $this->isSuperAdminUser()) {
+            $deptOutletIds = $deptOutletIds->intersect($allowedOutletIds)->values();
+        }
+
+        $upperNames = $products->map(fn ($p) => mb_strtoupper(trim((string) $p->cname)))->unique()->values();
+        $candidates = MposProduct::query()
+            ->where('fcombo', 0)
+            ->whereIn('nid_outlet', $deptOutletIds)
+            ->whereRaw('UPPER(TRIM(cname)) IN (' . $upperNames->map(fn () => '?')->implode(',') . ')', $upperNames->all())
+            ->get(MposProduct::hasSatuanColumn() ? ['nid', 'cname', 'csatuan', 'nid_outlet'] : ['nid', 'cname', 'nid_outlet']);
+
+        $outletNames = MposOutlet::query()->whereIn('nid', $deptOutletIds)->pluck('cname', 'nid');
+        $normalizeUnit = fn ($unit): string => mb_strtoupper(trim((string) ($unit ?: 'PCS')));
+
+        $result = [];
+        foreach ($products as $product) {
+            $deptId = $deptByOutlet[$product->nid_outlet] ?? null;
+            if (! $deptId) {
+                continue;
+            }
+
+            $upperName = mb_strtoupper(trim((string) $product->cname));
+            $twins = $candidates->filter(fn ($candidate) => (int) $candidate->nid_outlet !== (int) $product->nid_outlet
+                && ($deptByOutlet[$candidate->nid_outlet] ?? null) === $deptId
+                && mb_strtoupper(trim((string) $candidate->cname)) === $upperName
+                && $normalizeUnit($candidate->csatuan ?? null) === $normalizeUnit($product->csatuan ?? null));
+
+            if ($twins->isNotEmpty()) {
+                $result[$product->nid] = $twins->pluck('nid_outlet')->unique()
+                    ->map(fn ($id) => (string) ($outletNames[$id] ?? $id))->sort()->values()->all();
+            }
+        }
+
+        return $result;
+    }
     /**
      * Find, per product, the names of sibling outlets (same nid_dept) whose stock is merged with it.
      *

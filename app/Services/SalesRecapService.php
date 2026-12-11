@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
  * total transaksi, dan omset QR/EDC) beserta teks siap bagikan ke WhatsApp.
  *
  * Transaksi yang dihitung mengikuti Laporan Rincian Penjualan (VOID, REFUND, dan CANCELLED tidak dihitung),
- * dan nominal omset memakai penjualan nett (ongkos kirim tidak ikut).
+ * dan nominal omset memakai penjualan nett (ongkos kirim ikut dihitung).
  */
 class SalesRecapService
 {
