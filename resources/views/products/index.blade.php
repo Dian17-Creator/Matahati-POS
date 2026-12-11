@@ -118,6 +118,9 @@
                         <td>
                             @if($product->outlet)
                                 <span class="badge bg-light text-dark border">{{ $product->outlet->cname }}</span>
+                                @foreach($duplicateOutlets[$product->nid] ?? [] as $twinOutletName)
+                                    <span class="badge bg-light text-dark border">{{ $twinOutletName }}</span>
+                                @endforeach
                             @else
                                 <span class="text-muted">-</span>
                             @endif
