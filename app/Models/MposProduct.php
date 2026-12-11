@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -40,6 +41,7 @@ class MposProduct extends Model
 
     protected static ?bool $productTypeColumnExists = null;
     protected static ?bool $satuanColumnExists = null;
+    protected static ?bool $shareStockColumnExists = null;
 
     protected $fillable = [
         'cname',
@@ -58,11 +60,49 @@ class MposProduct extends Model
         'cstatus',
         'fcombo',
         'ftrack_stock',
+        'fshare_stock',
         'updated_by',
         'updated_at',
         'dcreated',
         'dpublish_date',
     ];
+
+    /**
+     * Cek apakah kolom fshare_stock (gabung stok antar outlet satu departemen) sudah ada di database.
+     */
+    public static function hasShareStockColumn(): bool
+    {
+        if (static::$shareStockColumnExists === null) {
+            try {
+                static::$shareStockColumnExists = \Illuminate\Support\Facades\Schema::hasColumn('mpos_product', 'fshare_stock');
+            } catch (\Throwable $e) {
+                static::$shareStockColumnExists = false;
+            }
+        }
+
+        return static::$shareStockColumnExists;
+    }
+
+    /**
+     * Batasi query ke produk yang stoknya digabung antar outlet satu departemen.
+     * Jika kolom fshare_stock belum ada, semua produk dianggap digabung (perilaku lama).
+     */
+    public function scopeSharingStock(Builder $query): Builder
+    {
+        return static::hasShareStockColumn() ? $query->where('fshare_stock', 1) : $query;
+    }
+
+    /**
+     * Apakah stok produk ini digabung dengan outlet saudara di departemen yang sama.
+     */
+    public function isSharingStock(): bool
+    {
+        if (! static::hasShareStockColumn()) {
+            return true;
+        }
+
+        return (bool) ($this->getAttribute('fshare_stock') ?? true);
+    }
 
     public static function hasProductTypeColumn(): bool
     {
@@ -100,6 +140,7 @@ class MposProduct extends Model
             'nqty' => 'integer',
             'fcombo' => 'boolean',
             'ftrack_stock' => 'boolean',
+            'fshare_stock' => 'boolean',
             'updated_at' => 'datetime',
             'dcreated' => 'datetime',
             'dpublish_date' => 'date',

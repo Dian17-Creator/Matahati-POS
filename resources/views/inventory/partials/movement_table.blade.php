@@ -66,6 +66,11 @@
                 <td class="px-3 py-3">
                     <div class="d-flex align-items-center gap-2 flex-wrap">
                         <span class="fw-semibold text-dark">{{ $p->cname }}</span>
+                        @if(!empty($p->merged_outlets))
+                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size: 0.65rem;" title="Pergerakan digabung dari: {{ implode(', ', $p->merged_outlets) }}">
+                                <i class="bi bi-link-45deg"></i> Gabungan
+                            </span>
+                        @endif
                     </div>
                 </td>
                 <td class="px-3 py-3 text-center text-secondary">

@@ -911,6 +911,25 @@ $isProfilTabActive = !$isHargaTabActive && !$isResepTabActive;
                                             </div>
                                         </div>
                                     </div>
+                                    @if(\App\Models\MposProduct::hasShareStockColumn())
+                                        <div class="col-sm-6">
+                                            <div class="info-item">
+                                                <div class="info-label">Gabung Stok Antar Outlet</div>
+                                                <div class="info-value info-display">
+                                                    @if($product->fshare_stock ?? true)
+                                                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-2 py-1">Digabung</span>
+                                                    @else
+                                                        <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2 py-1">Terpisah</span>
+                                                    @endif
+                                                </div>
+                                                <div class="form-check form-switch d-none info-input mt-1">
+                                                    <input type="hidden" name="fshare_stock" value="0">
+                                                    <input class="form-check-input" type="checkbox" role="switch" name="fshare_stock" value="1" {{ ($product->fshare_stock ?? true) ? 'checked' : '' }}>
+                                                    <label class="form-check-label small">Gabung dengan stok outlet lain (1 departemen)</label>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    @endif
                                     <div class="col-sm-6">
                                         <div class="info-item">
                                             <div class="info-label">Outlet</div>

@@ -133,6 +133,15 @@
                             @else
                                 <span class="fw-semibold">{{ $product->nqty }}</span>
                                 <span class="small text-muted d-block" style="font-size: 0.72rem;">{{ $product->csatuan ?: 'PCS' }}</span>
+                                @if(!empty($sharedStockOutlets[$product->nid]))
+                                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle mt-1" style="font-size: 0.65rem;" title="Stok digabung dengan: {{ implode(', ', $sharedStockOutlets[$product->nid]) }}">
+                                        <i class="bi bi-link-45deg"></i> Stok Gabungan
+                                    </span>
+                                @elseif(\App\Models\MposProduct::hasShareStockColumn() && !$product->fshare_stock)
+                                    <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle mt-1" style="font-size: 0.65rem;" title="Stok produk ini tidak digabung dengan outlet lain">
+                                        <i class="bi bi-slash-circle"></i> Stok Terpisah
+                                    </span>
+                                @endif
                                 @if(!empty($product->csatuan_konversi) && (float) ($product->nkonversi_qty ?? 0) > 0)
                                     <span class="badge bg-light text-secondary border mt-1" style="font-size: 0.65rem;">
                                         1 {{ $product->csatuan_konversi }} = {{ rtrim(rtrim(number_format((float) $product->nkonversi_qty, 2, '.', ''), '0'), '.') }} {{ $product->csatuan ?: 'PCS' }}
@@ -338,6 +347,13 @@
                                         <input class="form-check-input" type="checkbox" role="switch" id="ftrack_stock_{{ $product->nid }}" name="ftrack_stock" value="1" {{ (old('modal_id') == $product->nid ? old('ftrack_stock') : ($product->ftrack_stock ?? true)) ? 'checked' : '' }}>
                                         <label class="form-check-label" for="ftrack_stock_{{ $product->nid }}">Lacak Inventori?</label>
                                     </div>
+                                    @if(\App\Models\MposProduct::hasShareStockColumn())
+                                        <div class="form-check form-switch mt-2" title="Jika aktif, stok produk ini digabung dengan produk bernama sama di outlet lain dalam 1 departemen (1 gudang).">
+                                            <input type="hidden" name="fshare_stock" value="0">
+                                            <input class="form-check-input" type="checkbox" role="switch" id="fshare_stock_{{ $product->nid }}" name="fshare_stock" value="1" {{ (old('modal_id') == $product->nid ? old('fshare_stock', 1) : ($product->fshare_stock ?? true)) ? 'checked' : '' }}>
+                                            <label class="form-check-label" for="fshare_stock_{{ $product->nid }}">Gabung Stok Antar Outlet?</label>
+                                        </div>
+                                    @endif
                                     <div class="form-check form-switch mt-2">
                                         <input class="form-check-input" type="checkbox" role="switch" id="fcombo_{{ $product->nid }}" name="fcombo" value="1" {{ (old('modal_id') == $product->nid ? old('fcombo') : $product->fcombo) ? 'checked' : '' }}>
                                         <label class="form-check-label" for="fcombo_{{ $product->nid }}">Produk Kombo?</label>
@@ -521,6 +537,13 @@
                             <input class="form-check-input" type="checkbox" role="switch" id="ftrack_stock" name="ftrack_stock" value="1" {{ (old('modal_id') == 'create' ? old('ftrack_stock') : true) ? 'checked' : '' }}>
                             <label class="form-check-label" for="ftrack_stock">Lacak Inventori?</label>
                         </div>
+                        @if(\App\Models\MposProduct::hasShareStockColumn())
+                            <div class="form-check form-switch mt-2" title="Jika aktif, stok produk ini digabung dengan produk bernama sama di outlet lain dalam 1 departemen (1 gudang).">
+                                <input type="hidden" name="fshare_stock" value="0">
+                                <input class="form-check-input" type="checkbox" role="switch" id="fshare_stock" name="fshare_stock" value="1" {{ (old('modal_id') == 'create' ? old('fshare_stock', 1) : true) ? 'checked' : '' }}>
+                                <label class="form-check-label" for="fshare_stock">Gabung Stok Antar Outlet?</label>
+                            </div>
+                        @endif
                         <div class="form-check form-switch mt-2">
                             <input class="form-check-input" type="checkbox" role="switch" id="fcombo" name="fcombo" value="1" {{ old('modal_id') == 'create' && old('fcombo') ? 'checked' : '' }}>
                             <label class="form-check-label" for="fcombo">Produk Kombo?</label>

@@ -280,8 +280,65 @@ class ProductController extends Controller
             ->values();
 
         $satuans = MposProduct::SATUAN_LIST;
+        $sharedStockOutlets = $this->resolveSharedStockOutlets($products->getCollection());
 
-        return view('products.index', compact('products', 'categories', 'ingredients', 'outlets', 'selectedOutletId', 'isCashierOnly', 'isSuperAdmin', 'isOutletLocked', 'allowedOutletIds', 'satuans'));
+        return view('products.index', compact('products', 'categories', 'ingredients', 'outlets', 'selectedOutletId', 'isCashierOnly', 'isSuperAdmin', 'isOutletLocked', 'allowedOutletIds', 'satuans', 'sharedStockOutlets'));
+    }
+
+    /**
+     * Find, per product, the names of sibling outlets (same nid_dept) whose stock is merged with it.
+     *
+     * @param \Illuminate\Support\Collection<int, MposProduct> $products
+     * @return array<int, array<int, string>> Map of product nid => sibling outlet names
+     */
+    private function resolveSharedStockOutlets($products): array
+    {
+        if ($products->isEmpty()) {
+            return [];
+        }
+
+        $deptByOutlet = MposOutlet::query()
+            ->whereNotNull('nid_dept')
+            ->pluck('nid_dept', 'nid');
+
+        $pageDeptIds = $products
+            ->map(fn ($product) => $deptByOutlet[$product->nid_outlet] ?? null)
+            ->filter()
+            ->unique();
+
+        if ($pageDeptIds->isEmpty()) {
+            return [];
+        }
+
+        $deptOutletIds = $deptByOutlet->filter(fn ($deptId) => $pageDeptIds->contains($deptId))->keys();
+        $upperNames = $products->map(fn ($product) => mb_strtoupper(trim((string) $product->cname)))->unique()->values();
+
+        $candidates = MposProduct::query()
+            ->sharingStock()
+            ->whereIn('nid_outlet', $deptOutletIds)
+            ->whereRaw('UPPER(TRIM(cname)) IN (' . $upperNames->map(fn () => '?')->implode(',') . ')', $upperNames->all())
+            ->get(['nid', 'cname', 'nid_outlet']);
+
+        $outletNames = MposOutlet::query()->whereIn('nid', $deptOutletIds)->pluck('cname', 'nid');
+
+        $result = [];
+        foreach ($products as $product) {
+            $deptId = $deptByOutlet[$product->nid_outlet] ?? null;
+            if (! $deptId || ! $product->isSharingStock()) {
+                continue;
+            }
+
+            $upperName = mb_strtoupper(trim((string) $product->cname));
+            $siblings = $candidates->filter(fn ($candidate) => (int) $candidate->nid_outlet !== (int) $product->nid_outlet
+                && ($deptByOutlet[$candidate->nid_outlet] ?? null) === $deptId
+                && mb_strtoupper(trim((string) $candidate->cname)) === $upperName);
+
+            if ($siblings->isNotEmpty()) {
+                $result[$product->nid] = $siblings->pluck('nid_outlet')->unique()->map(fn ($id) => (string) ($outletNames[$id] ?? $id))->values()->all();
+            }
+        }
+
+        return $result;
     }
 
     public function show(Request $request, string $id)
@@ -388,6 +445,7 @@ class ProductController extends Controller
             'csatuan_konversi' => 'nullable|string|max:50',
             'nkonversi_qty' => 'nullable|numeric|min:0.01',
             'ftrack_stock' => 'nullable|boolean',
+            'fshare_stock' => 'nullable|boolean',
             'nid_category' => 'required|exists:mpos_grp_product,nid',
             'nprice' => 'required|numeric|min:0',
             'nprice_online' => 'nullable|numeric|min:0',
@@ -405,7 +463,7 @@ class ProductController extends Controller
             'nqty.*' => 'required_with:has_recipe|numeric|min:0.01',
         ], $messages);
 
-        $data = $request->except(['photo', 'has_recipe', 'nid_ingredient', 'nqty', 'modal_id', 'outlet_ids', 'stock_qty', 'fshow_pos', 'csatuan', 'csatuan_konversi', 'nkonversi_qty', 'ftrack_stock', 'sync_recipe']);
+        $data = $request->except(['photo', 'has_recipe', 'nid_ingredient', 'nqty', 'modal_id', 'outlet_ids', 'stock_qty', 'fshow_pos', 'csatuan', 'csatuan_konversi', 'nkonversi_qty', 'ftrack_stock', 'fshare_stock', 'sync_recipe']);
         if (MposProduct::hasProductTypeColumn()) {
             $data['cproduct_type'] = $request->input('cproduct_type', 'PRODUK');
         } else {
@@ -426,6 +484,9 @@ class ProductController extends Controller
             $data['nkonversi_qty'] = null;
         }
         $data['ftrack_stock'] = $request->has('ftrack_stock') ? 1 : 0;
+        if (MposProduct::hasShareStockColumn()) {
+            $data['fshare_stock'] = $request->has('fshare_stock') ? (int) $request->boolean('fshare_stock') : 1;
+        }
         $data['fcombo'] = $request->has('fcombo') ? 1 : 0;
         $data['nprice_online'] = $request->input('nprice_online') ?: 0.00;
         $data['nprice_buy'] = $request->input('nprice_buy') ?: 0.00;
@@ -529,6 +590,7 @@ class ProductController extends Controller
             'csatuan_konversi' => 'nullable|string|max:50',
             'nkonversi_qty' => 'nullable|numeric|min:0.01',
             'ftrack_stock' => 'nullable|boolean',
+            'fshare_stock' => 'nullable|boolean',
             'nid_category' => 'required|exists:mpos_grp_product,nid',
             'nprice' => 'required|numeric|min:0',
             'nprice_online' => 'nullable|numeric|min:0',
@@ -548,7 +610,7 @@ class ProductController extends Controller
 
         $product = MposProduct::with('recipes')->findOrFail($id);
         $shouldSyncRecipe = $request->boolean('sync_recipe');
-        $data = $request->except(['photo', 'has_recipe', 'nid_ingredient', 'nqty', 'modal_id', 'outlet_ids', 'stock_qty', 'fshow_pos', 'csatuan', 'csatuan_konversi', 'nkonversi_qty', 'ftrack_stock', 'sync_recipe']);
+        $data = $request->except(['photo', 'has_recipe', 'nid_ingredient', 'nqty', 'modal_id', 'outlet_ids', 'stock_qty', 'fshow_pos', 'csatuan', 'csatuan_konversi', 'nkonversi_qty', 'ftrack_stock', 'fshare_stock', 'sync_recipe']);
         if (MposProduct::hasProductTypeColumn()) {
             if ($request->has('cproduct_type')) {
                 $data['cproduct_type'] = $request->input('cproduct_type', 'PRODUK');
@@ -575,6 +637,9 @@ class ProductController extends Controller
             }
         }
         $data['ftrack_stock'] = $request->has('ftrack_stock') ? 1 : 0;
+        if (MposProduct::hasShareStockColumn() && $request->has('fshare_stock')) {
+            $data['fshare_stock'] = (int) $request->boolean('fshare_stock');
+        }
         $data['fcombo'] = $request->has('fcombo') ? 1 : 0;
         $data['nprice_online'] = $request->input('nprice_online') ?: 0.00;
         if ($request->has('nloyalty_point')) {

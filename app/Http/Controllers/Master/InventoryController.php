@@ -3276,6 +3276,8 @@ class InventoryController extends Controller
             $allowedOutletIds = $this->getUserAllowedOutletIds();
         }
 
+        $scopeOutletIds = $this->resolveMovementOutletScope($selectedOutletId, $isSuperAdmin, $allowedOutletIds);
+
         $startDateTime = $startDate . ' 00:00:00';
         $endDateTime = $endDate . ' 23:59:59';
         $isHistoric = ($endDateTime < Carbon::now()->format('Y-m-d H:i:s'));
@@ -3301,10 +3303,8 @@ class InventoryController extends Controller
                         });
                 });
 
-            if (!empty($selectedOutletId)) {
-                $salesAfterQuery->where('mpos_sales_h.nid_outlet', $selectedOutletId);
-            } elseif (!$isSuperAdmin) {
-                $salesAfterQuery->whereIn('mpos_sales_h.nid_outlet', $allowedOutletIds);
+            if ($scopeOutletIds !== null) {
+                $salesAfterQuery->whereIn('mpos_sales_h.nid_outlet', $scopeOutletIds);
             }
 
             $salesAfterRows = $salesAfterQuery->select(
@@ -3319,10 +3319,8 @@ class InventoryController extends Controller
                 ->where('dmutation', '>', $endDateTime)
                 ->where('cstatus', MposStockMutation::STATUS_POSTED);
 
-            if (!empty($selectedOutletId)) {
-                $mutationAfterQuery->where('nid_outlet', $selectedOutletId);
-            } elseif (!$isSuperAdmin) {
-                $mutationAfterQuery->whereIn('nid_outlet', $allowedOutletIds);
+            if ($scopeOutletIds !== null) {
+                $mutationAfterQuery->whereIn('nid_outlet', $scopeOutletIds);
             }
 
             $mutationAfterRows = $mutationAfterQuery->select(
@@ -3349,10 +3347,8 @@ class InventoryController extends Controller
                         ->whereColumn('mpos_stock_mutations.cnote', 'like', DB::raw("CONCAT('%', mpos_purchase_h.cno_purchase, '%')"));
                 });
 
-            if (!empty($selectedOutletId)) {
-                $legacyPoAfterQuery->where('mpos_purchase_h.nid_outlet', $selectedOutletId);
-            } elseif (!$isSuperAdmin) {
-                $legacyPoAfterQuery->whereIn('mpos_purchase_h.nid_outlet', $allowedOutletIds);
+            if ($scopeOutletIds !== null) {
+                $legacyPoAfterQuery->whereIn('mpos_purchase_h.nid_outlet', $scopeOutletIds);
             }
 
             $legacyPoAfterRows = $legacyPoAfterQuery->select(
@@ -3379,10 +3375,8 @@ class InventoryController extends Controller
                     });
             });
 
-        if (!empty($selectedOutletId)) {
-            $salesQuery->where('mpos_sales_h.nid_outlet', $selectedOutletId);
-        } elseif (!$isSuperAdmin) {
-            $salesQuery->whereIn('mpos_sales_h.nid_outlet', $allowedOutletIds);
+        if ($scopeOutletIds !== null) {
+            $salesQuery->whereIn('mpos_sales_h.nid_outlet', $scopeOutletIds);
         }
 
         $salesRows = $salesQuery->select(
@@ -3411,10 +3405,8 @@ class InventoryController extends Controller
                     });
             });
 
-        if (!empty($selectedOutletId)) {
-            $latestSalesQuery->where('mpos_sales_h.nid_outlet', $selectedOutletId);
-        } elseif (!$isSuperAdmin) {
-            $latestSalesQuery->whereIn('mpos_sales_h.nid_outlet', $allowedOutletIds);
+        if ($scopeOutletIds !== null) {
+            $latestSalesQuery->whereIn('mpos_sales_h.nid_outlet', $scopeOutletIds);
         }
 
         $latestSales = $latestSalesQuery->select(
@@ -3515,10 +3507,8 @@ class InventoryController extends Controller
             ->whereBetween('dmutation', [$startDateTime, $endDateTime])
             ->where('cstatus', MposStockMutation::STATUS_POSTED);
 
-        if (!empty($selectedOutletId)) {
-            $mutationQuery->where('nid_outlet', $selectedOutletId);
-        } elseif (!$isSuperAdmin) {
-            $mutationQuery->whereIn('nid_outlet', $allowedOutletIds);
+        if ($scopeOutletIds !== null) {
+            $mutationQuery->whereIn('nid_outlet', $scopeOutletIds);
         }
 
         $mutationRows = $mutationQuery->select(
@@ -3535,10 +3525,8 @@ class InventoryController extends Controller
             ->whereBetween('dmutation', [$startDateTime, $endDateTime])
             ->where('cstatus', MposStockMutation::STATUS_POSTED);
 
-        if (!empty($selectedOutletId)) {
-            $latestMutationQuery->where('nid_outlet', $selectedOutletId);
-        } elseif (!$isSuperAdmin) {
-            $latestMutationQuery->whereIn('nid_outlet', $allowedOutletIds);
+        if ($scopeOutletIds !== null) {
+            $latestMutationQuery->whereIn('nid_outlet', $scopeOutletIds);
         }
 
         $latestMutations = $latestMutationQuery->select(
@@ -3643,10 +3631,8 @@ class InventoryController extends Controller
                     ->whereColumn('mpos_stock_mutations.cnote', 'like', DB::raw("CONCAT('%', mpos_purchase_h.cno_purchase, '%')"));
             });
 
-        if (!empty($selectedOutletId)) {
-            $legacyPoQuery->where('mpos_purchase_h.nid_outlet', $selectedOutletId);
-        } elseif (!$isSuperAdmin) {
-            $legacyPoQuery->whereIn('mpos_purchase_h.nid_outlet', $allowedOutletIds);
+        if ($scopeOutletIds !== null) {
+            $legacyPoQuery->whereIn('mpos_purchase_h.nid_outlet', $scopeOutletIds);
         }
 
         $legacyPoRows = $legacyPoQuery->select(
@@ -3673,10 +3659,8 @@ class InventoryController extends Controller
                     ->whereColumn('mpos_stock_mutations.cnote', 'like', DB::raw("CONCAT('%', mpos_purchase_h.cno_purchase, '%')"));
             });
 
-        if (!empty($selectedOutletId)) {
-            $latestPoQuery->where('mpos_purchase_h.nid_outlet', $selectedOutletId);
-        } elseif (!$isSuperAdmin) {
-            $latestPoQuery->whereIn('mpos_purchase_h.nid_outlet', $allowedOutletIds);
+        if ($scopeOutletIds !== null) {
+            $latestPoQuery->whereIn('mpos_purchase_h.nid_outlet', $scopeOutletIds);
         }
 
         $latestPos = $latestPoQuery->select(
@@ -3753,10 +3737,8 @@ class InventoryController extends Controller
                     });
             });
 
-        if (!empty($selectedOutletId)) {
-            $baselineProductsQuery->where('nid_outlet', $selectedOutletId);
-        } elseif (!$isSuperAdmin) {
-            $baselineProductsQuery->whereIn('nid_outlet', $allowedOutletIds);
+        if ($scopeOutletIds !== null) {
+            $baselineProductsQuery->whereIn('nid_outlet', $scopeOutletIds);
         }
 
         foreach ($baselineProductsQuery->get() as $prod) {
@@ -3784,6 +3766,16 @@ class InventoryController extends Controller
             }
         }
 
+        // 4b. Outlet dalam 1 departemen berbagi 1 gudang: gabungkan pergerakan produk yang sama
+        $visibleOutletIds = !empty($selectedOutletId)
+            ? [(int) $selectedOutletId]
+            : ($isSuperAdmin ? null : array_map('intval', $allowedOutletIds ?? []));
+        $productMovements = $this->mergeDepartmentProductMovements($productMovements, $visibleOutletIds);
+        $ingredientMovements = $this->filterIngredientMovementsByOutlet(
+            $ingredientMovements,
+            $visibleOutletIds === null || $scopeOutletIds === null ? [] : array_values(array_diff($scopeOutletIds, $visibleOutletIds))
+        );
+
         // 5. Gabungkan seluruh item (yang memiliki pergerakan atau stok)
         $allItems = collect(array_values($productMovements))
             ->merge(array_values($ingredientMovements));
@@ -3801,20 +3793,26 @@ class InventoryController extends Controller
         $defaultTime = Carbon::now()->format('Y-m-d H:i:s');
 
         $allItems = $allItems->map(function ($item) use ($latestSales, $latestMutationByProd, $latestMutationByIng, $latestPoByProd, $latestPoByIng, $defaultUserName, $defaultTime, $isHistoric, $salesAfterRows, $mutationAfterRows, $legacyPoAfterRows) {
+            $itemIds = $item['ids'] ?? [$item['id']];
+
             if ($isHistoric) {
                 $pId = $item['id'];
                 $isIng = ($item['type'] === 'INGREDIENT');
 
                 if (!$isIng) {
-                    $salesAfter = $salesAfterRows->get($pId);
-                    $qtySalesAfter = $salesAfter ? (float) $salesAfter->total_sales_after : 0.0;
-                    $qtyRefundAfter = $salesAfter ? (float) $salesAfter->total_refund_after : 0.0;
+                    $qtySalesAfter = 0.0;
+                    $qtyRefundAfter = 0.0;
+                    foreach ($itemIds as $itemId) {
+                        $salesAfter = $salesAfterRows->get($itemId);
+                        $qtySalesAfter += $salesAfter ? (float) $salesAfter->total_sales_after : 0.0;
+                        $qtyRefundAfter += $salesAfter ? (float) $salesAfter->total_refund_after : 0.0;
+                    }
                     $netSalesAfter = $qtySalesAfter - $qtyRefundAfter;
 
-                    $mutationsAfterForProd = $mutationAfterRows->where('nid_product', $pId);
+                    $mutationsAfterForProd = $mutationAfterRows->whereIn('nid_product', $itemIds);
                     $masukAfter = (float) $mutationsAfterForProd->where('ctype', 'IN')->sum('total_qty');
                     $keluarAfter = (float) $mutationsAfterForProd->where('ctype', 'OUT')->sum('total_qty');
-                    $legacyPoInAfter = (float) $legacyPoAfterRows->where('nid_product', $pId)->sum('total_in');
+                    $legacyPoInAfter = (float) $legacyPoAfterRows->whereIn('nid_product', $itemIds)->sum('total_in');
                     $totalInAfter = $masukAfter + $legacyPoInAfter;
 
                     // Rekonstruksi sisa fisik pada akhir periode tanggal lampau
@@ -3836,9 +3834,25 @@ class InventoryController extends Controller
             }
 
             $isIng = ($item['type'] === 'INGREDIENT');
-            $latestSale = !$isIng ? $latestSales->get($item['id']) : null;
-            $latestMut = $isIng ? $latestMutationByIng->get($item['id']) : $latestMutationByProd->get($item['id']);
-            $latestPo = $isIng ? $latestPoByIng->get($item['id']) : $latestPoByProd->get($item['id']);
+            $latestSale = null;
+            $latestMut = null;
+            $latestPo = null;
+            foreach ($itemIds as $itemId) {
+                $sale = !$isIng ? $latestSales->get($itemId) : null;
+                if ($sale && (!$latestSale || $sale->dtransaction > $latestSale->dtransaction)) {
+                    $latestSale = $sale;
+                }
+
+                $mut = $isIng ? $latestMutationByIng->get($itemId) : $latestMutationByProd->get($itemId);
+                if ($mut && (!$latestMut || $mut->dmutation > $latestMut->dmutation)) {
+                    $latestMut = $mut;
+                }
+
+                $po = $isIng ? $latestPoByIng->get($itemId) : $latestPoByProd->get($itemId);
+                if ($po && (!$latestPo || $po->dreceived > $latestPo->dreceived)) {
+                    $latestPo = $po;
+                }
+            }
 
             $candidates = [];
             if ($latestSale && !empty($latestSale->dtransaction)) {
@@ -3882,6 +3896,7 @@ class InventoryController extends Controller
                 'qty_penjualan' => $item['penjualan'],
                 'qty_keluar' => $item['keluar'],
                 'qty_sisa' => $item['sisa'],
+                'merged_outlets' => $item['merged_outlets'] ?? [],
                 'created_by' => $createdBy,
                 'created_time' => $createdTime,
             ];
@@ -3893,6 +3908,228 @@ class InventoryController extends Controller
         })->sortBy('cname')->values();
 
         return $allItems;
+    }
+
+    /**
+     * Tentukan outlet yang dicakup laporan pergerakan stok.
+     * Outlet dalam 1 departemen (nid_dept) berbagi 1 gudang, sehingga outlet saudara ikut dicakup.
+     *
+     * @param array<int, int|string>|null $allowedOutletIds
+     * @return array<int, int>|null null berarti semua outlet (super admin tanpa filter)
+     */
+    protected function resolveMovementOutletScope(?string $selectedOutletId, bool $isSuperAdmin, ?array $allowedOutletIds): ?array
+    {
+        if (!empty($selectedOutletId)) {
+            $baseOutletIds = [(int) $selectedOutletId];
+        } elseif (!$isSuperAdmin) {
+            $baseOutletIds = array_map('intval', $allowedOutletIds ?? []);
+        } else {
+            return null;
+        }
+
+        $deptIds = MposOutlet::query()
+            ->whereIn('nid', $baseOutletIds)
+            ->whereNotNull('nid_dept')
+            ->pluck('nid_dept')
+            ->unique();
+
+        if ($deptIds->isEmpty()) {
+            return $baseOutletIds;
+        }
+
+        $siblingOutletIds = MposOutlet::query()
+            ->whereIn('nid_dept', $deptIds)
+            ->pluck('nid')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
+        return array_values(array_unique(array_merge($baseOutletIds, $siblingOutletIds)));
+    }
+
+    /**
+     * Buang bahan baku (ingredient lama) milik outlet saudara yang hanya ikut terambil karena cakupan departemen.
+     * Stok ingredient lama tidak disinkronkan antar outlet, jadi tidak ikut digabung.
+     *
+     * @param array<int, array<string, mixed>> $ingredientMovements
+     * @param array<int, int> $hiddenOutletIds outlet saudara yang ikut terambil tetapi tidak boleh tampil
+     * @return array<int, array<string, mixed>>
+     */
+    protected function filterIngredientMovementsByOutlet(array $ingredientMovements, array $hiddenOutletIds): array
+    {
+        if (empty($hiddenOutletIds) || empty($ingredientMovements)) {
+            return $ingredientMovements;
+        }
+
+        $outletByIngredient = MposIngredients::query()
+            ->whereIn('nid', array_keys($ingredientMovements))
+            ->pluck('nid_outlet', 'nid');
+
+        return array_filter(
+            $ingredientMovements,
+            fn ($item, $ingredientId): bool => ! in_array((int) ($outletByIngredient[$ingredientId] ?? 0), $hiddenOutletIds, true),
+            ARRAY_FILTER_USE_BOTH
+        );
+    }
+
+    /**
+     * Cari grup produk gabungan yang tidak punya pergerakan di outlet terlihat, tetapi produk pasangannya
+     * (nama sama, fshare_stock aktif, departemen sama) ada di outlet terlihat.
+     *
+     * @param array<string, array<int, array<string, mixed>>> $groups
+     * @param array<int, int>|null $visibleOutletIds
+     * @return array<string, true> Map kunci grup => true
+     */
+    protected function resolveVisibleSharedProductKeys(array $groups, ?array $visibleOutletIds): array
+    {
+        if ($visibleOutletIds === null || empty($visibleOutletIds)) {
+            return [];
+        }
+
+        $pendingKeys = [];
+        foreach ($groups as $groupKey => $entries) {
+            if (str_starts_with((string) $groupKey, 'solo|')) {
+                continue;
+            }
+
+            $hasVisibleEntry = false;
+            foreach ($entries as $entry) {
+                if (in_array((int) $entry['outlet_id'], $visibleOutletIds, true)) {
+                    $hasVisibleEntry = true;
+                    break;
+                }
+            }
+
+            if (! $hasVisibleEntry) {
+                $pendingKeys[$groupKey] = mb_strtoupper(trim((string) $entries[0]['item']['name']));
+            }
+        }
+
+        if (empty($pendingKeys)) {
+            return [];
+        }
+
+        $upperNames = array_values(array_unique($pendingKeys));
+        $deptByOutlet = MposOutlet::query()->whereIn('nid', $visibleOutletIds)->pluck('nid_dept', 'nid');
+
+        $counterparts = MposProduct::query()
+            ->sharingStock()
+            ->whereIn('nid_outlet', $visibleOutletIds)
+            ->whereRaw('UPPER(TRIM(cname)) IN (' . implode(',', array_fill(0, count($upperNames), '?')) . ')', $upperNames)
+            ->get(['nid_outlet', 'cname']);
+
+        $existingKeys = [];
+        foreach ($counterparts as $counterpart) {
+            $deptId = $deptByOutlet[$counterpart->nid_outlet] ?? null;
+            if ($deptId) {
+                $existingKeys[$deptId . '|' . mb_strtoupper(trim((string) $counterpart->cname))] = true;
+            }
+        }
+
+        $result = [];
+        foreach ($pendingKeys as $groupKey => $upperName) {
+            [$deptId] = explode('|', (string) $groupKey, 2);
+            if (isset($existingKeys[$deptId . '|' . $upperName])) {
+                $result[$groupKey] = true;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Gabungkan pergerakan produk bernama sama dari outlet yang berada dalam 1 departemen.
+     * Hanya produk dengan fshare_stock aktif yang digabung. Qty masuk/penjualan/pengembalian/keluar
+     * dijumlahkan, sisa memakai produk outlet yang terlihat (stok sudah disinkronkan antar outlet saudara).
+     * Produk outlet saudara yang tidak digabung dan di luar outlet yang terlihat dibuang.
+     *
+     * @param array<int, array<string, mixed>> $productMovements
+     * @param array<int, int>|null $visibleOutletIds null berarti semua outlet terlihat
+     * @return array<int, array<string, mixed>>
+     */
+    protected function mergeDepartmentProductMovements(array $productMovements, ?array $visibleOutletIds): array
+    {
+        if (empty($productMovements)) {
+            return [];
+        }
+
+        $productColumns = ['nid', 'cname', 'nid_outlet'];
+        if (MposProduct::hasShareStockColumn()) {
+            $productColumns[] = 'fshare_stock';
+        }
+
+        $products = MposProduct::query()
+            ->whereIn('nid', array_keys($productMovements))
+            ->get($productColumns)
+            ->keyBy('nid');
+
+        $outlets = MposOutlet::query()
+            ->whereIn('nid', $products->pluck('nid_outlet')->unique())
+            ->get(['nid', 'cname', 'nid_dept'])
+            ->keyBy('nid');
+
+        $groups = [];
+        foreach ($productMovements as $productId => $item) {
+            $product = $products->get($productId);
+            $outlet = $product ? $outlets->get($product->nid_outlet) : null;
+            $deptId = $product && $product->isSharingStock() ? $outlet?->nid_dept : null;
+
+            $groupKey = $deptId
+                ? $deptId . '|' . $item['type'] . '|' . mb_strtoupper(trim((string) $item['name']))
+                : 'solo|' . $productId;
+
+            $groups[$groupKey][] = [
+                'item' => $item,
+                'outlet_id' => $product?->nid_outlet,
+                'outlet_name' => $outlet?->cname,
+            ];
+        }
+
+        $visibleCounterpartKeys = $this->resolveVisibleSharedProductKeys($groups, $visibleOutletIds);
+
+        $merged = [];
+        foreach ($groups as $groupKey => $entries) {
+            $isSharedGroup = ! str_starts_with((string) $groupKey, 'solo|');
+
+            $primaryIndex = null;
+            foreach ($entries as $index => $entry) {
+                if ($visibleOutletIds === null || in_array((int) $entry['outlet_id'], $visibleOutletIds, true)) {
+                    $primaryIndex = $index;
+                    break;
+                }
+            }
+
+            if ($primaryIndex === null) {
+                // Pergerakan hanya ada di outlet saudara: tampilkan jika outlet terlihat punya produk pasangannya
+                if (! $isSharedGroup || ! isset($visibleCounterpartKeys[$groupKey])) {
+                    continue;
+                }
+                $primaryIndex = array_key_first($entries);
+            }
+
+            $row = $entries[$primaryIndex]['item'];
+            $row['ids'] = [];
+            $row['merged_outlets'] = [];
+
+            foreach ($entries as $index => $entry) {
+                $row['ids'][] = $entry['item']['id'];
+
+                if ($isSharedGroup && $entry['outlet_name']) {
+                    $row['merged_outlets'][] = (string) $entry['outlet_name'];
+                }
+
+                if ($index === $primaryIndex) {
+                    continue;
+                }
+
+                foreach (['masuk', 'penjualan', 'pengembalian', 'keluar'] as $field) {
+                    $row[$field] += (float) $entry['item'][$field];
+                }
+            }
+
+            $merged[$row['id']] = $row;
+        }
+
+        return $merged;
     }
 
     // =========================================================================
