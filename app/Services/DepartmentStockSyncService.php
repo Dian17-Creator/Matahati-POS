@@ -26,7 +26,7 @@ class DepartmentStockSyncService
      */
     public function syncDelta(MposProduct $product, int $delta): void
     {
-        if (self::$isSyncing || $delta === 0) {
+        if (self::$isSyncing || $delta === 0 || ! $product->isSharingStock()) {
             return;
         }
 
@@ -45,6 +45,7 @@ class DepartmentStockSyncService
 
         $applySync = function () use ($siblingOutletIds, $upperName, $delta): void {
             $siblings = MposProduct::query()
+                ->sharingStock()
                 ->whereIn('nid_outlet', $siblingOutletIds)
                 ->whereRaw('UPPER(TRIM(cname)) = ?', [$upperName])
                 ->lockForUpdate()
@@ -77,7 +78,7 @@ class DepartmentStockSyncService
      */
     public function syncOnCreate(MposProduct $product): void
     {
-        if (self::$isSyncing) {
+        if (self::$isSyncing || ! $product->isSharingStock()) {
             return;
         }
 
@@ -96,6 +97,7 @@ class DepartmentStockSyncService
         $currentQty = (int) ($product->nqty ?? 0);
 
         $sibling = MposProduct::query()
+            ->sharingStock()
             ->whereIn('nid_outlet', $siblingOutletIds)
             ->whereRaw('UPPER(TRIM(cname)) = ?', [$upperName])
             ->first();
@@ -169,6 +171,7 @@ class DepartmentStockSyncService
         }
 
         $sourceProducts = MposProduct::query()
+            ->sharingStock()
             ->where('nid_outlet', $sourceOutletId)
             ->whereNotNull('cname')
             ->where('cname', '!=', '')
@@ -187,6 +190,7 @@ class DepartmentStockSyncService
 
                     foreach ($siblingOutlets as $siblingOutlet) {
                         $targets = MposProduct::query()
+                            ->sharingStock()
                             ->where('nid_outlet', $siblingOutlet->nid)
                             ->whereRaw('UPPER(TRIM(cname)) = ?', [$upperName])
                             ->lockForUpdate()
