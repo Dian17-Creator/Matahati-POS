@@ -474,7 +474,7 @@
                         </div>
                         <div class="col px-0 d-flex flex-column">
                             <span style="font-size: 0.75rem; color: #cbd5e1;">Ongkos Kirim</span>
-                            <span class="fw-bold print-text-black" style="font-size: 0.95rem; color: #f87171;">Rp {{ number_format($summary->total_shipping ?? 0, 0, ',', '.') }}</span>
+                            <span class="fw-bold print-text-black" style="font-size: 0.95rem; color: #e2e8f0;">Rp {{ number_format($summary->total_shipping ?? 0, 0, ',', '.') }}</span>
                         </div>
                         <div class="col px-0 d-flex flex-column">
                             <span style="font-size: 0.75rem; color: #cbd5e1;">Penjualan Nett</span>
@@ -612,7 +612,7 @@
                             }
                             } else {
                             $grossSalesRow = $row->nsubtotal + ($row->nshipping_cost ?? 0);
-                            $netSalesRow = $isVoid ? 0 : max(0, $row->ngrandtotal - ($row->nshipping_cost ?? 0) - $row->total_void_refund);
+                            $netSalesRow = $isVoid ? 0 : max(0, $row->ngrandtotal - $row->total_void_refund);
 
                             if ($isVoid) {
                             $modalLabel = 'Rp 0';
