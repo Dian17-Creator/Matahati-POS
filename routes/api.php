@@ -70,6 +70,7 @@ Route::get('/shifts/{id}', [ShiftController::class, 'show']);
 // Api Transaction
 Route::get('/pos/dashboard', [PosDashboardController::class, 'dashboard']);
 Route::get('/pos/reports/product-summary', [PosReportController::class, 'productSummary']);
+Route::get('/pos/reports/daily-recap', [\App\Http\Controllers\Api\PosSalesRecapController::class, 'daily']);
 Route::get('/pos/transactions', [TransactionController::class, 'index']);
 Route::get('/pos/transactions/history', [TransactionController::class, 'index']);
 Route::get('/pos/transactions/{id}', [TransactionController::class, 'show']);
@@ -88,6 +89,7 @@ Route::post('/pos/transactions/{id}/void', [TransactionController::class, 'voidT
 Route::post('/pos/transactions/{id}/refund', [TransactionController::class, 'refundTransaction']);
 Route::post('/pos/transactions/{id}/finish', [TransactionController::class, 'markFinished']);
 Route::post('/pos/transactions/{id}/pay', [TransactionController::class, 'settlePayment']);
+Route::put('/pos/transactions/{id}/shipping', [TransactionController::class, 'updateShipping']);
 Route::post('/pos/transactions/{id}/items/void', [TransactionController::class, 'voidItems']);
 Route::post('/pos/transactions/{id}/items/refund', [TransactionController::class, 'refundItems']);
 

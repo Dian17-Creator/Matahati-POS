@@ -405,6 +405,8 @@ class TransactionController extends Controller
             'npaid' => 'nullable|numeric|min:0',
             'ctransaction_category' => 'nullable|string|in:ONLINE,OFFLINE,online,offline',
             'btax_exempt' => 'nullable|boolean',
+            'nshipping_cost' => 'nullable|numeric|min:0',
+            'ccourier' => 'nullable|string|max:50',
 
             'cnote' => 'nullable|string|max:1000',
             'cremark' => 'nullable|string|max:255',
@@ -552,6 +554,15 @@ class TransactionController extends Controller
                 }
             }
         }
+
+        $nshippingCost = round((float) ($validated['nshipping_cost'] ?? 0), 2);
+        if ($nshippingCost > 0 && (empty($customerId) || ! \App\Models\MposCust::whereKey($customerId)->exists())) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Ongkos kirim hanya dapat diisi jika transaksi memiliki pelanggan.',
+            ], 422);
+        }
+        $ccourier = $nshippingCost > 0 ? ($validated['ccourier'] ?? null) : null;
 
         $category = $this->resolveCategoryFromRequest($request, $validated['cordertype']);
         [$headerModelClass, $detailModelClass] = $this->modelClassesForCategory($category);
@@ -783,6 +794,9 @@ class TransactionController extends Controller
                 $ngrandtotal = max(0.0, $ndpp + $ntax);
             }
 
+            // Ongkos kirim ditambahkan setelah pajak (tidak kena pajak) dan tidak masuk net sales / laba.
+            $ngrandtotal += $nshippingCost;
+
             $npaid = (float) ($validated['npaid'] ?? 0);
             $reqStatus = $validated['cstatus'] ?? null;
 
@@ -900,6 +914,8 @@ class TransactionController extends Controller
                     'nsubtotal' => $nsubtotal,
                     'ndiscount' => $ndiscount,
                     'ntax' => $ntax,
+                    'nshipping_cost' => $nshippingCost,
+                    'ccourier' => $ccourier,
                     'ngrandtotal' => $ngrandtotal,
                     'npaid' => $npaid,
                     'ndp_amount' => $ndpAmount,
@@ -951,6 +967,8 @@ class TransactionController extends Controller
                     'nsubtotal' => $nsubtotal,
                     'ndiscount' => $ndiscount,
                     'ntax' => $ntax,
+                    'nshipping_cost' => $nshippingCost,
+                    'ccourier' => $ccourier,
                     'ngrandtotal' => $ngrandtotal,
                     'npaid' => $npaid,
                     'ndp_amount' => $ndpAmount,
@@ -1820,6 +1838,88 @@ class TransactionController extends Controller
                 $transaction->crefund_note = 'Fully refunded by item-level actions';
                 $transaction->save();
             }
+        }
+    }
+
+    /**
+     * Ubah ongkos kirim pada transaksi yang belum lunas (DRAFT / PENDING).
+     * Total transaksi dihitung ulang: ngrandtotal lama dikurangi ongkir lama, ditambah ongkir baru.
+     */
+    public function updateShipping(Request $request, string $id)
+    {
+        $validated = $request->validate([
+            'nshipping_cost' => 'required|numeric|min:0',
+            'ccourier' => 'nullable|string|max:50',
+        ]);
+
+        DB::beginTransaction();
+        try {
+            $category = $request->input('ctransaction_category') ?? $request->input('category');
+            $transaction = $this->findTransactionByIdOrNo($id, $category, [], true);
+
+            if (! $transaction || $transaction->nid_parent_transaction !== null) {
+                DB::rollBack();
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Transaksi tidak ditemukan.',
+                ], 404);
+            }
+
+            if (! in_array($transaction->cstatus, [MposSalesH::STATUS_DRAFT, MposSalesH::STATUS_PENDING], true)) {
+                DB::rollBack();
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Ongkos kirim tidak dapat diubah karena transaksi sudah diproses (status: '.$transaction->cstatus.').',
+                ], 422);
+            }
+
+            $newShippingCost = round((float) $validated['nshipping_cost'], 2);
+
+            if ($newShippingCost > 0 && (empty($transaction->nid_customer) || ! \App\Models\MposCust::whereKey($transaction->nid_customer)->exists())) {
+                DB::rollBack();
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Ongkos kirim hanya dapat diisi jika transaksi memiliki pelanggan.',
+                ], 422);
+            }
+
+            $oldShippingCost = (float) $transaction->nshipping_cost;
+            $newGrandTotal = max(0.0, (float) $transaction->ngrandtotal - $oldShippingCost + $newShippingCost);
+            $alreadyPaid = (float) $transaction->ndp_amount > 0 ? (float) $transaction->ndp_amount : (float) $transaction->npaid;
+
+            $transaction->update([
+                'nshipping_cost' => $newShippingCost,
+                'ccourier' => $newShippingCost > 0 ? ($validated['ccourier'] ?? $transaction->ccourier) : null,
+                'ngrandtotal' => $newGrandTotal,
+                'nremaining_amount' => max(0.0, $newGrandTotal - $alreadyPaid),
+            ]);
+
+            DB::commit();
+
+            $transaction->load(['details.product.comboItems.product', 'payment', 'paymentDual', 'outlet', 'posUser.user']);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Ongkos kirim berhasil diperbarui',
+                'data' => [
+                    'transaction' => $transaction,
+                    'details' => $transaction->details,
+                ],
+            ], 200);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            Log::error('Gagal memperbarui ongkos kirim: '.$e->getMessage(), [
+                'exception' => $e,
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Terjadi kesalahan saat memperbarui ongkos kirim.',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+            ], 500);
         }
     }
 

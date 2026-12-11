@@ -79,7 +79,7 @@ class SalesDetailReportService
         $validSortCols = [
             'dtransaction', 'cnotransaction', 'payment_name', 'display_status',
             'cashier_name', 'final_customer_name', 'gross_sales', 'total_void_refund',
-            'ndiscount', 'ntax', 'nservice_charge', 'nrounding', 'net_sales',
+            'ndiscount', 'ntax', 'nservice_charge', 'nrounding', 'nshipping_cost', 'net_sales',
             'total_cost', 'laba', 'nvisitor',
         ];
         $orderCol = in_array($sortCol, $validSortCols, true) ? $sortCol : 'dtransaction';
@@ -171,7 +171,7 @@ class SalesDetailReportService
         $grossSalesSql = "{$headerTable}.nsubtotal";
         $netSalesSql = $this->buildNetSalesSql($headerTable);
         $totalCostSql = "CASE WHEN {$headerTable}.csource = 'OLSERA' THEN CASE WHEN {$headerTable}.ntotal_cost IS NOT NULL THEN {$headerTable}.ntotal_cost ELSE 0 END WHEN {$headerTable}.cstatus IN ('VOID', 'CANCELLED', 'REFUND') THEN 0 WHEN GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0)) >= {$headerTable}.ngrandtotal THEN 0 WHEN items.min_cost >= 0 THEN items.total_cost ELSE 0 END";
-        $labaSql = "CASE WHEN {$headerTable}.csource = 'OLSERA' THEN COALESCE({$headerTable}.ntotal_profit, 0) WHEN {$headerTable}.cstatus IN ('VOID', 'CANCELLED', 'REFUND') OR (COALESCE(rev.reversal_amount, 0) >= {$headerTable}.ngrandtotal AND {$headerTable}.ngrandtotal > 0) THEN 0 ELSE GREATEST(0, {$headerTable}.ngrandtotal - GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0))) - (CASE WHEN items.min_cost >= 0 THEN items.total_cost ELSE 0 END) END";
+        $labaSql = "CASE WHEN {$headerTable}.csource = 'OLSERA' THEN COALESCE({$headerTable}.ntotal_profit, 0) WHEN {$headerTable}.cstatus IN ('VOID', 'CANCELLED', 'REFUND') OR (COALESCE(rev.reversal_amount, 0) >= {$headerTable}.ngrandtotal AND {$headerTable}.ngrandtotal > 0) THEN 0 ELSE GREATEST(0, {$headerTable}.ngrandtotal - COALESCE({$headerTable}.nshipping_cost, 0) - GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0))) - (CASE WHEN items.min_cost >= 0 THEN items.total_cost ELSE 0 END) END";
 
         return $query->select(
             "{$headerTable}.nid",
@@ -183,6 +183,7 @@ class SalesDetailReportService
             "{$headerTable}.ngrandtotal",
             "{$headerTable}.nservice_charge",
             "{$headerTable}.nrounding",
+            "{$headerTable}.nshipping_cost",
             "{$headerTable}.nvisitor",
             "{$headerTable}.cnote",
             "{$headerTable}.cstatus",
@@ -245,6 +246,7 @@ class SalesDetailReportService
                 DB::raw('COALESCE(SUM(total_tax), 0) as total_tax'),
                 DB::raw('COALESCE(SUM(total_service), 0) as total_service'),
                 DB::raw('COALESCE(SUM(total_rounding), 0) as total_rounding'),
+                DB::raw('COALESCE(SUM(total_shipping), 0) as total_shipping'),
                 DB::raw('COALESCE(SUM(total_visitor), 0) as total_visitor'),
                 DB::raw('COALESCE(SUM(valid_total_cost), 0) as valid_total_cost'),
                 DB::raw('COALESCE(SUM(invalid_cost_count), 0) as invalid_cost_count'),
@@ -352,6 +354,7 @@ class SalesDetailReportService
             DB::raw("{$headerTable}.ntax as total_tax"),
             DB::raw("{$headerTable}.nservice_charge as total_service"),
             DB::raw("{$headerTable}.nrounding as total_rounding"),
+            DB::raw("COALESCE({$headerTable}.nshipping_cost, 0) as total_shipping"),
             DB::raw("{$headerTable}.nvisitor as total_visitor"),
             DB::raw("CASE 
                 WHEN {$headerTable}.csource = 'OLSERA' THEN 
@@ -373,7 +376,7 @@ class SalesDetailReportService
                 WHEN {$headerTable}.cstatus IN ('VOID', 'CANCELLED', 'REFUND') THEN 0
                 WHEN GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0)) >= {$headerTable}.ngrandtotal THEN 0
                 WHEN items.min_cost >= 0 THEN 
-                    ({$headerTable}.ngrandtotal - GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0)) - COALESCE(items.total_cost, 0))
+                    ({$headerTable}.ngrandtotal - COALESCE({$headerTable}.nshipping_cost, 0) - GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0)) - COALESCE(items.total_cost, 0))
                 ELSE 0 
             END as valid_total_laba"),
             DB::raw("CASE 
@@ -393,7 +396,7 @@ class SalesDetailReportService
             WHEN {$headerTable}.csource = 'OLSERA' THEN {$headerTable}.ngrandtotal
             WHEN {$headerTable}.cstatus IN ('VOID', 'CANCELLED', 'REFUND')
                 OR (COALESCE(rev.reversal_amount, 0) >= {$headerTable}.ngrandtotal AND {$headerTable}.ngrandtotal > 0) THEN 0
-            ELSE GREATEST(0, {$headerTable}.ngrandtotal - GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0)))
+            ELSE GREATEST(0, {$headerTable}.ngrandtotal - COALESCE({$headerTable}.nshipping_cost, 0) - GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0)))
         END";
     }
 }

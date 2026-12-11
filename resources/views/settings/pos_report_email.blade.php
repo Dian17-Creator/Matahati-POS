@@ -96,13 +96,13 @@
 
                             <div id="scope-note-department" class="alert alert-info py-2 small mt-3 mb-0 {{ $isDepartmentScope ? '' : 'd-none' }}">
                                 <i class="bi bi-info-circle me-1"></i>
-                                Pengaturan penerima dan status di bawah ini berlaku untuk <strong>seluruh outlet</strong>
-                                di departemen {{ $departmentName }}. Selama mode ini dipakai, outlet di departemen tersebut
-                                tidak mengirim email sendiri-sendiri.
+                                Pengaturan penerima dan status di bawah ini berlaku untuk email gabungan <strong>seluruh outlet</strong>
+                                di departemen {{ $departmentName }}. Penerima ini terpisah dari penerima Per Outlet:
+                                masing-masing diatur dan dikirim sendiri-sendiri.
                             </div>
                             <div id="scope-note-outlet" class="text-muted small mt-3 {{ $isDepartmentScope ? 'd-none' : '' }}">
-                                Pengaturan di bawah ini hanya berlaku untuk outlet <strong>{{ $selectedOutlet?->cname }}</strong>.
-                                Memilih mode ini lalu menyimpan akan menghentikan pengiriman gabungan departemen.
+                                Pengaturan di bawah ini hanya berlaku untuk outlet <strong>{{ $selectedOutlet?->cname }}</strong>
+                                dan terpisah dari email gabungan departemen.
                             </div>
                         </div>
 
@@ -199,8 +199,6 @@ document.addEventListener('DOMContentLoaded', function () {
     const unsavedHint = document.getElementById('unsaved-hint');
     const toggle = document.getElementById('bactive');
     const label = document.getElementById('label-bactive');
-    const noteDepartment = document.getElementById('scope-note-department');
-    const noteOutlet = document.getElementById('scope-note-outlet');
 
     function refreshEmptyHint() {
         emptyHint.classList.toggle('d-none', chips.querySelectorAll('.recipient-chip').length > 0);
@@ -218,11 +216,20 @@ document.addEventListener('DOMContentLoaded', function () {
         label.textContent = this.checked ? 'Ya' : 'Tidak';
     });
 
+    // Penerima Per Outlet dan Per Departemen disimpan terpisah, jadi berpindah mode memuat data mode tujuan.
+    const currentScope = '{{ $scope }}';
+    const reportEmailUrl = '{{ route('settings.pos.report-email') }}';
     document.querySelectorAll('input[name="cscope"]').forEach(function (radio) {
         radio.addEventListener('change', function () {
-            const isDepartment = this.value === '{{ \App\Models\MposReportEmailSetting::SCOPE_DEPARTMENT }}';
-            noteDepartment.classList.toggle('d-none', !isDepartment);
-            noteOutlet.classList.toggle('d-none', isDepartment);
+            const hasUnsavedChanges = !unsavedHint.classList.contains('d-none')
+                || document.getElementById('new_emails').value.trim() !== '';
+
+            if (hasUnsavedChanges && !confirm('Perubahan yang belum disimpan akan hilang. Lanjutkan berpindah mode?')) {
+                document.querySelector('input[name="cscope"][value="' + currentScope + '"]').checked = true;
+                return;
+            }
+
+            window.location.href = reportEmailUrl + '?scope=' + encodeURIComponent(this.value.toLowerCase());
         });
     });
 });

@@ -1,10 +1,10 @@
 <table>
     <thead>
         <tr>
-            <th colspan="{{ ($showOutlet ?? false) ? 20 : 19 }}" style="font-size: 14pt; font-weight: bold; text-align: center;">LAPORAN RINCIAN PENJUALAN</th>
+            <th colspan="{{ ($showOutlet ?? false) ? 21 : 20 }}" style="font-size: 14pt; font-weight: bold; text-align: center;">LAPORAN RINCIAN PENJUALAN</th>
         </tr>
         <tr>
-            <th colspan="{{ ($showOutlet ?? false) ? 20 : 19 }}" style="text-align: center;">Periode: {{ \Carbon\Carbon::parse($startDate)->format('d M Y') }} - {{ \Carbon\Carbon::parse($endDate)->format('d M Y') }} | Outlet: {{ $outletName }}</th>
+            <th colspan="{{ ($showOutlet ?? false) ? 21 : 20 }}" style="text-align: center;">Periode: {{ \Carbon\Carbon::parse($startDate)->format('d M Y') }} - {{ \Carbon\Carbon::parse($endDate)->format('d M Y') }} | Outlet: {{ $outletName }}</th>
         </tr>
         <tr>
             <th>Tanggal Transaksi</th>
@@ -20,6 +20,7 @@
             <th>Pajak</th>
             <th>Service</th>
             <th>Pembulatan</th>
+            <th>Pengiriman</th>
             <th>Penjualan Nett</th>
             <th>Modal</th>
             <th>Laba</th>
@@ -45,9 +46,9 @@
                     $modalValue = $row->ntotal_cost !== null ? (float) $row->ntotal_cost : 0;
                     $labaValue = $row->ntotal_profit !== null ? (float) $row->ntotal_profit : 0;
                 } else {
-                    $grossSalesRow = (float) $row->nsubtotal;
+                    $grossSalesRow = (float) $row->nsubtotal + (float) ($row->nshipping_cost ?? 0);
                     $voidRefundRow = (float) $row->total_void_refund;
-                    $netSalesRow = $isVoid ? 0 : max(0, (float) $row->ngrandtotal - $voidRefundRow);
+                    $netSalesRow = $isVoid ? 0 : max(0, (float) $row->ngrandtotal - (float) ($row->nshipping_cost ?? 0) - $voidRefundRow);
 
                     if ($isVoid) {
                         $modalValue = 0;
@@ -90,6 +91,7 @@
                 <td>{{ (float) $row->ntax }}</td>
                 <td>{{ (float) $row->nservice_charge }}</td>
                 <td>{{ (float) $row->nrounding }}</td>
+                <td>{{ (float) ($row->nshipping_cost ?? 0) }}</td>
                 <td>{{ $netSalesRow }}</td>
                 <td>{{ $modalValue }}</td>
                 <td>{{ $labaValue }}</td>
@@ -105,12 +107,13 @@
     <tfoot>
         <tr>
             <td colspan="7" style="font-weight: bold; text-align: right;">GRAND TOTAL</td>
-            <td style="font-weight: bold;">{{ (float) ($summary->gross_sales ?? 0) }}</td>
+            <td style="font-weight: bold;">{{ (float) (($summary->gross_sales ?? 0) + ($summary->total_shipping ?? 0)) }}</td>
             <td style="font-weight: bold;">{{ (float) ($summary->total_void_refund ?? 0) }}</td>
             <td style="font-weight: bold;">{{ (float) ($summary->total_discount ?? 0) }}</td>
             <td style="font-weight: bold;">{{ (float) ($summary->total_tax ?? 0) }}</td>
             <td style="font-weight: bold;">{{ (float) ($summary->total_service ?? 0) }}</td>
             <td style="font-weight: bold;">{{ (float) ($summary->total_rounding ?? 0) }}</td>
+            <td style="font-weight: bold;">{{ (float) ($summary->total_shipping ?? 0) }}</td>
             <td style="font-weight: bold;">{{ (float) ($summary->net_sales ?? 0) }}</td>
             <td style="font-weight: bold;">{{ (float) ($summary->valid_total_cost ?? 0) }}</td>
             <td style="font-weight: bold;">{{ (float) ($summary->valid_total_laba ?? 0) }}</td>

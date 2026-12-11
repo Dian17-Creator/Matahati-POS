@@ -53,8 +53,9 @@ class SalesDetailEmailReportService
     }
 
     /**
-     * Susun unit laporan dari pengaturan. Departemen yang memakai mode gabungan
-     * menggantikan pengaturan per outlet milik outlet-outletnya.
+     * Susun unit laporan dari pengaturan. Pengaturan departemen (gabungan) dan pengaturan
+     * per outlet berdiri sendiri: masing-masing punya penerima sendiri dan keduanya
+     * dikirim terpisah bila aktif.
      *
      * @return array<int, array{title: string, outlets: Collection<int, MposOutlet>, recipients: array<int, string>}>
      */
@@ -63,7 +64,6 @@ class SalesDetailEmailReportService
         $settings = MposReportEmailSetting::with(['outlet', 'department'])->get();
 
         $departmentRows = $settings->where('cscope', MposReportEmailSetting::SCOPE_DEPARTMENT);
-        $mergedDepartmentIds = $departmentRows->pluck('nid_dept')->map(fn ($id): int => (int) $id)->all();
 
         $units = [];
 
@@ -86,7 +86,7 @@ class SalesDetailEmailReportService
             $outlet = $row->outlet;
             $recipients = $row->recipientList();
 
-            if ($outlet === null || $recipients === [] || in_array((int) $outlet->nid_dept, $mergedDepartmentIds, true)) {
+            if ($outlet === null || $recipients === []) {
                 continue;
             }
 

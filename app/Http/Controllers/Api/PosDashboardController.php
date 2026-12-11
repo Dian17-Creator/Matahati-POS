@@ -53,7 +53,12 @@ class PosDashboardController extends Controller
             $salesQuery->where('nid_outlet', $nidOutlet);
         }
 
-        $totalSales = max(0, (float) $salesQuery->sum('ngrandtotal'));
+        // Ongkos kirim bukan pendapatan: dikeluarkan dari penjualan bersih (hanya transaksi PAID/COMPLETED asli).
+        $totalShipping = (float) (clone $salesQuery)
+            ->whereIn('cstatus', [MposSalesH::STATUS_PAID, MposSalesH::STATUS_COMPLETED])
+            ->whereNull('nid_parent_transaction')
+            ->sum('nshipping_cost');
+        $totalSales = max(0, (float) $salesQuery->sum('ngrandtotal') - $totalShipping);
 
         // 2. Total Pembatalan / Refund (Besaran Reversal Baru + Transaksi Void Lama)
         $refundQuery = $headerModelClass::whereIn('cstatus', [
@@ -86,7 +91,7 @@ class PosDashboardController extends Controller
         }
 
         $dailyNet = $dailySalesQuery
-            ->selectRaw('DATE(COALESCE(dpayment_date, dtransaction)) as date, SUM(ngrandtotal) as net_total')
+            ->selectRaw('DATE(COALESCE(dpayment_date, dtransaction)) as date, SUM(ngrandtotal - CASE WHEN cstatus IN (\'PAID\', \'COMPLETED\') AND nid_parent_transaction IS NULL THEN COALESCE(nshipping_cost, 0) ELSE 0 END) as net_total')
             ->groupByRaw('DATE(COALESCE(dpayment_date, dtransaction))')
             ->pluck('net_total', 'date');
 
