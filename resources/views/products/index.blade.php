@@ -117,10 +117,12 @@
                         <td>{{ $product->category->cname ?? '-' }}</td>
                         <td>
                             @if($product->outlet)
-                                <span class="badge bg-light text-dark border">{{ $product->outlet->cname }}</span>
-                                @foreach($duplicateOutlets[$product->nid] ?? [] as $twinOutletName)
-                                    <span class="badge bg-light text-dark border">{{ $twinOutletName }}</span>
-                                @endforeach
+                                <div class="d-flex flex-column align-items-start gap-1">
+                                    <span class="badge bg-light text-dark border">{{ $product->outlet->cname }}</span>
+                                    @foreach($duplicateOutlets[$product->nid] ?? [] as $twinOutletName)
+                                        <span class="badge bg-light text-dark border">{{ $twinOutletName }}</span>
+                                    @endforeach
+                                </div>
                             @else
                                 <span class="text-muted">-</span>
                             @endif
