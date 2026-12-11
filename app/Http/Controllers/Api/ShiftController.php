@@ -527,7 +527,8 @@ class ShiftController extends Controller
                 ->sum('ngrandtotal'));
         }, $category);
 
-        // Ongkos kirim bukan pendapatan: tetap masuk kas (uang diterima), tapi dikeluarkan dari penjualan nett.
+        // Ongkos kirim dikirim apa adanya sebagai informasi (total_shipping). Ongkir sudah termasuk dalam ngrandtotal
+        // dan ikut penjualan nett, jadi klien tidak perlu mengurangkannya lagi.
         // Hanya transaksi PAID/COMPLETED; ongkir transaksi VOID/CANCELLED sudah ikut terhapus lewat total_cancellation.
         $totalShipping = $this->sumAcrossSalesTables($shiftId, function ($modelClass) use ($shiftId): float {
             return (float) $modelClass::where('nid_shift', $shiftId)

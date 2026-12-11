@@ -48,7 +48,7 @@
                 } else {
                     $grossSalesRow = (float) $row->nsubtotal + (float) ($row->nshipping_cost ?? 0);
                     $voidRefundRow = (float) $row->total_void_refund;
-                    $netSalesRow = $isVoid ? 0 : max(0, (float) $row->ngrandtotal - (float) ($row->nshipping_cost ?? 0) - $voidRefundRow);
+                    $netSalesRow = $isVoid ? 0 : max(0, (float) $row->ngrandtotal - $voidRefundRow);
 
                     if ($isVoid) {
                         $modalValue = 0;

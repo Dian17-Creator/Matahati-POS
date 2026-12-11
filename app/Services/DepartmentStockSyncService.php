@@ -43,11 +43,11 @@ class DepartmentStockSyncService
 
         $upperName = mb_strtoupper($productName);
 
-        $applySync = function () use ($siblingOutletIds, $upperName, $delta): void {
-            $siblings = MposProduct::query()
-                ->sharingStock()
+        $unit = $product->csatuan ?? null;
+
+        $applySync = function () use ($siblingOutletIds, $upperName, $unit, $delta): void {
+            $siblings = $this->matchingProductsQuery($upperName, $unit)
                 ->whereIn('nid_outlet', $siblingOutletIds)
-                ->whereRaw('UPPER(TRIM(cname)) = ?', [$upperName])
                 ->lockForUpdate()
                 ->get();
 
@@ -96,10 +96,8 @@ class DepartmentStockSyncService
         $upperName = mb_strtoupper($productName);
         $currentQty = (int) ($product->nqty ?? 0);
 
-        $sibling = MposProduct::query()
-            ->sharingStock()
+        $sibling = $this->matchingProductsQuery($upperName, $product->csatuan ?? null)
             ->whereIn('nid_outlet', $siblingOutletIds)
-            ->whereRaw('UPPER(TRIM(cname)) = ?', [$upperName])
             ->first();
 
         if (! $sibling) {
@@ -189,10 +187,8 @@ class DepartmentStockSyncService
                     $sourceQty = (int) ($sourceProduct->nqty ?? 0);
 
                     foreach ($siblingOutlets as $siblingOutlet) {
-                        $targets = MposProduct::query()
-                            ->sharingStock()
+                        $targets = $this->matchingProductsQuery($upperName, $sourceProduct->csatuan ?? null)
                             ->where('nid_outlet', $siblingOutlet->nid)
-                            ->whereRaw('UPPER(TRIM(cname)) = ?', [$upperName])
                             ->lockForUpdate()
                             ->get();
 
@@ -229,6 +225,24 @@ class DepartmentStockSyncService
             'already_synced' => $alreadySynced,
             'missing_in_siblings' => $missingInSiblings,
         ];
+    }
+
+    /**
+     * Query produk gabungan dengan nama dan satuan yang sama (nama sama tetapi satuan beda dianggap produk berbeda).
+     *
+     * @return \Illuminate\Database\Eloquent\Builder<MposProduct>
+     */
+    private function matchingProductsQuery(string $upperName, ?string $unit): \Illuminate\Database\Eloquent\Builder
+    {
+        $query = MposProduct::query()
+            ->sharingStock()
+            ->whereRaw('UPPER(TRIM(cname)) = ?', [$upperName]);
+
+        if (MposProduct::hasSatuanColumn()) {
+            $query->whereRaw("UPPER(TRIM(COALESCE(csatuan, 'PCS'))) = ?", [mb_strtoupper(trim($unit ?: 'PCS'))]);
+        }
+
+        return $query;
     }
 
     /**

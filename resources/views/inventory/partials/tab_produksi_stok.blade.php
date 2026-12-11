@@ -168,6 +168,9 @@
                     </a>
                     <div class="text-muted mt-1" style="font-size: 0.78rem;">
                         {{ $prod->outlet?->cname ?: 'Outlet #' . $prod->nid_outlet }} &bull; {{ $prod->products_count }} Hasil Jadi &bull; {{ $prod->materials_count }} Bahan
+                        @if(!empty($selectedOutletId) && (string) $prod->nid_outlet !== (string) $selectedOutletId)
+                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-1" style="font-size: 0.65rem;" title="Dokumen diinput di outlet saudara yang berbagi gudang"><i class="bi bi-link-45deg"></i> Gudang bersama</span>
+                        @endif
                     </div>
                 </td>
                 <td class="px-3 py-3 text-center">

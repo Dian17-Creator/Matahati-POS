@@ -317,9 +317,10 @@ class ProductController extends Controller
             ->sharingStock()
             ->whereIn('nid_outlet', $deptOutletIds)
             ->whereRaw('UPPER(TRIM(cname)) IN (' . $upperNames->map(fn () => '?')->implode(',') . ')', $upperNames->all())
-            ->get(['nid', 'cname', 'nid_outlet']);
+            ->get(MposProduct::hasSatuanColumn() ? ['nid', 'cname', 'csatuan', 'nid_outlet'] : ['nid', 'cname', 'nid_outlet']);
 
         $outletNames = MposOutlet::query()->whereIn('nid', $deptOutletIds)->pluck('cname', 'nid');
+        $normalizeUnit = fn ($unit): string => mb_strtoupper(trim((string) ($unit ?: 'PCS')));
 
         $result = [];
         foreach ($products as $product) {
@@ -331,7 +332,8 @@ class ProductController extends Controller
             $upperName = mb_strtoupper(trim((string) $product->cname));
             $siblings = $candidates->filter(fn ($candidate) => (int) $candidate->nid_outlet !== (int) $product->nid_outlet
                 && ($deptByOutlet[$candidate->nid_outlet] ?? null) === $deptId
-                && mb_strtoupper(trim((string) $candidate->cname)) === $upperName);
+                && mb_strtoupper(trim((string) $candidate->cname)) === $upperName
+                && $normalizeUnit($candidate->csatuan ?? null) === $normalizeUnit($product->csatuan ?? null));
 
             if ($siblings->isNotEmpty()) {
                 $result[$product->nid] = $siblings->pluck('nid_outlet')->unique()->map(fn ($id) => (string) ($outletNames[$id] ?? $id))->values()->all();

@@ -794,7 +794,7 @@ class TransactionController extends Controller
                 $ngrandtotal = max(0.0, $ndpp + $ntax);
             }
 
-            // Ongkos kirim ditambahkan setelah pajak (tidak kena pajak) dan tidak masuk net sales / laba.
+            // Ongkos kirim ditambahkan setelah pajak (tidak kena pajak), ikut penjualan nett, dan tidak memengaruhi laba.
             $ngrandtotal += $nshippingCost;
 
             $npaid = (float) ($validated['npaid'] ?? 0);

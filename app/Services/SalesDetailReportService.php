@@ -389,6 +389,7 @@ class SalesDetailReportService
 
     /**
      * Build SQL expression for net sales matching the report table column.
+     * Ongkos kirim ikut dalam penjualan nett (nett = total transaksi dikurangi void/refund). Laba tidak dipengaruhi ongkir.
      */
     private function buildNetSalesSql(string $headerTable): string
     {
@@ -396,7 +397,7 @@ class SalesDetailReportService
             WHEN {$headerTable}.csource = 'OLSERA' THEN {$headerTable}.ngrandtotal
             WHEN {$headerTable}.cstatus IN ('VOID', 'CANCELLED', 'REFUND')
                 OR (COALESCE(rev.reversal_amount, 0) >= {$headerTable}.ngrandtotal AND {$headerTable}.ngrandtotal > 0) THEN 0
-            ELSE GREATEST(0, {$headerTable}.ngrandtotal - COALESCE({$headerTable}.nshipping_cost, 0) - GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0)))
+            ELSE GREATEST(0, {$headerTable}.ngrandtotal - GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0)))
         END";
     }
 }

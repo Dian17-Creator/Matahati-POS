@@ -215,6 +215,13 @@
                             <a href="{{ route('inventory.stock-in.show', $item->cno_stock_in) }}" class="fw-semibold text-primary text-decoration-none">
                                 {{ $item->cno_stock_in }}
                             </a>
+                            @if(!empty($selectedOutletId) && (string) $item->nid_outlet !== (string) $selectedOutletId)
+                                <div class="mt-1">
+                                    <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size: 0.65rem;" title="Dokumen diinput di outlet saudara yang berbagi gudang">
+                                        <i class="bi bi-link-45deg"></i> Gudang bersama
+                                    </span>
+                                </div>
+                            @endif
                         </td>
                         <td class="px-3 py-3 text-muted small">
                             @if(!empty($item->targetOutlet))

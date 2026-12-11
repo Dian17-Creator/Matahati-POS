@@ -124,7 +124,7 @@ class InventoryController extends Controller
             $stockInQuery = MposStockMutation::where('ctype', MposStockMutation::TYPE_IN);
 
             if (!empty($selectedOutletId)) {
-                $stockInQuery->where('nid_outlet', $selectedOutletId);
+                $this->scopeMutationsToSharedOutlets($stockInQuery, (string) $selectedOutletId);
             } elseif (!$isSuperAdmin) {
                 $stockInQuery->whereIn('nid_outlet', $allowedOutletIds);
             }
@@ -211,8 +211,9 @@ class InventoryController extends Controller
             $stockOutQuery = MposStockMutation::where('ctype', MposStockMutation::TYPE_OUT);
 
             // Stok keluar HANYA muncul di outlet pengirim/asal (nid_outlet), bukan di outlet tujuan!
+            // Pengecualian: dokumen produk gabungan dari outlet saudara (1 departemen) ikut tampil.
             if (!empty($selectedOutletId)) {
-                $stockOutQuery->where('nid_outlet', $selectedOutletId);
+                $this->scopeMutationsToSharedOutlets($stockOutQuery, (string) $selectedOutletId);
             } elseif (!$isSuperAdmin) {
                 $stockOutQuery->whereIn('nid_outlet', $allowedOutletIds);
             }
@@ -284,7 +285,14 @@ class InventoryController extends Controller
             $productionQuery = MposProductionH::with(['outlet', 'user'])->withCount(['products', 'materials']);
 
             if (!empty($selectedOutletId)) {
-                $productionQuery->where('nid_outlet', $selectedOutletId);
+                $this->scopeHeadersToSharedOutlets(
+                    $productionQuery,
+                    (string) $selectedOutletId,
+                    fn ($q) => $q->where(function ($any) {
+                        $any->whereHas('products', fn ($p) => $p->whereHas('product', fn ($item) => $item->sharingStock()))
+                            ->orWhereHas('materials', fn ($m) => $m->whereHas('product', fn ($item) => $item->sharingStock()));
+                    })
+                );
             } elseif (!$isSuperAdmin) {
                 $productionQuery->whereIn('nid_outlet', $allowedOutletIds);
             }
@@ -315,7 +323,11 @@ class InventoryController extends Controller
             $stockOpnameQuery = MposStockOpnameH::with(['outlet', 'user'])->withCount('details');
 
             if (!empty($selectedOutletId)) {
-                $stockOpnameQuery->where('nid_outlet', $selectedOutletId);
+                $this->scopeHeadersToSharedOutlets(
+                    $stockOpnameQuery,
+                    (string) $selectedOutletId,
+                    fn ($q) => $q->whereHas('details', fn ($d) => $d->whereHas('product', fn ($item) => $item->sharingStock()))
+                );
             } elseif (!$isSuperAdmin) {
                 $stockOpnameQuery->whereIn('nid_outlet', $allowedOutletIds);
             }
@@ -2525,8 +2537,9 @@ class InventoryController extends Controller
                 ->orWhere('cno_opname', $id);
         })->firstOrFail();
 
-        $allowedOutletIds = $this->getUserAllowedOutletIds();
-        if (!$this->isSuperAdminUser() && !in_array((int) $opname->nid_outlet, $allowedOutletIds)) {
+        // Outlet saudara (1 departemen) berbagi gudang, jadi dokumennya boleh dibuka dari outlet manapun di grup itu
+        $accessibleOutletIds = $this->resolveMovementOutletScope(null, false, $this->getUserAllowedOutletIds()) ?? [];
+        if (!$this->isSuperAdminUser() && !in_array((int) $opname->nid_outlet, $accessibleOutletIds, true)) {
             abort(403, 'Anda tidak memiliki hak akses ke data outlet ini.');
         }
 
@@ -3947,6 +3960,71 @@ class InventoryController extends Controller
     }
 
     /**
+     * Ambil outlet lain dalam departemen (nid_dept) yang sama dengan outlet yang diberikan.
+     *
+     * @return array<int, int>
+     */
+    protected function resolveSiblingOutletIds(string $outletId): array
+    {
+        $deptId = MposOutlet::query()->where('nid', $outletId)->value('nid_dept');
+        if (! $deptId) {
+            return [];
+        }
+
+        return MposOutlet::query()
+            ->where('nid_dept', $deptId)
+            ->where('nid', '!=', $outletId)
+            ->pluck('nid')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+    }
+
+    /**
+     * Batasi query mutasi stok ke outlet terpilih, ditambah baris produk gabungan (fshare_stock)
+     * milik outlet saudara agar dokumen yang diinput di satu outlet juga terlihat di outlet satunya.
+     */
+    protected function scopeMutationsToSharedOutlets($query, string $outletId): void
+    {
+        $siblingOutletIds = $this->resolveSiblingOutletIds($outletId);
+
+        if (empty($siblingOutletIds)) {
+            $query->where('nid_outlet', $outletId);
+
+            return;
+        }
+
+        $query->where(function ($outletScope) use ($outletId, $siblingOutletIds) {
+            $outletScope->where('nid_outlet', $outletId)
+                ->orWhere(function ($sibling) use ($siblingOutletIds) {
+                    $sibling->whereIn('nid_outlet', $siblingOutletIds)
+                        ->whereIn('nid_product', MposProduct::query()->sharingStock()->select('nid'));
+                });
+        });
+    }
+
+    /**
+     * Batasi query dokumen header (opname/produksi) ke outlet terpilih, ditambah dokumen outlet saudara
+     * yang memuat minimal satu produk gabungan (fshare_stock).
+     */
+    protected function scopeHeadersToSharedOutlets($query, string $outletId, \Closure $hasSharedItem): void
+    {
+        $siblingOutletIds = $this->resolveSiblingOutletIds($outletId);
+
+        if (empty($siblingOutletIds)) {
+            $query->where('nid_outlet', $outletId);
+
+            return;
+        }
+
+        $query->where(function ($outletScope) use ($outletId, $siblingOutletIds, $hasSharedItem) {
+            $outletScope->where('nid_outlet', $outletId)
+                ->orWhere(function ($sibling) use ($siblingOutletIds, $hasSharedItem) {
+                    $sibling->whereIn('nid_outlet', $siblingOutletIds)->where($hasSharedItem);
+                });
+        });
+    }
+
+    /**
      * Buang bahan baku (ingredient lama) milik outlet saudara yang hanya ikut terambil karena cakupan departemen.
      * Stok ingredient lama tidak disinkronkan antar outlet, jadi tidak ikut digabung.
      *
@@ -4000,7 +4078,10 @@ class InventoryController extends Controller
             }
 
             if (! $hasVisibleEntry) {
-                $pendingKeys[$groupKey] = mb_strtoupper(trim((string) $entries[0]['item']['name']));
+                $pendingKeys[$groupKey] = [
+                    'name' => mb_strtoupper(trim((string) $entries[0]['item']['name'])),
+                    'unit' => (string) ($entries[0]['unit'] ?? 'PCS'),
+                ];
             }
         }
 
@@ -4008,27 +4089,28 @@ class InventoryController extends Controller
             return [];
         }
 
-        $upperNames = array_values(array_unique($pendingKeys));
+        $upperNames = array_values(array_unique(array_column($pendingKeys, 'name')));
         $deptByOutlet = MposOutlet::query()->whereIn('nid', $visibleOutletIds)->pluck('nid_dept', 'nid');
 
         $counterparts = MposProduct::query()
             ->sharingStock()
             ->whereIn('nid_outlet', $visibleOutletIds)
             ->whereRaw('UPPER(TRIM(cname)) IN (' . implode(',', array_fill(0, count($upperNames), '?')) . ')', $upperNames)
-            ->get(['nid_outlet', 'cname']);
+            ->get(MposProduct::hasSatuanColumn() ? ['nid_outlet', 'cname', 'csatuan'] : ['nid_outlet', 'cname']);
 
         $existingKeys = [];
         foreach ($counterparts as $counterpart) {
             $deptId = $deptByOutlet[$counterpart->nid_outlet] ?? null;
             if ($deptId) {
-                $existingKeys[$deptId . '|' . mb_strtoupper(trim((string) $counterpart->cname))] = true;
+                $unit = mb_strtoupper(trim((string) ($counterpart->csatuan ?: 'PCS')));
+                $existingKeys[$deptId . '|' . mb_strtoupper(trim((string) $counterpart->cname)) . '|' . $unit] = true;
             }
         }
 
         $result = [];
-        foreach ($pendingKeys as $groupKey => $upperName) {
+        foreach ($pendingKeys as $groupKey => $pending) {
             [$deptId] = explode('|', (string) $groupKey, 2);
-            if (isset($existingKeys[$deptId . '|' . $upperName])) {
+            if (isset($existingKeys[$deptId . '|' . $pending['name'] . '|' . $pending['unit']])) {
                 $result[$groupKey] = true;
             }
         }
@@ -4056,6 +4138,9 @@ class InventoryController extends Controller
         if (MposProduct::hasShareStockColumn()) {
             $productColumns[] = 'fshare_stock';
         }
+        if (MposProduct::hasSatuanColumn()) {
+            $productColumns[] = 'csatuan';
+        }
 
         $products = MposProduct::query()
             ->whereIn('nid', array_keys($productMovements))
@@ -4073,14 +4158,17 @@ class InventoryController extends Controller
             $outlet = $product ? $outlets->get($product->nid_outlet) : null;
             $deptId = $product && $product->isSharingStock() ? $outlet?->nid_dept : null;
 
+            $unit = mb_strtoupper(trim((string) ($product?->csatuan ?: 'PCS')));
+
             $groupKey = $deptId
-                ? $deptId . '|' . $item['type'] . '|' . mb_strtoupper(trim((string) $item['name']))
+                ? $deptId . '|' . $item['type'] . '|' . mb_strtoupper(trim((string) $item['name'])) . '|' . $unit
                 : 'solo|' . $productId;
 
             $groups[$groupKey][] = [
                 'item' => $item,
                 'outlet_id' => $product?->nid_outlet,
                 'outlet_name' => $outlet?->cname,
+                'unit' => $unit,
             ];
         }
 
