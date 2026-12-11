@@ -66,6 +66,8 @@ class MposSalesoffH extends Model
         'csource',
         'nservice_charge',
         'nrounding',
+        'nshipping_cost',
+        'ccourier',
         'ntotal_cost',
         'ntotal_profit',
         'cpdf_url',
@@ -108,6 +110,7 @@ class MposSalesoffH extends Model
             'nremaining_amount' => 'decimal:2',
             'nchange' => 'decimal:2',
             'nservice_charge' => 'decimal:2',
+            'nshipping_cost' => 'decimal:2',
             'nrounding' => 'decimal:2',
         ];
     }

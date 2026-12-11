@@ -527,6 +527,15 @@ class ShiftController extends Controller
                 ->sum('ngrandtotal'));
         }, $category);
 
+        // Ongkos kirim bukan pendapatan: tetap masuk kas (uang diterima), tapi dikeluarkan dari penjualan nett.
+        // Hanya transaksi PAID/COMPLETED; ongkir transaksi VOID/CANCELLED sudah ikut terhapus lewat total_cancellation.
+        $totalShipping = $this->sumAcrossSalesTables($shiftId, function ($modelClass) use ($shiftId): float {
+            return (float) $modelClass::where('nid_shift', $shiftId)
+                ->whereIn('cstatus', [MposSalesH::STATUS_PAID, MposSalesH::STATUS_COMPLETED])
+                ->whereNull('nid_parent_transaction')
+                ->sum('nshipping_cost');
+        }, $category);
+
         $onlineQuery = DB::table('mpos_sales_h as sh')
             ->leftJoin('mpos_payment as p', 'sh.nid_payment', '=', 'p.nid')
             ->where('sh.nid_shift', $shiftId)
@@ -604,6 +613,7 @@ class ShiftController extends Controller
         $data['cash_refund'] = $cashRefund;
         $data['cash_cancellation'] = $cashCancellation;
         $data['total_cancellation'] = $totalCancellation;
+        $data['total_shipping'] = $totalShipping;
         $data['offline_sales_total'] = $offlineSalesTotal;
         $data['offline_tax_total'] = $offlineTaxTotal;
         $data['online_sales_total'] = $onlineSalesTotal;

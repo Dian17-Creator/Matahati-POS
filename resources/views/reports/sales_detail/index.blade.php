@@ -462,7 +462,7 @@
                     <div class="row w-100 m-0 g-3">
                         <div class="col px-0 d-flex flex-column">
                             <span style="font-size: 0.75rem; color: #cbd5e1;">Total Penjualan</span>
-                            <span class="fw-bold print-text-black" style="font-size: 0.95rem; color: #34d399;">Rp {{ number_format($summary->gross_sales ?? 0, 0, ',', '.') }}</span>
+                            <span class="fw-bold print-text-black" style="font-size: 0.95rem; color: #34d399;">Rp {{ number_format(($summary->gross_sales ?? 0) + ($summary->total_shipping ?? 0), 0, ',', '.') }}</span>
                         </div>
                         <div class="col px-0 d-flex flex-column">
                             <span style="font-size: 0.75rem; color: #cbd5e1;">Void / Refund</span>
@@ -471,6 +471,10 @@
                         <div class="col px-0 d-flex flex-column">
                             <span style="font-size: 0.75rem; color: #cbd5e1;">Total Diskon</span>
                             <span class="fw-bold print-text-black" style="font-size: 0.95rem; color: #f87171;">Rp {{ number_format($summary->total_discount ?? 0, 0, ',', '.') }}</span>
+                        </div>
+                        <div class="col px-0 d-flex flex-column">
+                            <span style="font-size: 0.75rem; color: #cbd5e1;">Ongkos Kirim</span>
+                            <span class="fw-bold print-text-black" style="font-size: 0.95rem; color: #f87171;">Rp {{ number_format($summary->total_shipping ?? 0, 0, ',', '.') }}</span>
                         </div>
                         <div class="col px-0 d-flex flex-column">
                             <span style="font-size: 0.75rem; color: #cbd5e1;">Penjualan Nett</span>
@@ -563,6 +567,9 @@
                                 <th class="py-3 text-center">
                                     <a href="{{ $sortUrl('nrounding', 'desc') }}" class="text-decoration-none text-secondary d-flex align-items-center justify-content-center">PEMBULATAN {!! $sortIconNum('nrounding') !!}</a>
                                 </th>
+                                <th class="py-3 text-center">
+                                    <a href="{{ $sortUrl('nshipping_cost', 'desc') }}" class="text-decoration-none text-secondary d-flex align-items-center justify-content-center">PENGIRIMAN {!! $sortIconNum('nshipping_cost') !!}</a>
+                                </th>
                                 <th class="py-3 text-center fw-bold text-primary">
                                     <a href="{{ $sortUrl('net_sales', 'desc') }}" class="text-decoration-none text-primary d-flex align-items-center justify-content-center">PENJUALAN NETT {!! $sortIconNum('net_sales') !!}</a>
                                 </th>
@@ -604,8 +611,8 @@
                             $isLabaMissing = true;
                             }
                             } else {
-                            $grossSalesRow = $row->nsubtotal;
-                            $netSalesRow = $isVoid ? 0 : max(0, $row->ngrandtotal - $row->total_void_refund);
+                            $grossSalesRow = $row->nsubtotal + ($row->nshipping_cost ?? 0);
+                            $netSalesRow = $isVoid ? 0 : max(0, $row->ngrandtotal - ($row->nshipping_cost ?? 0) - $row->total_void_refund);
 
                             if ($isVoid) {
                             $modalLabel = 'Rp 0';
@@ -677,6 +684,7 @@
                                     <td class="text-center">Rp {{ number_format($row->ntax, 0, ',', '.') }}</td>
                                     <td class="text-center">Rp {{ number_format($row->nservice_charge, 0, ',', '.') }}</td>
                                     <td class="text-center">Rp {{ number_format($row->nrounding, 0, ',', '.') }}</td>
+                                    <td class="text-center">Rp {{ number_format($row->nshipping_cost ?? 0, 0, ',', '.') }}</td>
 
                                     <td class="text-center fw-bold text-primary">Rp {{ number_format($netSalesRow, 0, ',', '.') }}</td>
 
@@ -687,7 +695,7 @@
                                 </tr>
                                 @empty
                                 <tr>
-                                    <td colspan="18" class="text-center py-4 text-muted">Tidak ada data transaksi yang ditemukan.</td>
+                                    <td colspan="19" class="text-center py-4 text-muted">Tidak ada data transaksi yang ditemukan.</td>
                                 </tr>
                                 @endforelse
                         </tbody>

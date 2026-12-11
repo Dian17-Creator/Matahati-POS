@@ -14,7 +14,7 @@ use Illuminate\View\View;
 
 class PosReportEmailController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
         $selectedOutletId = TaxSettingWebController::resolveSelectedOutletId();
         $selectedOutlet = $selectedOutletId > 0 ? MposOutlet::with('department')->find($selectedOutletId) : null;
@@ -23,12 +23,13 @@ class PosReportEmailController extends Controller
         $departmentSetting = $departmentId > 0 ? MposReportEmailSetting::getForDepartment($departmentId) : null;
         $outletSetting = $selectedOutletId > 0 ? MposReportEmailSetting::getForOutlet($selectedOutletId) : null;
 
-        $scope = $departmentSetting !== null
+        // Pengaturan per outlet dan per departemen berdiri sendiri; scope menentukan mana yang sedang diedit.
+        $requestedScope = strtoupper((string) old('cscope', $request->query('scope', '')));
+        $scope = ($requestedScope === MposReportEmailSetting::SCOPE_DEPARTMENT && $departmentId > 0)
             ? MposReportEmailSetting::SCOPE_DEPARTMENT
             : MposReportEmailSetting::SCOPE_OUTLET;
-        $scope = old('cscope', $scope);
 
-        $setting = $departmentSetting !== null ? $departmentSetting : $outletSetting;
+        $setting = $scope === MposReportEmailSetting::SCOPE_DEPARTMENT ? $departmentSetting : $outletSetting;
 
         $departmentOutlets = $departmentId > 0
             ? MposOutlet::where('nid_dept', $departmentId)->orderBy('cname')->get()
@@ -111,16 +112,10 @@ class PosReportEmailController extends Controller
                 ['cscope' => MposReportEmailSetting::SCOPE_OUTLET, 'nid_outlet' => (int) $outlet->nid],
                 $values + ['nid_dept' => null]
             );
-
-            if (! empty($outlet->nid_dept)) {
-                MposReportEmailSetting::where('cscope', MposReportEmailSetting::SCOPE_DEPARTMENT)
-                    ->where('nid_dept', (int) $outlet->nid_dept)
-                    ->delete();
-            }
         });
 
         return redirect()
-            ->route('settings.pos.report-email')
+            ->route('settings.pos.report-email', ['scope' => strtolower($scope)])
             ->with('success', 'Pengaturan Email Laporan berhasil disimpan.');
     }
 }

@@ -41,7 +41,7 @@ class SalesDetailReportController extends Controller
         $validSortCols = [
             'dtransaction', 'cnotransaction', 'payment_name', 'display_status',
             'cashier_name', 'final_customer_name', 'gross_sales', 'total_void_refund',
-            'ndiscount', 'ntax', 'nservice_charge', 'nrounding', 'net_sales',
+            'ndiscount', 'ntax', 'nservice_charge', 'nrounding', 'nshipping_cost', 'net_sales',
             'total_cost', 'laba', 'nvisitor',
         ];
         if (!in_array($sortCol, $validSortCols, true)) {
@@ -115,7 +115,7 @@ class SalesDetailReportController extends Controller
         $validSortCols = [
             'dtransaction', 'cnotransaction', 'payment_name', 'display_status',
             'cashier_name', 'final_customer_name', 'gross_sales', 'total_void_refund',
-            'ndiscount', 'ntax', 'nservice_charge', 'nrounding', 'net_sales',
+            'ndiscount', 'ntax', 'nservice_charge', 'nrounding', 'nshipping_cost', 'net_sales',
             'total_cost', 'laba', 'nvisitor',
         ];
         if (!in_array($sortCol, $validSortCols, true)) {
