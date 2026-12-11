@@ -163,17 +163,30 @@ class TransactionController extends Controller
      */
     protected function buildFilteredHistoryQuery(string $modelClass, Request $request): Builder
     {
-        $query = $modelClass::with([
-            'details.product.comboItems.product',
-            'payment',
-            'paymentDual',
-            'customer',
-            'voucher',
-            'posUser.user',
-            'outlet',
-            'reversals',
-            'parentTransaction',
-        ]);
+        // Daftar draft/gantungan hanya butuh data ringan; relasi berat (combo, voucher, reversal, dst.)
+        // dilewati agar respons cepat dan tidak timeout.
+        $requestedStatus = strtoupper((string) ($request->input('cstatus') ?? $request->input('status') ?? ''));
+        $relations = $requestedStatus === MposSalesH::STATUS_DRAFT
+            ? [
+                'details.product',
+                'payment',
+                'paymentDual',
+                'customer',
+                'posUser.user',
+            ]
+            : [
+                'details.product.comboItems.product',
+                'payment',
+                'paymentDual',
+                'customer',
+                'voucher',
+                'posUser.user',
+                'outlet',
+                'reversals',
+                'parentTransaction',
+            ];
+
+        $query = $modelClass::with($relations);
 
         if ($request->filled('nid_outlet')) {
             $query->where('nid_outlet', $request->input('nid_outlet'));
@@ -227,18 +240,22 @@ class TransactionController extends Controller
     public function index(Request $request)
     {
         try {
-            // Perbaiki otomatis status transaksi induk di DB jika sebelumnya terubah menjadi VOID/REFUND
-            foreach ([
-                [MposSalesH::class, 'mpos_sales_h'],
-                [MposSalesoffH::class, 'mpos_sls_h'],
-            ] as [$headerClass, $tableName]) {
-                $headerClass::whereIn('nid', function ($sub) use ($tableName): void {
-                    $sub->select('nid_parent_transaction')
-                        ->from($tableName)
-                        ->whereNotNull('nid_parent_transaction');
-                })
-                ->whereIn('cstatus', [MposSalesH::STATUS_VOID, MposSalesH::STATUS_REFUND])
-                ->update(['cstatus' => MposSalesH::STATUS_COMPLETED]);
+            // Perbaiki otomatis status transaksi induk di DB jika sebelumnya terubah menjadi VOID/REFUND.
+            // Cukup dijalankan paling sering sekali per 5 menit (bukan di setiap request) agar endpoint ini
+            // tidak melakukan UPDATE berulang; Cache::add hanya berhasil bila kunci belum ada.
+            if (\Illuminate\Support\Facades\Cache::add('pos_transactions_parent_status_repair', true, now()->addMinutes(5))) {
+                foreach ([
+                    [MposSalesH::class, 'mpos_sales_h'],
+                    [MposSalesoffH::class, 'mpos_sls_h'],
+                ] as [$headerClass, $tableName]) {
+                    $headerClass::whereIn('nid', function ($sub) use ($tableName): void {
+                        $sub->select('nid_parent_transaction')
+                            ->from($tableName)
+                            ->whereNotNull('nid_parent_transaction');
+                    })
+                    ->whereIn('cstatus', [MposSalesH::STATUS_VOID, MposSalesH::STATUS_REFUND])
+                    ->update(['cstatus' => MposSalesH::STATUS_COMPLETED]);
+                }
             }
 
             $outletIdFilter = (int) ($request->input('nid_outlet') ?? $request->input('outlet_id') ?? 0);
