@@ -537,27 +537,8 @@ class ShiftController extends Controller
                 ->sum('nshipping_cost');
         }, $category);
 
-        $onlineQuery = DB::table('mpos_sales_h as sh')
-            ->leftJoin('mpos_payment as p', 'sh.nid_payment', '=', 'p.nid')
-            ->where('sh.nid_shift', $shiftId)
-            ->whereIn('sh.cstatus', $validStatuses)
-            ->select(
-                DB::raw("COALESCE(p.cname, 'Lainnya') as payment_name"),
-                DB::raw("CASE WHEN sh.nid_parent_transaction IS NULL AND sh.cstatus IN ('PAID', 'COMPLETED', 'VOID', 'REFUND', 'CANCELLED') THEN sh.ngrandtotal ELSE 0 END as sales_amt"),
-                DB::raw("CASE WHEN sh.cstatus = 'REFUND' THEN ABS(sh.ngrandtotal) ELSE 0 END as refund_amt"),
-                DB::raw("CASE WHEN sh.cstatus IN ('VOID', 'CANCELLED') THEN ABS(sh.ngrandtotal) ELSE 0 END as void_amt")
-            );
-
-        $offlineQuery = DB::table('mpos_sls_h as soh')
-            ->leftJoin('mpos_payment as p', 'soh.nid_payment', '=', 'p.nid')
-            ->where('soh.nid_shift', $shiftId)
-            ->whereIn('soh.cstatus', $validStatuses)
-            ->select(
-                DB::raw("COALESCE(p.cname, 'Lainnya') as payment_name"),
-                DB::raw("CASE WHEN soh.nid_parent_transaction IS NULL AND soh.cstatus IN ('PAID', 'COMPLETED', 'VOID', 'REFUND', 'CANCELLED') THEN soh.ngrandtotal ELSE 0 END as sales_amt"),
-                DB::raw("CASE WHEN soh.cstatus = 'REFUND' THEN ABS(soh.ngrandtotal) ELSE 0 END as refund_amt"),
-                DB::raw("CASE WHEN soh.cstatus IN ('VOID', 'CANCELLED') THEN ABS(soh.ngrandtotal) ELSE 0 END as void_amt")
-            );
+        $onlineQuery = $this->buildPaymentBreakdownRowsQuery('mpos_sales_h', 'sh', $shiftId, $validStatuses);
+        $offlineQuery = $this->buildPaymentBreakdownRowsQuery('mpos_sls_h', 'soh', $shiftId, $validStatuses);
 
         if ($cat === 'OFFLINE') {
             $unioned = $offlineQuery;
@@ -636,6 +617,47 @@ class ShiftController extends Controller
             return [MposSalesH::class];
         }
         return [MposSalesH::class, MposSalesoffH::class];
+    }
+
+    /**
+     * Baris rekap per metode bayar untuk satu tabel header.
+     * Transaksi dual payment dipecah: metode 1 = ndp_amount, metode 2 = sisanya (porsi proporsional).
+     *
+     * @param  array<int, string>  $validStatuses
+     */
+    protected function buildPaymentBreakdownRowsQuery(string $table, string $alias, int $shiftId, array $validStatuses): \Illuminate\Database\Query\Builder
+    {
+        $firstShare = "CASE WHEN {$alias}.nid_payment_dual IS NOT NULL AND {$alias}.ndp_amount > 0 AND {$alias}.ndp_amount < {$alias}.ngrandtotal THEN {$alias}.ndp_amount / {$alias}.ngrandtotal ELSE 1 END";
+        $isSplit = "{$alias}.nid_payment_dual IS NOT NULL AND {$alias}.ndp_amount > 0 AND {$alias}.ndp_amount < {$alias}.ngrandtotal";
+
+        $amountColumns = function (string $share) use ($alias): array {
+            return [
+                DB::raw("(CASE WHEN {$alias}.nid_parent_transaction IS NULL AND {$alias}.cstatus IN ('PAID', 'COMPLETED', 'VOID', 'REFUND', 'CANCELLED') THEN {$alias}.ngrandtotal ELSE 0 END) * ({$share}) as sales_amt"),
+                DB::raw("(CASE WHEN {$alias}.cstatus = 'REFUND' THEN ABS({$alias}.ngrandtotal) ELSE 0 END) * ({$share}) as refund_amt"),
+                DB::raw("(CASE WHEN {$alias}.cstatus IN ('VOID', 'CANCELLED') THEN ABS({$alias}.ngrandtotal) ELSE 0 END) * ({$share}) as void_amt"),
+            ];
+        };
+
+        $firstMethod = DB::table("{$table} as {$alias}")
+            ->leftJoin('mpos_payment as p', "{$alias}.nid_payment", '=', 'p.nid')
+            ->where("{$alias}.nid_shift", $shiftId)
+            ->whereIn("{$alias}.cstatus", $validStatuses)
+            ->select(array_merge(
+                [DB::raw("COALESCE(p.cname, 'Lainnya') as payment_name")],
+                $amountColumns($firstShare)
+            ));
+
+        $secondMethod = DB::table("{$table} as {$alias}")
+            ->join('mpos_payment as p', "{$alias}.nid_payment_dual", '=', 'p.nid')
+            ->where("{$alias}.nid_shift", $shiftId)
+            ->whereIn("{$alias}.cstatus", $validStatuses)
+            ->whereRaw($isSplit)
+            ->select(array_merge(
+                [DB::raw('p.cname as payment_name')],
+                $amountColumns("1 - ({$firstShare})")
+            ));
+
+        return $firstMethod->unionAll($secondMethod);
     }
 
     protected function sumAcrossSalesTables(int $shiftId, callable $callback, ?string $category = null): float

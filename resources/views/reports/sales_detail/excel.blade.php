@@ -81,7 +81,13 @@
                 <td>{{ \Carbon\Carbon::parse($row->dtransaction)->format('d/m/Y') }}</td>
                 <td>{{ \Carbon\Carbon::parse($row->dtransaction)->format('d/m/Y H:i') }}</td>
                 <td>{{ $row->cnotransaction }} ({{ $row->ctransaction_category ?? 'ONLINE' }})</td>
-                <td style="{{ $excelPaymentStyle }}">{{ ($row->payment_name ?? '-') . (!empty($row->payment_dual_name) ? ' + ' . $row->payment_dual_name : '') }}</td>
+                <td style="{{ $excelPaymentStyle }}">@php
+                    $hasSplitAmount = !empty($row->payment_dual_name) && (float) ($row->payment_dual_amount ?? 0) > 0;
+                    $paymentLabel = ($row->payment_name ?? '-') . ($hasSplitAmount ? ' (Rp ' . number_format($row->payment_amount, 0, ',', '.') . ')' : '');
+                    if (!empty($row->payment_dual_name)) {
+                        $paymentLabel .= ' + ' . $row->payment_dual_name . ($hasSplitAmount ? ' (Rp ' . number_format($row->payment_dual_amount, 0, ',', '.') . ')' : '');
+                    }
+                @endphp{{ $paymentLabel }}</td>
                 <td>{{ $effectiveStatus }}</td>
                 <td>{{ $row->cashier_name ?? '-' }}</td>
                 <td>{{ $row->final_customer_name }}</td>

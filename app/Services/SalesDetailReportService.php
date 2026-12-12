@@ -170,6 +170,8 @@ class SalesDetailReportService
 
         $grossSalesSql = "{$headerTable}.nsubtotal";
         $netSalesSql = $this->buildNetSalesSql($headerTable);
+        $splitPaymentSql = $this->buildSplitPaymentSql($headerTable);
+        $firstPaymentShareSql = $this->buildFirstPaymentShareSql($headerTable);
         $totalCostSql = "CASE WHEN {$headerTable}.csource = 'OLSERA' THEN CASE WHEN {$headerTable}.ntotal_cost IS NOT NULL THEN {$headerTable}.ntotal_cost ELSE 0 END WHEN {$headerTable}.cstatus IN ('VOID', 'CANCELLED', 'REFUND') THEN 0 WHEN GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0)) >= {$headerTable}.ngrandtotal THEN 0 WHEN items.min_cost >= 0 THEN items.total_cost ELSE 0 END";
         $labaSql = "CASE WHEN {$headerTable}.csource = 'OLSERA' THEN COALESCE({$headerTable}.ntotal_profit, 0) WHEN {$headerTable}.cstatus IN ('VOID', 'CANCELLED', 'REFUND') OR (COALESCE(rev.reversal_amount, 0) >= {$headerTable}.ngrandtotal AND {$headerTable}.ngrandtotal > 0) THEN 0 ELSE GREATEST(0, {$headerTable}.ngrandtotal - COALESCE({$headerTable}.nshipping_cost, 0) - GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0))) - (CASE WHEN items.min_cost >= 0 THEN items.total_cost ELSE 0 END) END";
 
@@ -209,8 +211,26 @@ class SalesDetailReportService
             END as display_status"),
             DB::raw("{$grossSalesSql} as gross_sales"),
             DB::raw("{$netSalesSql} as net_sales"),
-            DB::raw("{$labaSql} as laba")
+            DB::raw("{$labaSql} as laba"),
+            DB::raw("({$netSalesSql}) * ({$firstPaymentShareSql}) as payment_amount"),
+            DB::raw("CASE WHEN {$splitPaymentSql} THEN ({$netSalesSql}) * (1 - ({$firstPaymentShareSql})) ELSE 0 END as payment_dual_amount")
         );
+    }
+
+    /**
+     * Kondisi dual payment yang nominalnya bisa dipisah: ndp_amount = nominal metode 1.
+     */
+    private function buildSplitPaymentSql(string $headerTable): string
+    {
+        return "{$headerTable}.nid_payment_dual IS NOT NULL AND {$headerTable}.ndp_amount > 0 AND {$headerTable}.ndp_amount < {$headerTable}.ngrandtotal";
+    }
+
+    /**
+     * Porsi (0-1) nominal metode 1 terhadap total transaksi; 1 bila bukan dual payment.
+     */
+    private function buildFirstPaymentShareSql(string $headerTable): string
+    {
+        return "CASE WHEN {$this->buildSplitPaymentSql($headerTable)} THEN {$headerTable}.ndp_amount / {$headerTable}.ngrandtotal ELSE 1 END";
     }
 
     public function buildSummaryQuery($startDate, $endDateParsed, $outletId, $status = '', $paymentId = '', string $category = '')

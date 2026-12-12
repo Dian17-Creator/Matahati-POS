@@ -66,11 +66,28 @@ class SalesClosingSummaryService
      */
     private function paymentBreakdown(Collection $transactions): array
     {
-        return $transactions
-            ->groupBy(fn (object $row): string => trim((string) ($row->payment_name ?? '')) ?: 'Lainnya')
+        $portions = $transactions->flatMap(function (object $row): array {
+            $dualAmount = (float) ($row->payment_dual_amount ?? 0);
+            $dualName = trim((string) ($row->payment_dual_name ?? ''));
+            $firstAmount = isset($row->payment_amount) ? (float) $row->payment_amount : (float) $row->net_sales;
+
+            $portions = [[
+                'name' => trim((string) ($row->payment_name ?? '')) ?: 'Lainnya',
+                'amount' => $firstAmount,
+            ]];
+
+            if ($dualName !== '' && $dualAmount != 0.0) {
+                $portions[] = ['name' => $dualName, 'amount' => $dualAmount];
+            }
+
+            return $portions;
+        });
+
+        return $portions
+            ->groupBy('name')
             ->map(fn (Collection $rows, string $name): array => [
                 'name' => $name,
-                'amount' => (float) $rows->sum('net_sales'),
+                'amount' => (float) $rows->sum('amount'),
             ])
             ->filter(fn (array $row): bool => $row['amount'] != 0.0)
             ->sortByDesc('amount')
