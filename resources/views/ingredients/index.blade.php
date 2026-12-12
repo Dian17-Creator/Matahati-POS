@@ -92,6 +92,21 @@
                         @endif
                     </tr>
 
+                    @empty
+                    <tr>
+                        <td colspan="{{ $canModifyData ? 6 : 5 }}" class="text-center text-muted py-4">Tidak ada data bahan baku.</td>
+                    </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        @foreach ($ingredients as $ingredient)
+                    @php
+                    $linkedRecords = isset($ingredientOutletsMap)
+                    ? $ingredientOutletsMap->get($ingredient->cname, collect([$ingredient]))
+                    : collect([$ingredient]);
+                    $ingredientOutletIds = $linkedRecords->pluck('nid_outlet')->filter()->toArray();
+                    @endphp
                     @if($canModifyData)
                     <!-- Edit Modal -->
                     <div class="modal fade" id="editModal{{ $ingredient->nid }}" tabindex="-1" aria-labelledby="editModalLabel{{ $ingredient->nid }}" aria-hidden="true">
@@ -272,14 +287,7 @@
                         </div>
                     </div>
                     @endif
-                    @empty
-                    <tr>
-                        <td colspan="{{ $canModifyData ? 6 : 5 }}" class="text-center text-muted py-4">Tidak ada data bahan baku.</td>
-                    </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
+        @endforeach
         @if($ingredients->hasPages())
         <div class="d-flex justify-content-end mt-3">
             {{ $ingredients->links('pagination::bootstrap-5') }}
