@@ -9,6 +9,7 @@ use App\Models\MposSalesoffH;
 use App\Models\MposShift;
 use App\Models\MposUser;
 use App\Models\Muser;
+use App\Services\DualPaymentSplit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -627,8 +628,8 @@ class ShiftController extends Controller
      */
     protected function buildPaymentBreakdownRowsQuery(string $table, string $alias, int $shiftId, array $validStatuses): \Illuminate\Database\Query\Builder
     {
-        $firstShare = "CASE WHEN {$alias}.nid_payment_dual IS NOT NULL AND {$alias}.ndp_amount > 0 AND {$alias}.ndp_amount < {$alias}.ngrandtotal THEN {$alias}.ndp_amount / {$alias}.ngrandtotal ELSE 1 END";
-        $isSplit = "{$alias}.nid_payment_dual IS NOT NULL AND {$alias}.ndp_amount > 0 AND {$alias}.ndp_amount < {$alias}.ngrandtotal";
+        $firstShare = DualPaymentSplit::firstShareSql($alias);
+        $isSplit = DualPaymentSplit::splitConditionSql($alias);
 
         $amountColumns = function (string $share) use ($alias): array {
             return [
@@ -654,7 +655,7 @@ class ShiftController extends Controller
             ->whereRaw($isSplit)
             ->select(array_merge(
                 [DB::raw('p.cname as payment_name')],
-                $amountColumns("1 - ({$firstShare})")
+                $amountColumns(DualPaymentSplit::secondShareSql($alias))
             ));
 
         return $firstMethod->unionAll($secondMethod);
@@ -689,46 +690,61 @@ class ShiftController extends Controller
     /**
      * Menghitung total cash sales untuk shift dari mpos_sales_h dan mpos_sls_h.
      */
+    /**
+     * Jumlah ngrandtotal yang berupa uang tunai (CASH) pada satu tabel header.
+     * Transaksi dual payment hanya dihitung porsi metode yang bernama CASH, apa pun urutannya.
+     *
+     * @param  class-string<MposSalesH|MposSalesoffH>  $modelClass
+     * @param  array<int, string>  $statuses
+     */
+    protected function sumCashPortion(string $modelClass, int $shiftId, array $statuses, bool $onlyRootTransactions = false): float
+    {
+        $table = (new $modelClass)->getTable();
+        $isCash1 = "LOWER(COALESCE(p1.cname, '')) LIKE '%cash%'";
+        $isCash2 = "LOWER(COALESCE(p2.cname, '')) LIKE '%cash%'";
+        $split = DualPaymentSplit::splitConditionSql('h');
+        $first = DualPaymentSplit::firstShareSql('h');
+        $second = DualPaymentSplit::secondShareSql('h');
+
+        $cashShare = "CASE WHEN {$split} THEN (CASE WHEN {$isCash1} THEN {$first} ELSE 0 END + CASE WHEN {$isCash2} THEN {$second} ELSE 0 END) ELSE (CASE WHEN {$isCash1} THEN 1 ELSE 0 END) END";
+
+        $query = DB::table("{$table} as h")
+            ->leftJoin('mpos_payment as p1', 'h.nid_payment', '=', 'p1.nid')
+            ->leftJoin('mpos_payment as p2', 'h.nid_payment_dual', '=', 'p2.nid')
+            ->where('h.nid_shift', $shiftId)
+            ->whereIn('h.cstatus', $statuses);
+
+        if ($onlyRootTransactions) {
+            $query->whereNull('h.nid_parent_transaction');
+        }
+
+        return (float) $query->sum(DB::raw("h.ngrandtotal * ({$cashShare})"));
+    }
+
     protected function calculateShiftCashSales(int $shiftId, ?string $category = null): float
     {
         return $this->sumAcrossSalesTables($shiftId, function ($modelClass) use ($shiftId): float {
-            return (float) $modelClass::where('nid_shift', $shiftId)
-                ->whereIn('cstatus', [
-                    MposSalesH::STATUS_PAID,
-                    MposSalesH::STATUS_COMPLETED,
-                    MposSalesH::STATUS_VOID,
-                    MposSalesH::STATUS_REFUND,
-                    MposSalesH::STATUS_CANCELLED,
-                ])
-                ->whereNull('nid_parent_transaction')
-                ->whereHas('payment', function ($query): void {
-                    $query->whereRaw('LOWER(cname) LIKE ?', ['%cash%']);
-                })
-                ->sum('ngrandtotal');
+            return $this->sumCashPortion($modelClass, $shiftId, [
+                MposSalesH::STATUS_PAID,
+                MposSalesH::STATUS_COMPLETED,
+                MposSalesH::STATUS_VOID,
+                MposSalesH::STATUS_REFUND,
+                MposSalesH::STATUS_CANCELLED,
+            ], true);
         }, $category);
     }
 
     protected function calculateShiftCashRefund(int $shiftId, ?string $category = null): float
     {
         return $this->sumAcrossSalesTables($shiftId, function ($modelClass) use ($shiftId): float {
-            return abs((float) $modelClass::where('nid_shift', $shiftId)
-                ->where('cstatus', MposSalesH::STATUS_REFUND)
-                ->whereHas('payment', function ($query): void {
-                    $query->whereRaw('LOWER(cname) LIKE ?', ['%cash%']);
-                })
-                ->sum('ngrandtotal'));
+            return abs($this->sumCashPortion($modelClass, $shiftId, [MposSalesH::STATUS_REFUND]));
         }, $category);
     }
 
     protected function calculateShiftCashCancellation(int $shiftId, ?string $category = null): float
     {
         return $this->sumAcrossSalesTables($shiftId, function ($modelClass) use ($shiftId): float {
-            return abs((float) $modelClass::where('nid_shift', $shiftId)
-                ->whereIn('cstatus', [MposSalesH::STATUS_VOID, MposSalesH::STATUS_CANCELLED])
-                ->whereHas('payment', function ($query): void {
-                    $query->whereRaw('LOWER(cname) LIKE ?', ['%cash%']);
-                })
-                ->sum('ngrandtotal'));
+            return abs($this->sumCashPortion($modelClass, $shiftId, [MposSalesH::STATUS_VOID, MposSalesH::STATUS_CANCELLED]));
         }, $category);
     }
 }

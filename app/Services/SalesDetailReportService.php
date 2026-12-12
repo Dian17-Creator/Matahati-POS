@@ -170,8 +170,8 @@ class SalesDetailReportService
 
         $grossSalesSql = "{$headerTable}.nsubtotal";
         $netSalesSql = $this->buildNetSalesSql($headerTable);
-        $splitPaymentSql = $this->buildSplitPaymentSql($headerTable);
-        $firstPaymentShareSql = $this->buildFirstPaymentShareSql($headerTable);
+        $splitPaymentSql = DualPaymentSplit::splitConditionSql($headerTable);
+        $firstPaymentShareSql = DualPaymentSplit::firstShareSql($headerTable);
         $totalCostSql = "CASE WHEN {$headerTable}.csource = 'OLSERA' THEN CASE WHEN {$headerTable}.ntotal_cost IS NOT NULL THEN {$headerTable}.ntotal_cost ELSE 0 END WHEN {$headerTable}.cstatus IN ('VOID', 'CANCELLED', 'REFUND') THEN 0 WHEN GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0)) >= {$headerTable}.ngrandtotal THEN 0 WHEN items.min_cost >= 0 THEN items.total_cost ELSE 0 END";
         $labaSql = "CASE WHEN {$headerTable}.csource = 'OLSERA' THEN COALESCE({$headerTable}.ntotal_profit, 0) WHEN {$headerTable}.cstatus IN ('VOID', 'CANCELLED', 'REFUND') OR (COALESCE(rev.reversal_amount, 0) >= {$headerTable}.ngrandtotal AND {$headerTable}.ngrandtotal > 0) THEN 0 ELSE GREATEST(0, {$headerTable}.ngrandtotal - COALESCE({$headerTable}.nshipping_cost, 0) - GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0))) - (CASE WHEN items.min_cost >= 0 THEN items.total_cost ELSE 0 END) END";
 
@@ -215,22 +215,6 @@ class SalesDetailReportService
             DB::raw("({$netSalesSql}) * ({$firstPaymentShareSql}) as payment_amount"),
             DB::raw("CASE WHEN {$splitPaymentSql} THEN ({$netSalesSql}) * (1 - ({$firstPaymentShareSql})) ELSE 0 END as payment_dual_amount")
         );
-    }
-
-    /**
-     * Kondisi dual payment yang nominalnya bisa dipisah: ndp_amount = nominal metode 1.
-     */
-    private function buildSplitPaymentSql(string $headerTable): string
-    {
-        return "{$headerTable}.nid_payment_dual IS NOT NULL AND {$headerTable}.ndp_amount > 0 AND {$headerTable}.ndp_amount < {$headerTable}.ngrandtotal";
-    }
-
-    /**
-     * Porsi (0-1) nominal metode 1 terhadap total transaksi; 1 bila bukan dual payment.
-     */
-    private function buildFirstPaymentShareSql(string $headerTable): string
-    {
-        return "CASE WHEN {$this->buildSplitPaymentSql($headerTable)} THEN {$headerTable}.ndp_amount / {$headerTable}.ngrandtotal ELSE 1 END";
     }
 
     public function buildSummaryQuery($startDate, $endDateParsed, $outletId, $status = '', $paymentId = '', string $category = '')
@@ -362,43 +346,47 @@ class SalesDetailReportService
 
         $netSalesSql = $this->buildNetSalesSql($headerTable);
 
+        // Saat difilter per metode bayar, transaksi dual payment hanya dihitung porsi metode tersebut
+        // supaya total laporan sama dengan uang fisik di metode itu.
+        $share = DualPaymentSplit::shareForPaymentSql($headerTable, $paymentId);
+
         return $summaryQuery->select(
-            DB::raw("{$headerTable}.nsubtotal as gross_sales"),
-            DB::raw("{$netSalesSql} as net_sales"),
-            DB::raw("CASE 
-                WHEN {$headerTable}.csource = 'OLSERA' THEN 0 
+            DB::raw("{$headerTable}.nsubtotal * {$share} as gross_sales"),
+            DB::raw("({$netSalesSql}) * {$share} as net_sales"),
+            DB::raw("(CASE
+                WHEN {$headerTable}.csource = 'OLSERA' THEN 0
                 WHEN {$headerTable}.cstatus IN ('VOID', 'CANCELLED', 'REFUND') THEN ABS({$headerTable}.ngrandtotal)
-                ELSE GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0)) 
-            END as total_void_refund"),
-            DB::raw("{$headerTable}.ndiscount as total_discount"),
-            DB::raw("{$headerTable}.ntax as total_tax"),
-            DB::raw("{$headerTable}.nservice_charge as total_service"),
-            DB::raw("{$headerTable}.nrounding as total_rounding"),
-            DB::raw("COALESCE({$headerTable}.nshipping_cost, 0) as total_shipping"),
+                ELSE GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0))
+            END) * {$share} as total_void_refund"),
+            DB::raw("{$headerTable}.ndiscount * {$share} as total_discount"),
+            DB::raw("{$headerTable}.ntax * {$share} as total_tax"),
+            DB::raw("{$headerTable}.nservice_charge * {$share} as total_service"),
+            DB::raw("{$headerTable}.nrounding * {$share} as total_rounding"),
+            DB::raw("COALESCE({$headerTable}.nshipping_cost, 0) * {$share} as total_shipping"),
             DB::raw("{$headerTable}.nvisitor as total_visitor"),
-            DB::raw("CASE 
-                WHEN {$headerTable}.csource = 'OLSERA' THEN 
+            DB::raw("(CASE
+                WHEN {$headerTable}.csource = 'OLSERA' THEN
                     CASE WHEN {$headerTable}.ntotal_cost IS NOT NULL THEN {$headerTable}.ntotal_cost ELSE 0 END
                 WHEN {$headerTable}.cstatus IN ('VOID', 'CANCELLED', 'REFUND') THEN 0
                 WHEN GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0)) >= {$headerTable}.ngrandtotal THEN 0
-                WHEN items.min_cost >= 0 THEN 
-                    items.total_cost 
-                ELSE 0 
-            END as valid_total_cost"),
+                WHEN items.min_cost >= 0 THEN
+                    items.total_cost
+                ELSE 0
+            END) * {$share} as valid_total_cost"),
             DB::raw("CASE 
                 WHEN {$headerTable}.csource = 'OLSERA' AND {$headerTable}.ntotal_cost IS NULL THEN 1
                 WHEN ({$headerTable}.csource IS NULL OR {$headerTable}.csource != 'OLSERA') AND items.min_cost < 0 THEN 1
                 ELSE 0 
             END as invalid_cost_count"),
-            DB::raw("CASE 
-                WHEN {$headerTable}.csource = 'OLSERA' THEN 
+            DB::raw("(CASE
+                WHEN {$headerTable}.csource = 'OLSERA' THEN
                     CASE WHEN {$headerTable}.ntotal_profit IS NOT NULL THEN {$headerTable}.ntotal_profit ELSE 0 END
                 WHEN {$headerTable}.cstatus IN ('VOID', 'CANCELLED', 'REFUND') THEN 0
                 WHEN GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0)) >= {$headerTable}.ngrandtotal THEN 0
-                WHEN items.min_cost >= 0 THEN 
+                WHEN items.min_cost >= 0 THEN
                     ({$headerTable}.ngrandtotal - COALESCE({$headerTable}.nshipping_cost, 0) - GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0)) - COALESCE(items.total_cost, 0))
-                ELSE 0 
-            END as valid_total_laba"),
+                ELSE 0
+            END) * {$share} as valid_total_laba"),
             DB::raw("CASE 
                 WHEN {$headerTable}.csource = 'OLSERA' AND {$headerTable}.ntotal_profit IS NULL THEN 1
                 WHEN ({$headerTable}.csource IS NULL OR {$headerTable}.csource != 'OLSERA') AND items.min_cost < 0 THEN 1
