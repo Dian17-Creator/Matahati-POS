@@ -8,6 +8,12 @@ use Illuminate\Database\Eloquent\Model;
 class MposSalesH extends Model
 {
     use HasFactory;
+    use \App\Models\Concerns\HasLoyaltyPointTotal;
+
+    protected function loyaltySource(): string
+    {
+        return MposLoyaltyPoint::SOURCE_ONLINE;
+    }
 
     // Order Types
     public const ORDER_TYPE_DINE_IN = 'DINE_IN';

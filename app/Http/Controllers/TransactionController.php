@@ -173,6 +173,7 @@ class TransactionController extends Controller
                 'paymentDual',
                 'customer',
                 'posUser.user',
+                'loyaltyPoint',
             ]
             : [
                 'details.product.comboItems.product',
@@ -184,6 +185,7 @@ class TransactionController extends Controller
                 'outlet',
                 'reversals',
                 'parentTransaction',
+                'loyaltyPoint',
             ];
 
         $query = $modelClass::with($relations);

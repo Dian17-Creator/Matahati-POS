@@ -10,6 +10,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class MposSalesoffH extends Model
 {
     use HasFactory;
+    use \App\Models\Concerns\HasLoyaltyPointTotal;
+
+    protected function loyaltySource(): string
+    {
+        return MposLoyaltyPoint::SOURCE_OFFLINE;
+    }
 
     protected $table = 'mpos_sls_h';
 
