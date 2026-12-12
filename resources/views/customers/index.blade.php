@@ -166,6 +166,15 @@
                         @endif
                     </tr>
 
+                    @empty
+                    <tr>
+                        <td colspan="{{ $canModifyData ? 19 : 18 }}" class="text-center text-muted py-4">Tidak ada data pelanggan.</td>
+                    </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        @foreach ($customers as $customer)
                     @if($canModifyData)
                     <!-- Edit Modal -->
                     <div class="modal fade" id="editModal{{ $customer->nid }}" tabindex="-1" aria-labelledby="editModalLabel{{ $customer->nid }}" aria-hidden="true">
@@ -350,14 +359,7 @@
                         </div>
                     </div>
                     @endif
-                    @empty
-                    <tr>
-                        <td colspan="{{ $canModifyData ? 19 : 18 }}" class="text-center text-muted py-4">Tidak ada data pelanggan.</td>
-                    </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
+        @endforeach
         @if($customers->hasPages())
         <div class="d-flex justify-content-end mt-3">
             {{ $customers->links('pagination::bootstrap-5') }}
