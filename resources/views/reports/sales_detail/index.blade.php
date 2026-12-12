@@ -660,10 +660,10 @@
                                         @endif
                                     </td>
                                     <td class="text-center">
-                                        <span class="badge-payment {{ $badgePaymentClass }}">{{ $row->payment_name ?? '-' }}</span>
+                                        <span class="badge-payment {{ $badgePaymentClass }}">{{ $row->payment_name ?? '-' }}@if(!empty($row->payment_dual_name) && (float) $row->payment_dual_amount > 0) Rp {{ number_format($row->payment_amount, 0, ',', '.') }}@endif</span>
                                         @if(!empty($row->payment_dual_name))
                                         <span class="text-muted mx-1" style="font-size: 11px;">+</span>
-                                        <span class="badge-payment badge-payment-card">{{ $row->payment_dual_name }}</span>
+                                        <span class="badge-payment badge-payment-card">{{ $row->payment_dual_name }}@if((float) $row->payment_dual_amount > 0) Rp {{ number_format($row->payment_dual_amount, 0, ',', '.') }}@endif</span>
                                         @endif
                                     </td>
                                     <td class="text-center">

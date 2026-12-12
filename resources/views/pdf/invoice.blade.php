@@ -216,7 +216,7 @@
         @if(!empty($salesH->nid_payment_dual))
         <tr>
             <td class="text-left">{{ $salesH->paymentDual->cname ?? 'Pelunasan' }}</td>
-            <td class="text-right">Rp. {{ number_format(max(0, $salesH->npaid - $salesH->ndp_amount), 0, ',', '.') }}</td>
+            <td class="text-right">Rp. {{ number_format(max(0, min($salesH->npaid, $salesH->ngrandtotal) - $salesH->ndp_amount), 0, ',', '.') }}</td>
         </tr>
         @endif
         @if((float) $salesH->nremaining_amount > 0)
