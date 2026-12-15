@@ -117,9 +117,9 @@ class ProductsImport implements ToCollection
 
             $priceTiers = $this->extractPriceTiers($rawRow, $tierColumns);
 
-            $buyPrice = $this->readPriceCell($rowArray, ['harga_beli']);
-            $sellPrice = $this->readPriceCell($rowArray, ['harga_pos', 'harga_jual']);
-            $stockQty = $this->readPriceCell($rowArray, ['stok_qty', 'stok', 'stock', 'qty']);
+            $buyPrice = $this->readPriceCell($rowArray, ['harga_beli', 'buy_price', 'buyprice']);
+            $sellPrice = $this->readPriceCell($rowArray, ['harga_pos', 'pos_sell_price', 'harga_jual_include_pajak', 'harga_jual']);
+            $stockQty = $this->readPriceCell($rowArray, ['stok_qty', 'stock_qty', 'stock_quantity', 'stok', 'stock', 'qty', 'quantity']);
 
             if ($loyaltyPoint === null && $buyPrice === null && $sellPrice === null && $stockQty === null && empty($priceTiers)) {
                 continue;
