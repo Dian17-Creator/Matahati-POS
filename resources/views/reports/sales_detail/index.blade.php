@@ -487,6 +487,11 @@
                         <div class="col px-0 d-flex flex-column">
                             <span style="font-size: 0.75rem; color: #cbd5e1;">Total Laba</span>
                             <span class="fw-bold print-text-black" style="font-size: 0.95rem; color: #60a5fa;">Rp {{ number_format($summary->valid_total_laba ?? 0, 0, ',', '.') }}</span>
+                            @php
+                                $profitBase = (float) ($summary->net_sales ?? 0);
+                                $profitPercent = $profitBase > 0 ? ((float) ($summary->valid_total_laba ?? 0) / $profitBase) * 100 : 0;
+                            @endphp
+                            <span class="print-text-black" style="font-size: 0.75rem; color: #93c5fd;">{{ number_format($profitPercent, 1, ',', '.') }}% dari penjualan nett</span>
                         </div>
                         <div class="col px-0 d-flex flex-column">
                             <span style="font-size: 0.75rem; color: #cbd5e1;">Jml Transaksi</span>
