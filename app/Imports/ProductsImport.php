@@ -119,8 +119,9 @@ class ProductsImport implements ToCollection
 
             $buyPrice = $this->readPriceCell($rowArray, ['harga_beli']);
             $sellPrice = $this->readPriceCell($rowArray, ['harga_pos', 'harga_jual']);
+            $stockQty = $this->readPriceCell($rowArray, ['stok_qty', 'stok', 'stock', 'qty']);
 
-            if ($loyaltyPoint === null && $buyPrice === null && $sellPrice === null && empty($priceTiers)) {
+            if ($loyaltyPoint === null && $buyPrice === null && $sellPrice === null && $stockQty === null && empty($priceTiers)) {
                 continue;
             }
 
@@ -141,7 +142,8 @@ class ProductsImport implements ToCollection
                     $loyaltyPoint,
                     ($isPrimary || $this->syncBuyPrice) ? $buyPrice : null,
                     $sellPrice,
-                    $priceTiers
+                    $priceTiers,
+                    $stockQty
                 );
 
                 $label = $isPrimary ? "Row {$rowNum} ({$cname})" : "Row {$rowNum} ({$cname}) [{$this->outletName($targetOutletId)}]";
@@ -170,7 +172,8 @@ class ProductsImport implements ToCollection
         ?float $loyaltyPoint,
         ?float $buyPrice,
         ?float $sellPrice,
-        array $priceTiers
+        array $priceTiers,
+        ?float $stockQty = null
     ): ?string {
         $existingQuery = MposProduct::where('cname', $cname)->where('nid_outlet', $outletId);
         if ($satuan !== null && MposProduct::hasSatuanColumn()) {
@@ -198,7 +201,7 @@ class ProductsImport implements ToCollection
         }
 
         try {
-            DB::transaction(function () use ($existing, $loyaltyPoint, $buyPrice, $sellPrice, $resolvedTiers): void {
+            DB::transaction(function () use ($existing, $loyaltyPoint, $buyPrice, $sellPrice, $stockQty, $resolvedTiers): void {
                 $productUpdates = [];
                 if ($loyaltyPoint !== null) {
                     $productUpdates['nloyalty_point'] = $loyaltyPoint;
@@ -208,6 +211,9 @@ class ProductsImport implements ToCollection
                 }
                 if ($sellPrice !== null) {
                     $productUpdates['nprice'] = $sellPrice;
+                }
+                if ($stockQty !== null) {
+                    $productUpdates['nqty'] = $stockQty;
                 }
                 if (!empty($productUpdates)) {
                     MposProduct::where('nid', $existing->nid)->update($productUpdates);
