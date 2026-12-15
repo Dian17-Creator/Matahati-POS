@@ -227,6 +227,8 @@ Route::middleware(['auth', 'prevent.cashier.write'])->group(function () {
     // Routes khusus level Owner / Super Admin
     Route::middleware(['owner'])->group(function () {
         Route::resource('outlets', OutletController::class);
+        Route::resource('businesses', \App\Http\Controllers\Master\BusinessController::class)
+            ->only(['index', 'store', 'update', 'destroy']);
         Route::resource('pos-users', PosUserController::class);
     });
 

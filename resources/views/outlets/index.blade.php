@@ -2,6 +2,10 @@
 
 @section('title', 'Outlet')
 
+@section('sub_header')
+@include('outlets.partials.outlet_tabs', ['activeTab' => 'outlets'])
+@endsection
+
 @section('content')
 <div class="card olsera-panel-card">
     <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
@@ -18,6 +22,7 @@
                         <th class="py-3 ps-4">Nama Outlet</th>
                         <th class="py-3">Tipe Transaksi</th>
                         <th class="py-3">Departemen</th>
+                        <th class="py-3">Bisnis</th>
                         <th width="15%" class="text-center py-3 pe-4">Aksi</th>
                     </tr>
                 </thead>
@@ -46,6 +51,13 @@
                         <td>
                             @if($outlet->department)
                             <span class="badge bg-light text-dark border">{{ $outlet->department->cname }}</span>
+                            @else
+                            -
+                            @endif
+                        </td>
+                        <td>
+                            @if($outlet->business)
+                            <span class="badge bg-light text-dark border">{{ $outlet->business->cbusinessname }}</span>
                             @else
                             -
                             @endif
@@ -91,6 +103,18 @@
                                                 @endforeach
                                             </select>
                                             @if(old('modal_id') == $outlet->nid) @error('nid_dept') <div class="invalid-feedback">{{ $message }}</div> @enderror @endif
+                                        </div>
+                                        <div class="mb-3">
+                                            <label for="nid_business_{{ $outlet->nid }}" class="form-label">Bisnis (Opsional)</label>
+                                            <select class="form-select @if(old('modal_id') == $outlet->nid) @error('nid_business') is-invalid @enderror @endif" id="nid_business_{{ $outlet->nid }}" name="nid_business">
+                                                <option value="">Tidak ada bisnis</option>
+                                                @foreach($businesses as $business)
+                                                <option value="{{ $business->nid }}" {{ (old('modal_id') == $outlet->nid ? old('nid_business') : $outlet->nid_business) == $business->nid ? 'selected' : '' }}>
+                                                    {{ $business->cbusinessname }}
+                                                </option>
+                                                @endforeach
+                                            </select>
+                                            @if(old('modal_id') == $outlet->nid) @error('nid_business') <div class="invalid-feedback">{{ $message }}</div> @enderror @endif
                                         </div>
                                         <div class="mb-3">
                                             <label for="ctransaction_type_{{ $outlet->nid }}" class="form-label">Tipe Transaksi</label>
@@ -139,7 +163,7 @@
                     </div>
                     @empty
                     <tr>
-                        <td colspan="4" class="text-center text-muted py-4">Tidak ada data outlet.</td>
+                        <td colspan="5" class="text-center text-muted py-4">Tidak ada data outlet.</td>
                     </tr>
                     @endforelse
                 </tbody>
@@ -181,6 +205,18 @@
                             @endforeach
                         </select>
                         @if(old('modal_id') == 'create') @error('nid_dept') <div class="invalid-feedback">{{ $message }}</div> @enderror @endif
+                    </div>
+                    <div class="mb-3">
+                        <label for="nid_business" class="form-label">Bisnis (Opsional)</label>
+                        <select class="form-select @if(old('modal_id') == 'create') @error('nid_business') is-invalid @enderror @endif" id="nid_business" name="nid_business">
+                            <option value="">Tidak ada bisnis</option>
+                            @foreach($businesses as $business)
+                            <option value="{{ $business->nid }}" {{ (old('modal_id') == 'create' ? old('nid_business') : '') == $business->nid ? 'selected' : '' }}>
+                                {{ $business->cbusinessname }}
+                            </option>
+                            @endforeach
+                        </select>
+                        @if(old('modal_id') == 'create') @error('nid_business') <div class="invalid-feedback">{{ $message }}</div> @enderror @endif
                     </div>
                     <div class="mb-3">
                         <label for="ctransaction_type" class="form-label">Tipe Transaksi</label>

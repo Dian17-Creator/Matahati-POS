@@ -12,6 +12,10 @@
             <th style="font-weight: bold; background-color: #f2f2f2; text-align: center;">Satuan</th>
             <th style="font-weight: bold; background-color: #f2f2f2; text-align: center;">Status</th>
             <th style="font-weight: bold; background-color: #f2f2f2; text-align: center;">Kombo</th>
+            @foreach($priceTypes as $typeName)
+                <th style="font-weight: bold; background-color: #f2f2f2; text-align: center;">Kategori Tingkatan Harga</th>
+                <th style="font-weight: bold; background-color: #f2f2f2; text-align: center;">Harga {{ $typeName }}</th>
+            @endforeach
         </tr>
     </thead>
     <tbody>
@@ -40,6 +44,22 @@
                 <td style="text-align: left;">{{ $product->csatuan ?: 'PCS' }}</td>
                 <td style="text-align: left;">{{ $product->cstatus ?? '-' }}</td>
                 <td style="text-align: left;">{{ $product->fcombo ? 'Ya' : 'Tidak' }}</td>
+                @foreach($priceTypes as $typeId => $typeName)
+                    @php
+                        $tiers = $product->productPrices->where('nid_cust_type', $typeId)->sortBy('nqty_start')->values();
+                    @endphp
+                    @if($tiers->isEmpty())
+                        <td></td>
+                        <td></td>
+                    @else
+                        <td style="text-align: left;">{{ $typeName }}</td>
+                        @if($tiers->count() === 1)
+                            <td style="text-align: right;">{{ $formatNum($tiers->first()->nprice) }}</td>
+                        @else
+                            <td style="text-align: right;">{{ $tiers->map(fn ($tier) => 'Min ' . $tier->nqty_start . ': ' . $formatNum($tier->nprice))->implode(' | ') }}</td>
+                        @endif
+                    @endif
+                @endforeach
             </tr>
         @endforeach
     </tbody>

@@ -73,12 +73,10 @@
             </div>
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2">
-            @foreach($relatedCustomers as $rc)
-                @if($rc->outlet)
-                    <span class="badge bg-white text-dark border px-2 py-1">
-                        <i class="bi bi-shop me-1 text-primary"></i>{{ $rc->outlet->cname }}
-                    </span>
-                @endif
+            @foreach($customerOutlets as $customerOutlet)
+                <span class="badge bg-white text-dark border px-2 py-1">
+                    <i class="bi bi-shop me-1 text-primary"></i>{{ $customerOutlet->cname }}
+                </span>
             @endforeach
         </div>
     </div>

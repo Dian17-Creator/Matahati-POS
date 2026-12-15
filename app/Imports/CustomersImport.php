@@ -4,6 +4,7 @@ namespace App\Imports;
 
 use App\Models\MposCust;
 use App\Models\MposCustType;
+use App\Models\MposOutlet;
 use App\Services\LoyaltyPointService;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\ToCollection;
@@ -16,9 +17,17 @@ class CustomersImport implements ToCollection, WithHeadingRow
     protected $outletId;
     protected $customerTypes;
 
+    /** @var array<int, int> */
+    protected array $businessIds = [];
+
     public function __construct($outletId)
     {
         $this->outletId = $outletId;
+        $this->businessIds = MposOutlet::whereKey($outletId)
+            ->whereNotNull('nid_business')
+            ->pluck('nid_business')
+            ->map(fn ($businessId): int => (int) $businessId)
+            ->all();
         // Cache customer types for quick lookup (case-insensitive mapping)
         $this->customerTypes = MposCustType::whereIn('nid', function($q) {
             $q->select(DB::raw('MIN(nid)'))
@@ -78,7 +87,7 @@ class CustomersImport implements ToCollection, WithHeadingRow
             $dlast_transaction = $this->parseDate($row['last_transaction_date'] ?? null, true);
 
             $customer = MposCust::updateOrCreate([
-                'cphone' => $row['phone'] ?? null,
+                'cphone' => MposCust::formatPhoneForStorage(isset($row['phone']) ? (string) $row['phone'] : null),
                 'cname' => $row['name'],
                 'nid_outlet' => $this->outletId,
             ], [
@@ -96,6 +105,8 @@ class CustomersImport implements ToCollection, WithHeadingRow
                 'ccountry' => $row['country'] ?? null,
                 'dlast_transaction' => $dlast_transaction,
             ]);
+
+            $customer->businesses()->syncWithoutDetaching($this->businessIds);
 
             if (isset($row['loyalty_points']) && is_numeric($row['loyalty_points'])) {
                 app(LoyaltyPointService::class)->setOpeningBalance($customer, (float) $row['loyalty_points']);

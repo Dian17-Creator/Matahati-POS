@@ -18,7 +18,7 @@ use Throwable;
 /**
  * Poin loyalty: dicatat per transaksi dari produk yang memiliki nilai poin (mpos_product.nloyalty_point).
  * Kunci member adalah nomor HP ternormalisasi, sehingga pelanggan yang sama di banyak outlet dalam satu
- * departemen berbagi saldo (outlet tanpa departemen memakai saldo sendiri). Poin tidak kedaluwarsa.
+ * bisnis (mpos_business) berbagi saldo (outlet tanpa bisnis memakai saldo sendiri). Poin tidak kedaluwarsa.
  * Saldo = total poin didapat dikurangi penukaran reward berstatus ACTIVE (mpos_loyalty_redemption).
  */
 class LoyaltyPointService
@@ -155,7 +155,7 @@ class LoyaltyPointService
     }
 
     /**
-     * Saldo poin satu nomor HP untuk cakupan departemen (atau outlet bila tanpa departemen).
+     * Saldo poin satu nomor HP untuk cakupan bisnis (atau outlet bila tanpa bisnis).
      */
     public function balanceFor(?string $phoneNorm, ?MposOutlet $outlet): float
     {
@@ -348,7 +348,7 @@ class LoyaltyPointService
     }
 
     /**
-     * Kunci baris poin satu nomor HP (cakupan departemen/outlet) agar penukaran bersamaan berjalan berurutan.
+     * Kunci baris poin satu nomor HP (cakupan bisnis/outlet) agar penukaran bersamaan berjalan berurutan.
      * Harus dipanggil di dalam DB transaction.
      */
     public function lockBalanceRows(string $phoneNorm, MposOutlet $outlet): void
@@ -361,19 +361,16 @@ class LoyaltyPointService
         return $this->scopedQuery(MposLoyaltyPoint::query(), $outlet)->where('cphone_norm', $phoneNorm);
     }
 
+    /**
+     * Cakupan saldo = semua outlet dalam bisnis yang sama (outlet tanpa bisnis memakai saldo sendiri).
+     */
     private function scopedQuery(Builder $query, MposOutlet $outlet): Builder
     {
-        if (! empty($outlet->nid_dept)) {
-            return $query->where('nid_dept', $outlet->nid_dept);
-        }
-
-        return $query->where('nid_outlet', $outlet->nid);
+        return $this->limitToOutletsInScope($query, $outlet);
     }
 
     /**
      * Penukaran dalam cakupan saldo yang sama (hanya yang aktif, kecuali $onlyActive false untuk riwayat).
-     * Tabel redemption tidak menyimpan departemen, sehingga cakupan departemen diterjemahkan
-     * menjadi daftar outlet di departemen tersebut.
      */
     private function scopedRedemptionQuery(Builder $query, MposOutlet $outlet, bool $onlyActive = true): Builder
     {
@@ -381,8 +378,13 @@ class LoyaltyPointService
             $query->where('cstatus', MposLoyaltyRedemption::STATUS_ACTIVE);
         }
 
-        if (! empty($outlet->nid_dept)) {
-            return $query->whereIn('nid_outlet', MposOutlet::query()->where('nid_dept', $outlet->nid_dept)->select('nid'));
+        return $this->limitToOutletsInScope($query, $outlet);
+    }
+
+    private function limitToOutletsInScope(Builder $query, MposOutlet $outlet): Builder
+    {
+        if (! empty($outlet->nid_business)) {
+            return $query->whereIn('nid_outlet', MposOutlet::query()->where('nid_business', $outlet->nid_business)->select('nid'));
         }
 
         return $query->where('nid_outlet', $outlet->nid);
