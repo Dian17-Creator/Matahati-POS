@@ -10,6 +10,7 @@ use App\Models\MposPurchaseD;
 use App\Models\MposPurchaseH;
 use App\Models\MposStockMutation;
 use App\Models\MposSupplier;
+use App\Services\ProductCostService;
 use App\Traits\ResolvesOutletScope;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -631,11 +632,6 @@ class PurchaseController extends Controller
                     }
                     $product = MposProduct::create($productPayload);
                 } else {
-                    // Update nprice_buy bila ada harga baru dari invoice
-                    if ($itemCost > 0) {
-                        $product->nprice_buy = $itemCost;
-                        $product->save();
-                    }
                 }
 
                 MposPurchaseD::create([
@@ -980,8 +976,11 @@ class PurchaseController extends Controller
             $purchase->creceived_by = $receivedBy;
             $purchase->save();
 
+            $netUnitCosts = $this->resolveNetUnitCosts($purchase);
+
             // 3. Tambah stok sesuai tipe item di mpos_product & catat mutasi stok
             foreach ($purchase->details as $item) {
+                $netUnitCost = $netUnitCosts[$item->getKey()] ?? (float) $item->ncost;
                 if ($item->isIngredient()) {
                     $ingredient = $item->ingredient;
                     if ($ingredient) {
@@ -1022,6 +1021,7 @@ class PurchaseController extends Controller
                     $product = $item->product;
                     if ($product) {
                         if ((int) $product->nid_outlet === (int) $purchase->nid_outlet) {
+                            $this->applyWeightedAverageCost($product, (float) $item->nqty, $netUnitCost, $purchase);
                             $product->nqty = (float) $product->nqty + (float) $item->nqty;
                             $product->save();
                         } else {
@@ -1031,6 +1031,7 @@ class PurchaseController extends Controller
                                 ->first();
 
                             if ($outletProduct) {
+                                $this->applyWeightedAverageCost($outletProduct, (float) $item->nqty, $netUnitCost, $purchase);
                                 $outletProduct->nqty = (float) $outletProduct->nqty + (float) $item->nqty;
                                 $outletProduct->save();
                                 $item->nid_product = $outletProduct->nid;
@@ -1040,6 +1041,9 @@ class PurchaseController extends Controller
                                 $newProduct = $product->replicate();
                                 $newProduct->nid_outlet = $purchase->nid_outlet;
                                 $newProduct->nqty = (float) $item->nqty;
+                                if ($netUnitCost > 0) {
+                                    $newProduct->nprice_buy = $netUnitCost;
+                                }
                                 $newProduct->save();
                                 $item->nid_product = $newProduct->nid;
                                 $item->save();
@@ -1074,6 +1078,47 @@ class PurchaseController extends Controller
             DB::rollBack();
             return redirect()->back()->with('error', 'Gagal memproses penerimaan barang: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Harga pokok bersih per unit tiap baris PO (bonus dialokasikan sesuai config pos.bonus_cost_method).
+     *
+     * @return array<int|string, float>
+     */
+    protected function resolveNetUnitCosts(MposPurchaseH $purchase): array
+    {
+        $lines = [];
+        foreach ($purchase->details as $item) {
+            if ($item->isIngredient()) {
+                continue;
+            }
+
+            $lines[$item->getKey()] = [
+                'qty' => (float) $item->nqty,
+                'cost' => (float) $item->ncost,
+                'reference_cost' => (float) ($item->product?->nprice_buy ?: 0),
+            ];
+        }
+
+        return ProductCostService::allocateUnitCosts($lines, (string) config('pos.bonus_cost_method', 'allocate'));
+    }
+
+    /**
+     * Perbarui nprice_buy produk menjadi rata-rata tertimbang (dipanggil sebelum nqty ditambah).
+     */
+    protected function applyWeightedAverageCost(MposProduct $product, float $incomingQty, float $unitCost, MposPurchaseH $purchase): void
+    {
+        $oldCost = (float) ($product->nprice_buy ?: 0);
+        $newCost = ProductCostService::weightedAverage((float) $product->nqty, $oldCost, $incomingQty, $unitCost);
+        $product->nprice_buy = $newCost;
+
+        ProductCostService::logPriceChange('po_receive', (int) $product->nid, $oldCost, $newCost, [
+            'nid_outlet' => (int) $product->nid_outlet,
+            'cno_purchase' => $purchase->cno_purchase,
+            'old_stock' => (float) $product->nqty,
+            'incoming_qty' => $incomingQty,
+            'incoming_unit_cost' => $unitCost,
+        ]);
     }
 
     public function cancel(Request $request, string $id)

@@ -304,12 +304,14 @@ class RecipeStockService
      */
     protected function computeProductUnitCost(MposProduct $product, int $outletId, int $depth): float
     {
-        if ($depth > 2 || !MposIngredients::hasPriceColumn()) {
+        if ($depth > 2) {
             return 0.0;
         }
 
         $cost = 0.0;
-        $recipes = $this->getRecipesForProduct($product);
+        $recipes = MposIngredients::hasPriceColumn()
+            ? $this->getRecipesForProduct($product)
+            : collect();
 
         foreach ($recipes as $recipe) {
             $ing = $recipe->ingredient ?: $recipe->legacyIngredient;
@@ -336,7 +338,9 @@ class RecipeStockService
             }
         }
 
-        if ((bool) $product->fcombo) {
+        $isCombo = (bool) $product->fcombo;
+
+        if ($isCombo) {
             $comboItems = $this->getComboItemsForProduct($product);
             foreach ($comboItems as $comboItem) {
                 if (!$comboItem->product) {
@@ -347,6 +351,10 @@ class RecipeStockService
                 $childUnitCost = $this->computeProductUnitCost($childProduct, $outletId, $depth + 1);
                 $cost += ((float) $comboItem->nqty * $childUnitCost);
             }
+        }
+
+        if ($recipes->isEmpty() && !$isCombo) {
+            return round((float) ($product->nprice_buy ?: 0), 2);
         }
 
         return round($cost, 2);

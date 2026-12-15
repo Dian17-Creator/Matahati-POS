@@ -3,7 +3,9 @@
 namespace App\Imports;
 
 use App\Models\MposProduct;
+use App\Models\MposCustType;
 use App\Models\MposGrpProduct;
+use App\Models\MposProductPrice;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -18,6 +20,9 @@ class ProductsImport implements ToCollection
 
     /** @var array<string, ?string> */
     protected array $downloadedPhotoCache = [];
+
+    /** @var array<string, array<int, MposCustType>>|null */
+    protected ?array $custTypesBySlug = null;
 
     public $results = [
         'total' => 0,
@@ -51,6 +56,8 @@ class ProductsImport implements ToCollection
 
             return;
         }
+
+        $tierColumns = $this->detectTierColumns($headers);
 
         foreach ($rows->slice($headerIndex + 1) as $index => $rawRow) {
             $row = $this->mapRowWithHeaders($rawRow, $headers);
@@ -93,10 +100,16 @@ class ProductsImport implements ToCollection
             $rowArray = is_array($row) ? $row : ($row instanceof Collection ? $row->toArray() : (array) $row);
 
             $rawPoint = $rowArray['loyalty_points'] ?? $rowArray['loyalty_point'] ?? null;
-            if ($rawPoint === null || trim((string) $rawPoint) === '' || ! is_numeric(str_replace(',', '.', trim((string) $rawPoint)))) {
+            $loyaltyPoint = null;
+            if ($rawPoint !== null && trim((string) $rawPoint) !== '' && is_numeric(str_replace(',', '.', trim((string) $rawPoint)))) {
+                $loyaltyPoint = max(0, (float) str_replace(',', '.', trim((string) $rawPoint)));
+            }
+
+            $priceTiers = $this->extractPriceTiers($rawRow, $tierColumns);
+
+            if ($loyaltyPoint === null && empty($priceTiers)) {
                 continue;
             }
-            $loyaltyPoint = max(0, (float) str_replace(',', '.', trim((string) $rawPoint)));
 
             $satuan = null;
             if (array_key_exists('satuan', $rowArray) && trim((string) ($row['satuan'] ?? '')) !== '') {
@@ -112,18 +125,200 @@ class ProductsImport implements ToCollection
 
             if (!$existing) {
                 $this->results['failed']++;
-                $this->results['errors'][] = "Row {$rowNum} ({$cname}): Produk tidak ditemukan di outlet ini (mode hanya update loyalty point).";
+                $this->results['errors'][] = "Row {$rowNum} ({$cname}): Produk tidak ditemukan di outlet ini (mode hanya update loyalty point & tingkatan harga).";
+                continue;
+            }
+
+            $resolvedTiers = [];
+            $tierError = null;
+            foreach ($priceTiers as $tier) {
+                $custTypeId = $this->resolveCustTypeId($tier['type_slug']);
+                if ($custTypeId === null) {
+                    $tierError = "Row {$rowNum} ({$cname}): Kategori pelanggan '{$tier['type_label']}' tidak ditemukan di outlet ini.";
+                    break;
+                }
+                foreach ($tier['entries'] as $entry) {
+                    $resolvedTiers[] = [
+                        'nid_cust_type' => $custTypeId,
+                        'nqty_start' => $entry['qty'],
+                        'nprice' => $entry['price'],
+                    ];
+                }
+            }
+
+            if ($tierError !== null) {
+                $this->results['failed']++;
+                $this->results['errors'][] = $tierError;
                 continue;
             }
 
             try {
-                MposProduct::where('nid', $existing->nid)->update(['nloyalty_point' => $loyaltyPoint]);
+                DB::transaction(function () use ($existing, $loyaltyPoint, $resolvedTiers): void {
+                    if ($loyaltyPoint !== null) {
+                        MposProduct::where('nid', $existing->nid)->update(['nloyalty_point' => $loyaltyPoint]);
+                    }
+
+                    foreach ($resolvedTiers as $tier) {
+                        MposProductPrice::updateOrCreate(
+                            [
+                                'nid_product' => $existing->nid,
+                                'nid_cust_type' => $tier['nid_cust_type'],
+                                'nqty_start' => $tier['nqty_start'],
+                            ],
+                            ['nprice' => $tier['nprice']]
+                        );
+                    }
+                });
                 $this->results['updated']++;
             } catch (\Exception $e) {
                 $this->results['failed']++;
-                $this->results['errors'][] = "Row {$rowNum} ({$cname}): Gagal update loyalty point. Error: " . $e->getMessage();
+                $this->results['errors'][] = "Row {$rowNum} ({$cname}): Gagal update loyalty point / tingkatan harga. Error: " . $e->getMessage();
             }
         }
+    }
+
+    /**
+     * Cari pasangan kolom "Kategori Tingkatan Harga" + "Harga <Kategori>" (kolom harga persis di kanan kolom kategori).
+     *
+     * @param  array<int, string>  $headers
+     * @return array<int, array{category_col: int, price_col: int, header_slug: string}>
+     */
+    protected function detectTierColumns(array $headers): array
+    {
+        $columns = [];
+
+        foreach ($headers as $colIndex => $slug) {
+            if ($slug !== 'kategori_tingkatan_harga') {
+                continue;
+            }
+
+            $priceSlug = $headers[$colIndex + 1] ?? '';
+            if (! str_starts_with($priceSlug, 'harga_')) {
+                continue;
+            }
+
+            $columns[] = [
+                'category_col' => (int) $colIndex,
+                'price_col' => (int) $colIndex + 1,
+                'header_slug' => substr($priceSlug, strlen('harga_')),
+            ];
+        }
+
+        return $columns;
+    }
+
+    /**
+     * Baca tingkatan harga satu baris. Sel harga berisi angka (Qty Mulai 1) atau teks "Min 1: 25000 | Min 10: 23000".
+     * Sel kosong dilewati (tingkatan harga yang sudah ada tidak dihapus).
+     *
+     * @param  array<int, array{category_col: int, price_col: int, header_slug: string}>  $tierColumns
+     * @return array<int, array{type_slug: string, type_label: string, entries: array<int, array{qty: int, price: float}>}>
+     */
+    protected function extractPriceTiers(mixed $rawRow, array $tierColumns): array
+    {
+        if (empty($tierColumns)) {
+            return [];
+        }
+
+        $cells = $rawRow instanceof Collection ? $rawRow->toArray() : (array) $rawRow;
+        $tiers = [];
+
+        foreach ($tierColumns as $column) {
+            $priceCell = trim((string) ($cells[$column['price_col']] ?? ''));
+            if ($priceCell === '') {
+                continue;
+            }
+
+            $label = trim((string) ($cells[$column['category_col']] ?? ''));
+            if ($label === '') {
+                $label = str_replace('_', ' ', $column['header_slug']);
+            }
+
+            $entries = $this->parseTierPrices($priceCell);
+            if (empty($entries)) {
+                continue;
+            }
+
+            $tiers[] = [
+                'type_slug' => Str::slug($label, '_'),
+                'type_label' => $label,
+                'entries' => $entries,
+            ];
+        }
+
+        return $tiers;
+    }
+
+    /**
+     * @return array<int, array{qty: int, price: float}>
+     */
+    protected function parseTierPrices(string $cell): array
+    {
+        $entries = [];
+
+        foreach (explode('|', $cell) as $part) {
+            if (preg_match('/min\s*(\d+)\s*:\s*(.+)$/i', trim($part), $match)) {
+                $qty = max(1, (int) $match[1]);
+                $priceText = $match[2];
+            } else {
+                $qty = 1;
+                $priceText = $part;
+            }
+
+            $price = $this->parsePrice($priceText);
+            if ($price !== null) {
+                $entries[] = ['qty' => $qty, 'price' => $price];
+            }
+        }
+
+        return $entries;
+    }
+
+    protected function parsePrice(string $text): ?float
+    {
+        $clean = trim(preg_replace('/[^0-9,.\-]/', '', $text) ?? '');
+        if ($clean === '') {
+            return null;
+        }
+
+        if (is_numeric($clean)) {
+            return max(0, (float) $clean);
+        }
+
+        // Format Indonesia: 25.000 atau 25.000,50
+        $clean = str_replace('.', '', $clean);
+        $clean = str_replace(',', '.', $clean);
+
+        return is_numeric($clean) ? max(0, (float) $clean) : null;
+    }
+
+    /**
+     * Cari kategori pelanggan berdasarkan nama (tanpa beda huruf besar/kecil), diprioritaskan milik outlet import.
+     */
+    protected function resolveCustTypeId(string $typeSlug): ?int
+    {
+        if ($this->custTypesBySlug === null) {
+            $this->custTypesBySlug = [];
+            foreach (MposCustType::query()->get() as $type) {
+                $this->custTypesBySlug[Str::slug((string) $type->cname, '_')][] = $type;
+            }
+        }
+
+        $candidates = $this->custTypesBySlug[$typeSlug] ?? [];
+
+        foreach ($candidates as $type) {
+            if ((int) $type->nid_outlet === (int) $this->outletId) {
+                return (int) $type->nid;
+            }
+        }
+
+        foreach ($candidates as $type) {
+            if (empty($type->nid_outlet)) {
+                return (int) $type->nid;
+            }
+        }
+
+        return null;
     }
 
     /**

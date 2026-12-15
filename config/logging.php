@@ -58,6 +58,14 @@ return [
             'ignore_exceptions' => false,
         ],
 
+        'price_audit' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/price_audit.log'),
+            'level' => 'info',
+            'days' => 365,
+            'replace_placeholders' => true,
+        ],
+
         'single' => [
             'driver' => 'single',
             'path' => storage_path('logs/laravel.log'),
