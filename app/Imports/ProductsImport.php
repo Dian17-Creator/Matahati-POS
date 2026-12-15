@@ -2,10 +2,12 @@
 
 namespace App\Imports;
 
+use App\Models\MposOutlet;
 use App\Models\MposProduct;
 use App\Models\MposCustType;
 use App\Models\MposGrpProduct;
 use App\Models\MposProductPrice;
+use App\Services\ProductCostService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -30,12 +32,20 @@ class ProductsImport implements ToCollection
         'updated' => 0,
         'failed' => 0,
         'duplicate' => 0,
+        'synced' => 0,
         'errors' => []
     ];
 
-    public function __construct($outletId)
+    /** @var array<int, string> */
+    protected array $outletNames = [];
+
+    /**
+     * @param  array<int, int|string>  $targetOutletIds  Outlet lain yang ikut di-update dengan isi file yang sama.
+     */
+    public function __construct($outletId, protected array $targetOutletIds = [], protected bool $syncBuyPrice = true)
     {
         $this->outletId = $outletId;
+        $this->targetOutletIds = array_values(array_unique(array_map('intval', $targetOutletIds)));
     }
 
     public function collection(Collection $rows): void
@@ -107,7 +117,10 @@ class ProductsImport implements ToCollection
 
             $priceTiers = $this->extractPriceTiers($rawRow, $tierColumns);
 
-            if ($loyaltyPoint === null && empty($priceTiers)) {
+            $buyPrice = $this->readPriceCell($rowArray, ['harga_beli']);
+            $sellPrice = $this->readPriceCell($rowArray, ['harga_pos', 'harga_jual']);
+
+            if ($loyaltyPoint === null && $buyPrice === null && $sellPrice === null && empty($priceTiers)) {
                 continue;
             }
 
@@ -116,65 +129,140 @@ class ProductsImport implements ToCollection
                 $satuan = $this->normalizeSatuan((string) $row['satuan']);
             }
 
-            $existingQuery = MposProduct::where('cname', $cname)
-                ->where('nid_outlet', $this->outletId);
-            if ($satuan !== null && MposProduct::hasSatuanColumn()) {
-                $existingQuery->whereRaw("UPPER(COALESCE(csatuan, 'PCS')) = ?", [$satuan]);
-            }
-            $existing = $existingQuery->first();
+            $primaryOutletId = (int) $this->outletId;
+            $outletIds = array_values(array_unique(array_merge([$primaryOutletId], $this->targetOutletIds)));
 
-            if (!$existing) {
-                $this->results['failed']++;
-                $this->results['errors'][] = "Row {$rowNum} ({$cname}): Produk tidak ditemukan di outlet ini (mode hanya update loyalty point & tingkatan harga).";
-                continue;
-            }
+            foreach ($outletIds as $targetOutletId) {
+                $isPrimary = $targetOutletId === $primaryOutletId;
+                $error = $this->applyRowToOutlet(
+                    $targetOutletId,
+                    $cname,
+                    $satuan,
+                    $loyaltyPoint,
+                    ($isPrimary || $this->syncBuyPrice) ? $buyPrice : null,
+                    $sellPrice,
+                    $priceTiers
+                );
 
-            $resolvedTiers = [];
-            $tierError = null;
-            foreach ($priceTiers as $tier) {
-                $custTypeId = $this->resolveCustTypeId($tier['type_slug']);
-                if ($custTypeId === null) {
-                    $tierError = "Row {$rowNum} ({$cname}): Kategori pelanggan '{$tier['type_label']}' tidak ditemukan di outlet ini.";
-                    break;
+                $label = $isPrimary ? "Row {$rowNum} ({$cname})" : "Row {$rowNum} ({$cname}) [{$this->outletName($targetOutletId)}]";
+
+                if ($error !== null) {
+                    $this->results['failed']++;
+                    $this->results['errors'][] = "{$label}: {$error}";
+                } elseif ($isPrimary) {
+                    $this->results['updated']++;
+                } else {
+                    $this->results['synced']++;
                 }
-                foreach ($tier['entries'] as $entry) {
-                    $resolvedTiers[] = [
-                        'nid_cust_type' => $custTypeId,
-                        'nqty_start' => $entry['qty'],
-                        'nprice' => $entry['price'],
-                    ];
-                }
-            }
-
-            if ($tierError !== null) {
-                $this->results['failed']++;
-                $this->results['errors'][] = $tierError;
-                continue;
-            }
-
-            try {
-                DB::transaction(function () use ($existing, $loyaltyPoint, $resolvedTiers): void {
-                    if ($loyaltyPoint !== null) {
-                        MposProduct::where('nid', $existing->nid)->update(['nloyalty_point' => $loyaltyPoint]);
-                    }
-
-                    foreach ($resolvedTiers as $tier) {
-                        MposProductPrice::updateOrCreate(
-                            [
-                                'nid_product' => $existing->nid,
-                                'nid_cust_type' => $tier['nid_cust_type'],
-                                'nqty_start' => $tier['nqty_start'],
-                            ],
-                            ['nprice' => $tier['nprice']]
-                        );
-                    }
-                });
-                $this->results['updated']++;
-            } catch (\Exception $e) {
-                $this->results['failed']++;
-                $this->results['errors'][] = "Row {$rowNum} ({$cname}): Gagal update loyalty point / tingkatan harga. Error: " . $e->getMessage();
             }
         }
+    }
+
+    /**
+     * Terapkan satu baris Excel ke produk (nama sama) di satu outlet. Mengembalikan pesan error, atau null bila berhasil.
+     *
+     * @param  array<int, array{type_slug: string, type_label: string, entries: array<int, array{qty: int, price: float}>}>  $priceTiers
+     */
+    protected function applyRowToOutlet(
+        int $outletId,
+        string $cname,
+        ?string $satuan,
+        ?float $loyaltyPoint,
+        ?float $buyPrice,
+        ?float $sellPrice,
+        array $priceTiers
+    ): ?string {
+        $existingQuery = MposProduct::where('cname', $cname)->where('nid_outlet', $outletId);
+        if ($satuan !== null && MposProduct::hasSatuanColumn()) {
+            $existingQuery->whereRaw("UPPER(COALESCE(csatuan, 'PCS')) = ?", [$satuan]);
+        }
+        $existing = $existingQuery->first();
+
+        if (!$existing) {
+            return 'Produk tidak ditemukan di outlet ini (import hanya meng-update produk yang sudah ada).';
+        }
+
+        $resolvedTiers = [];
+        foreach ($priceTiers as $tier) {
+            $custTypeId = $this->resolveCustTypeId($tier['type_slug'], $outletId);
+            if ($custTypeId === null) {
+                return "Kategori pelanggan '{$tier['type_label']}' tidak ditemukan di outlet ini.";
+            }
+            foreach ($tier['entries'] as $entry) {
+                $resolvedTiers[] = [
+                    'nid_cust_type' => $custTypeId,
+                    'nqty_start' => $entry['qty'],
+                    'nprice' => $entry['price'],
+                ];
+            }
+        }
+
+        try {
+            DB::transaction(function () use ($existing, $loyaltyPoint, $buyPrice, $sellPrice, $resolvedTiers): void {
+                $productUpdates = [];
+                if ($loyaltyPoint !== null) {
+                    $productUpdates['nloyalty_point'] = $loyaltyPoint;
+                }
+                if ($buyPrice !== null) {
+                    $productUpdates['nprice_buy'] = $buyPrice;
+                }
+                if ($sellPrice !== null) {
+                    $productUpdates['nprice'] = $sellPrice;
+                }
+                if (!empty($productUpdates)) {
+                    MposProduct::where('nid', $existing->nid)->update($productUpdates);
+                }
+                if ($buyPrice !== null) {
+                    ProductCostService::logPriceChange('product_import', (int) $existing->nid, (float) ($existing->nprice_buy ?: 0), $buyPrice, [
+                        'nid_outlet' => (int) $existing->nid_outlet,
+                    ]);
+                }
+
+                foreach ($resolvedTiers as $tier) {
+                    MposProductPrice::updateOrCreate(
+                        [
+                            'nid_product' => $existing->nid,
+                            'nid_cust_type' => $tier['nid_cust_type'],
+                            'nqty_start' => $tier['nqty_start'],
+                        ],
+                        ['nprice' => $tier['nprice']]
+                    );
+                }
+            });
+        } catch (\Exception $e) {
+            return 'Gagal update produk. Error: ' . $e->getMessage();
+        }
+
+        return null;
+    }
+
+    protected function outletName(int $outletId): string
+    {
+        return $this->outletNames[$outletId] ??= (string) (MposOutlet::find($outletId)?->cname ?? "Outlet #{$outletId}");
+    }
+
+    /**
+     * Baca sel harga dari baris (header sudah dinormalisasi). Sel kosong/tidak valid → null (tidak diubah).
+     *
+     * @param  array<string, mixed>  $row
+     * @param  array<int, string>  $keys
+     */
+    protected function readPriceCell(array $row, array $keys): ?float
+    {
+        foreach ($keys as $key) {
+            if (!array_key_exists($key, $row)) {
+                continue;
+            }
+
+            $text = trim((string) $row[$key]);
+            if ($text === '') {
+                continue;
+            }
+
+            return $this->parsePrice($text);
+        }
+
+        return null;
     }
 
     /**
@@ -281,6 +369,10 @@ class ProductsImport implements ToCollection
             return null;
         }
 
+        if (preg_match('/^\d{1,3}(\.\d{3})+$/', $clean) === 1) {
+            return (float) str_replace('.', '', $clean);
+        }
+
         if (is_numeric($clean)) {
             return max(0, (float) $clean);
         }
@@ -295,7 +387,7 @@ class ProductsImport implements ToCollection
     /**
      * Cari kategori pelanggan berdasarkan nama (tanpa beda huruf besar/kecil), diprioritaskan milik outlet import.
      */
-    protected function resolveCustTypeId(string $typeSlug): ?int
+    protected function resolveCustTypeId(string $typeSlug, int $outletId): ?int
     {
         if ($this->custTypesBySlug === null) {
             $this->custTypesBySlug = [];
@@ -307,7 +399,7 @@ class ProductsImport implements ToCollection
         $candidates = $this->custTypesBySlug[$typeSlug] ?? [];
 
         foreach ($candidates as $type) {
-            if ((int) $type->nid_outlet === (int) $this->outletId) {
+            if ((int) $type->nid_outlet === $outletId) {
                 return (int) $type->nid;
             }
         }
