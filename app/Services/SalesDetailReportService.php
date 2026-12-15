@@ -117,14 +117,7 @@ class SalesDetailReportService
             $query->whereIn("{$headerTable}.nid_outlet", $this->allowedOutletIds);
         }
 
-        $itemDeductions = DB::table($detailTable)
-            ->select(
-                'nid_transaction',
-                DB::raw('SUM((nqty_void + nqty_refund) * nprice) as item_void_refund'),
-                DB::raw('SUM(ncost * (nqty - nqty_void - nqty_refund)) as total_cost'),
-                DB::raw('MIN(ncost) as min_cost')
-            )
-            ->groupBy('nid_transaction');
+        $itemDeductions = $this->itemDeductionsQuery($detailTable);
 
         $reversals = DB::table($headerTable)
             ->select(
@@ -286,14 +279,7 @@ class SalesDetailReportService
             });
         }
 
-        $itemDeductions = DB::table($detailTable)
-            ->select(
-                'nid_transaction',
-                DB::raw('SUM((nqty_void + nqty_refund) * nprice) as item_void_refund'),
-                DB::raw('SUM(ncost * (nqty - nqty_void - nqty_refund)) as total_cost'),
-                DB::raw('MIN(ncost) as min_cost')
-            )
-            ->groupBy('nid_transaction');
+        $itemDeductions = $this->itemDeductionsQuery($detailTable);
 
         $reversals = DB::table($headerTable)
             ->select(
@@ -407,5 +393,28 @@ class SalesDetailReportService
                 OR (COALESCE(rev.reversal_amount, 0) >= {$headerTable}.ngrandtotal AND {$headerTable}.ngrandtotal > 0) THEN 0
             ELSE GREATEST(0, {$headerTable}.ngrandtotal - GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0)))
         END";
+    }
+
+    /**
+     * Subquery agregat per transaksi. Baris yang ncost-nya 0 dan produknya tanpa resep/kombo
+     * dihitung memakai nprice_buy produk saat laporan dibuka (perkiraan, data tidak diubah).
+     */
+    protected function itemDeductionsQuery(string $detailTable): \Illuminate\Database\Query\Builder
+    {
+        $effectiveCost = "CASE WHEN {$detailTable}.ncost > 0 THEN {$detailTable}.ncost
+            WHEN cost_product.nid IS NOT NULL AND COALESCE(cost_product.fcombo, 0) = 0
+                AND NOT EXISTS (SELECT 1 FROM mpos_recipe cost_recipe WHERE cost_recipe.nid_product = cost_product.nid)
+            THEN COALESCE(cost_product.nprice_buy, 0)
+            ELSE {$detailTable}.ncost END";
+
+        return DB::table($detailTable)
+            ->leftJoin('mpos_product as cost_product', 'cost_product.nid', '=', "{$detailTable}.nid_product")
+            ->select(
+                "{$detailTable}.nid_transaction",
+                DB::raw("SUM(({$detailTable}.nqty_void + {$detailTable}.nqty_refund) * {$detailTable}.nprice) as item_void_refund"),
+                DB::raw("SUM(({$effectiveCost}) * ({$detailTable}.nqty - {$detailTable}.nqty_void - {$detailTable}.nqty_refund)) as total_cost"),
+                DB::raw("MIN({$effectiveCost}) as min_cost")
+            )
+            ->groupBy("{$detailTable}.nid_transaction");
     }
 }
