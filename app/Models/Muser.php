@@ -191,18 +191,22 @@ class Muser extends Authenticatable
             return 'Owner';
         }
 
-        if ($this->isSpv()) {
+        $posUser = $this->posUser ?: $this->posUsers()->first();
+
+        if ($posUser && $posUser->fspv) {
             return 'Supervisor';
         }
 
-        $posUser = $this->posUser ?: $this->posUsers()->first();
-        if ($posUser) {
-            if ($posUser->fcaptain) {
-                return 'Captain';
-            }
-            if ($posUser->fcashier) {
-                return 'Kasir';
-            }
+        if ($posUser && $posUser->fcaptain) {
+            return 'Captain';
+        }
+
+        if ($posUser && $posUser->fcashier) {
+            return 'Kasir';
+        }
+
+        if ($this->isSpv()) {
+            return 'Supervisor';
         }
 
         if ($this->isSuperAdmin()) {
