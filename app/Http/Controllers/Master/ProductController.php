@@ -10,6 +10,7 @@ use App\Models\MposRecipe;
 use App\Models\MposIngredients;
 use App\Models\MposOutlet;
 use App\Models\MposCustType;
+use App\Services\ProductCostService;
 use App\Traits\ResolvesOutletScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -776,7 +777,11 @@ class ProductController extends Controller
         DB::beginTransaction();
         try {
             // Update current product
+            $oldBuyPrice = (float) ($product->nprice_buy ?: 0);
             $product->update($data);
+            ProductCostService::logPriceChange('product_update', (int) $product->nid, $oldBuyPrice, (float) ($product->nprice_buy ?: 0), [
+                'nid_outlet' => (int) $product->nid_outlet,
+            ]);
 
             $ingredients = $request->nid_ingredient ?? [];
             $qtys = $request->nqty ?? [];
@@ -817,7 +822,8 @@ class ProductController extends Controller
 
                 if ($existingProduct) {
                     // Jika sudah ada, UPDATE data produk tersebut dengan data yang baru
-                    $existingProduct->update($data);
+                    // Harga beli (rata-rata tertimbang) bersifat per outlet, jangan ditimpa dari outlet lain.
+                    $existingProduct->update(\Illuminate\Support\Arr::except($data, ['nprice_buy']));
 
                     if ($shouldSyncRecipe) {
                         MposRecipe::where('nid_product', $existingProduct->nid)->delete();
