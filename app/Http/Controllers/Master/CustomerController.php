@@ -40,7 +40,7 @@ class CustomerController extends Controller
         }
         
         if ($request->has('nid_outlet') && $request->nid_outlet != '') {
-            $query->where('nid_outlet', $request->nid_outlet);
+            $query->visibleInOutlets([(int) $request->nid_outlet]);
         }
 
         $customers = $query->orderBy('cname', 'asc')->get();
@@ -106,7 +106,27 @@ class CustomerController extends Controller
             }
         }
 
+        $outletId = !empty($data['nid_outlet']) ? (int) $data['nid_outlet'] : null;
+
+        // Nomor HP yang sudah terdaftar di bisnis outlet ini dipakai ulang agar tidak terbentuk duplikat.
+        // Respons tetap sukses karena app kasir menganggap error sebagai kegagalan membuat pelanggan.
+        $existingCustomer = $outletId !== null
+            ? $this->findCustomerByPhoneInOutlet($data['cphone'] ?? null, $outletId)
+            : null;
+
+        if ($existingCustomer) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Nomor HP sudah terdaftar, data pelanggan yang ada dipakai',
+                'data' => $existingCustomer->load('type')
+            ], 200);
+        }
+
         $customer = MposCust::create($data);
+
+        if ($outletId !== null) {
+            $customer->businesses()->syncWithoutDetaching($this->resolveBusinessIds([$outletId]));
+        }
 
         return response()->json([
             'success' => true,
@@ -162,6 +182,10 @@ class CustomerController extends Controller
         }
 
         $customer->update($data);
+
+        if (!empty($data['nid_outlet'])) {
+            $customer->businesses()->syncWithoutDetaching($this->resolveBusinessIds([(int) $data['nid_outlet']]));
+        }
 
         return response()->json([
             'success' => true,
@@ -259,7 +283,12 @@ class CustomerController extends Controller
 
         $customer = MposCust::with(['type', 'outlet'])->findOrFail($id);
 
-        if (!$isSuperAdmin && !empty($allowedOutletIds) && $customer->nid_outlet && !in_array((int) $customer->nid_outlet, $allowedOutletIds, true)) {
+        if (
+            !$isSuperAdmin
+            && !empty($allowedOutletIds)
+            && $customer->nid_outlet
+            && !MposCust::whereKey($customer->nid)->visibleInOutlets($allowedOutletIds)->exists()
+        ) {
             abort(403, 'Anda tidak memiliki akses ke data pelanggan ini.');
         }
 
@@ -274,12 +303,18 @@ class CustomerController extends Controller
             });
 
         if (!empty($selectedOutletId)) {
-            $relatedCustomersQuery->where('nid_outlet', $selectedOutletId);
+            $relatedCustomersQuery->visibleInOutlets([(int) $selectedOutletId]);
         } elseif (!$isSuperAdmin && !empty($allowedOutletIds)) {
-            $relatedCustomersQuery->whereIn('nid_outlet', $allowedOutletIds);
+            $relatedCustomersQuery->visibleInOutlets($allowedOutletIds);
         }
 
         $relatedCustomers = $relatedCustomersQuery->get();
+
+        $customerOutletsQuery = MposOutlet::whereIn('nid', $customer->sharedOutletIds());
+        if (!$isSuperAdmin && !empty($allowedOutletIds)) {
+            $customerOutletsQuery->whereIn('nid', $allowedOutletIds);
+        }
+        $customerOutlets = $customerOutletsQuery->orderBy('cname')->get();
         $customerIds = $relatedCustomers->pluck('nid')->push($customer->nid)->unique()->values();
 
         $selectedColumns = [
@@ -371,6 +406,7 @@ class CustomerController extends Controller
             'loyaltyHistory',
             'loyaltyPhone',
             'relatedCustomers',
+            'customerOutlets',
             'totalTransactions',
             'totalNominal',
             'totalPaid',
@@ -410,9 +446,9 @@ class CustomerController extends Controller
         $query = MposCust::query();
 
         if (!empty($selectedOutletId)) {
-            $query->where('nid_outlet', $selectedOutletId);
+            $query->visibleInOutlets([(int) $selectedOutletId]);
         } elseif (!$this->isSuperAdminUser()) {
-            $query->whereIn('nid_outlet', $allowedOutletIds);
+            $query->visibleInOutlets($allowedOutletIds);
         }
 
         if ($request->has('nid_type') && $request->nid_type != '') {
@@ -437,6 +473,47 @@ class CustomerController extends Controller
         return $query->select(DB::raw('MIN(nid) as nid'))
             ->groupBy('cname', 'cphone')
             ->pluck('nid');
+    }
+
+    /**
+     * Cari customer dengan nomor HP yang sama (format 08.., 62.., +62.. dianggap sama)
+     * di antara customer yang terlihat di outlet tersebut.
+     */
+    private function findCustomerByPhoneInOutlet(?string $phone, int $outletId): ?MposCust
+    {
+        $normalized = MposCust::normalizePhone($phone);
+
+        if ($normalized === null) {
+            return null;
+        }
+
+        $variants = [$normalized, '+'.$normalized];
+        if (str_starts_with($normalized, '62')) {
+            $local = substr($normalized, 2);
+            array_push($variants, '0'.$local, $local);
+        }
+
+        return MposCust::whereIn('cphone', $variants)
+            ->visibleInOutlets([$outletId])
+            ->orderBy('nid')
+            ->first();
+    }
+
+    /**
+     * ID bisnis dari outlet-outlet yang dipilih (outlet tanpa bisnis diabaikan).
+     *
+     * @param array<int, int> $outletIds
+     * @return array<int, int>
+     */
+    private function resolveBusinessIds(array $outletIds): array
+    {
+        return MposOutlet::whereIn('nid', $outletIds)
+            ->whereNotNull('nid_business')
+            ->pluck('nid_business')
+            ->map(fn ($businessId): int => (int) $businessId)
+            ->unique()
+            ->values()
+            ->all();
     }
 
     public function import(Request $request)
@@ -484,20 +561,23 @@ class CustomerController extends Controller
             }
         }
 
+        $outletIds = array_map('intval', $request->outlet_ids);
+        $businessIds = $this->resolveBusinessIds($outletIds);
+
         DB::beginTransaction();
         try {
-            foreach ($request->outlet_ids as $outletId) {
-                $exists = MposCust::where('cphone', $request->cphone)
-                            ->where('cname', $request->cname)
-                            ->where('nid_outlet', $outletId)
-                            ->exists();
-                
-                if (!$exists) {
-                    $insertData = $data;
-                    $insertData['nid_outlet'] = $outletId;
-                    MposCust::create($insertData);
-                }
+            $customer = MposCust::where('cphone', MposCust::formatPhoneForStorage($request->cphone))
+                ->where('cname', $request->cname)
+                ->visibleInOutlets($outletIds)
+                ->first();
+
+            if (!$customer) {
+                $data['nid_outlet'] = $outletIds[0];
+                $customer = MposCust::create($data);
             }
+
+            $customer->businesses()->syncWithoutDetaching($businessIds);
+
             DB::commit();
             return redirect()->route('customers.index')
                 ->with('success', 'Pelanggan berhasil ditambahkan.');
@@ -541,35 +621,23 @@ class CustomerController extends Controller
             }
         }
 
+        $outletIds = array_map('intval', $request->outlet_ids);
+
         DB::beginTransaction();
         try {
-            // Update current customer
-            $customer->update($data);
-
-            foreach ($request->outlet_ids as $outletId) {
-                if ($customer->nid_outlet == $outletId) {
-                    continue;
-                }
-
-                $existingCustomer = MposCust::where('cname', $originalCname)
-                            ->where('cphone', $originalCphone)
-                            ->where('nid_outlet', $outletId)
-                            ->first();
-
-                if ($existingCustomer) {
-                    $existingCustomer->update($data);
-                } else {
-                    $insertData = $data;
-                    $insertData['nid_outlet'] = $outletId;
-                    MposCust::create($insertData);
-                }
+            if (!in_array((int) $customer->nid_outlet, $outletIds, true)) {
+                $data['nid_outlet'] = $outletIds[0];
             }
 
-            // Optional: delete instances in outlets not selected
+            $customer->update($data);
+            $customer->businesses()->sync($this->resolveBusinessIds($outletIds));
+
+            // Baris duplikat lama (nama + HP sama) tetap disamakan datanya sampai digabung.
             MposCust::where('cname', $originalCname)
-                    ->where('cphone', $originalCphone)
-                    ->whereNotIn('nid_outlet', $request->outlet_ids)
-                    ->delete();
+                ->where('cphone', $originalCphone)
+                ->where('nid', '!=', $customer->nid)
+                ->get()
+                ->each(fn (MposCust $duplicate) => $duplicate->update($data));
 
             DB::commit();
             return redirect()->route('customers.index')

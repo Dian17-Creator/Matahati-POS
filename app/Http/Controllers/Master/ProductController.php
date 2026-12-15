@@ -27,7 +27,7 @@ class ProductController extends Controller
         $selectedOutletId = $this->resolveOutletIdFromRequest($request, 'nid_outlet');
         $allowedOutletIds = $this->getUserAllowedOutletIds();
 
-        $query = MposProduct::with(['category', 'outlet']);
+        $query = MposProduct::with(['category', 'outlet', 'productPrices.customerType']);
 
         if (!empty($selectedOutletId)) {
             $query->where('nid_outlet', $selectedOutletId);

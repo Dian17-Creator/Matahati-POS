@@ -756,7 +756,7 @@
                     $isCustomerSupplierActive = request()->routeIs(['customer-types.*', 'customers.*', 'suppliers.*']);
                     $isTransactionsActive = request()->routeIs(['purchases.*', 'sales.*']);
                     $isReportsActive = request()->routeIs(['reports.*']);
-                    $isPegawaiActive = request()->routeIs(['outlets.*', 'pos-users.*']);
+                    $isPegawaiActive = request()->routeIs(['outlets.*', 'businesses.*', 'pos-users.*']);
                     $isSettingsActive = request()->routeIs(['settings.*', 'payments.*']);
                     @endphp
 
@@ -896,7 +896,7 @@
                     </div>
                     <div class="collapse {{ $isPegawaiActive ? 'show' : '' }}" id="menuPegawai">
                         <div class="nav-sub-menu">
-                            <a href="{{ route('outlets.index') }}" class="sidebar-sub-item {{ request()->routeIs('outlets.*') ? 'active' : '' }}">
+                            <a href="{{ route('outlets.index') }}" class="sidebar-sub-item {{ request()->routeIs(['outlets.*', 'businesses.*']) ? 'active' : '' }}">
                                 <span>Outlet</span>
                             </a>
                             <a href="{{ route('pos-users.index') }}" class="sidebar-sub-item {{ request()->routeIs('pos-users.*') ? 'active' : '' }}">

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Master;
 
 use App\Http\Controllers\Controller;
+use App\Models\MposBusiness;
 use App\Models\MposOutlet;
 use App\Models\Mdepartment;
 use Illuminate\Http\Request;
@@ -11,10 +12,11 @@ class OutletController extends Controller
 {
     public function index()
     {
-        $outlets = MposOutlet::with('department')->orderBy('cname', 'asc')->paginate(10);
+        $outlets = MposOutlet::with(['department', 'business'])->orderBy('cname', 'asc')->paginate(10);
         $departments = Mdepartment::orderBy('cname', 'asc')->get();
-        
-        return view('outlets.index', compact('outlets', 'departments'));
+        $businesses = MposBusiness::orderBy('cbusinessname', 'asc')->get();
+
+        return view('outlets.index', compact('outlets', 'departments', 'businesses'));
     }
 
     public function store(Request $request)
@@ -22,12 +24,14 @@ class OutletController extends Controller
         $validated = $request->validate([
             'cname' => 'required|string|max:255',
             'nid_dept' => 'nullable|exists:mdepartment,nid',
+            'nid_business' => 'nullable|exists:mpos_business,nid',
             'ctransaction_type' => 'required|string|in:ONLINE,OFFLINE',
         ]);
 
         MposOutlet::create([
             'cname' => $validated['cname'],
             'nid_dept' => $validated['nid_dept'] ?? null,
+            'nid_business' => $validated['nid_business'] ?? null,
             'ctransaction_type' => strtoupper($validated['ctransaction_type']),
         ]);
 
@@ -40,6 +44,7 @@ class OutletController extends Controller
         $validated = $request->validate([
             'cname' => 'required|string|max:255',
             'nid_dept' => 'nullable|exists:mdepartment,nid',
+            'nid_business' => 'nullable|exists:mpos_business,nid',
             'ctransaction_type' => 'required|string|in:ONLINE,OFFLINE',
         ]);
 
@@ -47,6 +52,7 @@ class OutletController extends Controller
         $outlet->update([
             'cname' => $validated['cname'],
             'nid_dept' => $validated['nid_dept'] ?? null,
+            'nid_business' => $validated['nid_business'] ?? null,
             'ctransaction_type' => strtoupper($validated['ctransaction_type']),
         ]);
 

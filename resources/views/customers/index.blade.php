@@ -102,19 +102,15 @@
                                 <span class="badge bg-light text-dark border">{{ $customer->outlet->cname }}</span>
                             @else
                                 @php
-                                $customerOutletsQuery = \App\Models\MposCust::where('cphone', $customer->cphone)
-                                    ->where('cname', $customer->cname);
+                                $customerOutletsQuery = \App\Models\MposOutlet::whereIn('nid', $customer->sharedOutletIds());
                                 if (!($isSuperAdmin ?? false) && !empty($allowedOutletIds)) {
-                                    $customerOutletsQuery->whereIn('nid_outlet', $allowedOutletIds);
+                                    $customerOutletsQuery->whereIn('nid', $allowedOutletIds);
                                 }
-                                $customerOutlets = $customerOutletsQuery->with('outlet')->get();
-                                $hasOutlets = false;
+                                $customerOutlets = $customerOutletsQuery->orderBy('cname')->get();
+                                $hasOutlets = $customerOutlets->isNotEmpty();
                                 @endphp
                                 @foreach($customerOutlets as $co)
-                                @if($co->outlet)
-                                <span class="badge bg-light text-dark border mb-1">{{ $co->outlet->cname }}</span><br>
-                                @php $hasOutlets = true; @endphp
-                                @endif
+                                <span class="badge bg-light text-dark border mb-1">{{ $co->cname }}</span><br>
                                 @endforeach
                                 @if(!$hasOutlets)
                                 <span class="text-muted">-</span>
@@ -203,9 +199,7 @@
                                                     </button>
                                                     <ul class="dropdown-menu w-100 p-2 shadow" style="max-height: 250px; overflow-y: auto;">
                                                         @php
-                                                        $custOutletIds = \App\Models\MposCust::where('cphone', $customer->cphone)
-                                                            ->where('cname', $customer->cname)
-                                                            ->pluck('nid_outlet')->toArray();
+                                                        $custOutletIds = $customer->sharedOutletIds();
                                                         @endphp
                                                         @foreach($outlets as $outlet)
                                                         @php

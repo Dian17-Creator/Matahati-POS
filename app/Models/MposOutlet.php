@@ -27,6 +27,7 @@ class MposOutlet extends Model
 
     protected $fillable = [
         'nid_dept',
+        'nid_business',
         'cname',
         'ctransaction_type',
     ];
@@ -107,6 +108,11 @@ class MposOutlet extends Model
             'nid_outlet',
             'nid'
         );
+    }
+
+    public function business()
+    {
+        return $this->belongsTo(MposBusiness::class, 'nid_business', 'nid');
     }
 
     public function department()
