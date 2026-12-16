@@ -31,6 +31,8 @@ class MposSalesD extends Model
         'nsubtotal',
         'cnote',
         'bis_reward',
+        'nqty_sent',
+        'nqty_served',
         'dserved_at',
         'nid_served_by',
     ];
@@ -46,6 +48,8 @@ class MposSalesD extends Model
             'nqty' => 'integer',
             'nqty_void' => 'integer',
             'nqty_refund' => 'integer',
+            'nqty_sent' => 'integer',
+            'nqty_served' => 'integer',
 
             'nprice' => 'decimal:2',
             'ncost' => 'decimal:2',

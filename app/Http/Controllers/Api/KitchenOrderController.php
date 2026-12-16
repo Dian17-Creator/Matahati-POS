@@ -154,11 +154,76 @@ class KitchenOrderController extends Controller
         }
     }
 
+    /**
+     * POST /api/pos/kitchen-orders/{id}/send
+     * Body: { "ctransaction_category": "ONLINE"|"OFFLINE" }
+     *
+     * Menandai semua item pesanan sebagai terkirim ke dapur. Dipakai untuk "Kirim ke Dapur" setelah pesanan
+     * dibayar (detail sudah tidak bisa diubah lewat /pos/transactions). Untuk draft, jumlah terkirim dikirim
+     * bersama penyimpanan draft (nqty_sent di details).
+     */
+    public function sendToKitchen(Request $request, string $id): JsonResponse
+    {
+        $validator = Validator::make(
+            array_merge($request->all(), ['id' => $id]),
+            [
+                'id' => 'required|integer|min:1',
+                'ctransaction_category' => 'required|string',
+            ]
+        );
+
+        $category = strtoupper(trim((string) $request->input('ctransaction_category')));
+        $validator->after(function ($validator) use ($category): void {
+            if (! in_array($category, MposTaxSetting::CATEGORIES, true)) {
+                $validator->errors()->add('ctransaction_category', 'Kategori transaksi harus ONLINE atau OFFLINE.');
+            }
+        });
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Validation error',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        if (! KitchenOrderService::kitchenColumnsAvailable()) {
+            return $this->kitchenColumnsMissingResponse();
+        }
+
+        try {
+            $result = $this->kitchenOrderService->sendAllToKitchen($category, (int) $id);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Pesanan berhasil dikirim ke dapur.',
+                'data' => [
+                    'order' => $result['order'],
+                ],
+            ], 200);
+        } catch (HttpExceptionInterface $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], $e->getStatusCode());
+        } catch (\Throwable $e) {
+            Log::error('Gagal mengirim pesanan ke dapur: ' . $e->getMessage(), [
+                'exception' => $e,
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Terjadi kesalahan saat mengirim pesanan ke dapur.',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+            ], 500);
+        }
+    }
+
     private function kitchenColumnsMissingResponse(): JsonResponse
     {
         return response()->json([
             'success' => false,
-            'message' => 'Fitur dapur belum aktif: kolom dserved_at / dcompleted_at belum ditambahkan ke database.',
+            'message' => 'Fitur dapur belum aktif: kolom dserved_at / dcompleted_at / nqty_sent / nqty_served belum ditambahkan ke database.',
         ], 503);
     }
 }

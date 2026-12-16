@@ -434,6 +434,7 @@ class TransactionController extends Controller
             'details.*.nid_product' => 'required_with:details|integer',
             'details.*.nqty' => 'required_with:details|integer|min:1',
             'details.*.cnote' => 'nullable|string|max:500',
+            'details.*.nqty_sent' => 'nullable|integer|min:0',
 
             'loyalty_redemptions' => 'nullable|array|max:' . LoyaltyRedemptionService::MAX_UNITS_PER_TRANSACTION,
             'loyalty_redemptions.*.nid_reward' => 'required_with:loyalty_redemptions|integer',
@@ -619,6 +620,10 @@ class TransactionController extends Controller
             }
             // 2. Fetch products and validate existence, ACTIVE status & STOCK
             $detailsToInsert = [];
+            // Layar dapur: jumlah terkirim dicatat per baris; jumlah tersaji disalin saat draft disimpan ulang.
+            $kitchenService = app(KitchenOrderService::class);
+            $kitchenReady = KitchenOrderService::kitchenColumnsAvailable();
+            $servedCarry = [];
             $nsubtotal = 0;
             $nitem = 0;
             $ntotalCost = 0.0;
@@ -720,6 +725,10 @@ class TransactionController extends Controller
 
                     if ($hasDetailCostCol) {
                         $detailRow['ncost'] = $unitCost;
+                    }
+
+                    if ($kitchenReady) {
+                        $detailRow['nqty_sent'] = $kitchenService->resolveSentQty($item, $qty);
                     }
 
                     $detailsToInsert[] = $detailRow;
@@ -961,6 +970,11 @@ class TransactionController extends Controller
                 $existingDraft->update($draftUpdateData);
                 $salesH = $existingDraft;
 
+                // Rekam jumlah tersaji sebelum detail lama dihapus agar centang dapur tidak hilang
+                if ($kitchenReady) {
+                    $servedCarry = $kitchenService->captureServedMap($detailModelClass, (int) $salesH->nid);
+                }
+
                 // Hapus detail item lama di detail table
                 $detailModelClass::where('nid_transaction', $salesH->nid)->delete();
             } else {
@@ -1022,6 +1036,9 @@ class TransactionController extends Controller
 
             foreach ($detailsToInsert as &$detail) {
                 $detail['nid_transaction'] = $salesH->nid;
+                if ($kitchenReady && isset($detail['nqty_sent'])) {
+                    $detail = $kitchenService->carryOverServed($detail, $servedCarry);
+                }
                 $detailModelClass::create($detail);
             }
             unset($detail);
