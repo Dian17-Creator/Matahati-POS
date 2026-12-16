@@ -62,6 +62,12 @@
                     }
                 }
 
+                $hasSplitAmount = !empty($row->payment_dual_name) && (float) ($row->payment_dual_amount ?? 0) > 0;
+                $paymentLabel = ($row->payment_name ?? '-') . ($hasSplitAmount ? ' (Rp ' . number_format($row->payment_amount, 0, ',', '.') . ')' : '');
+                if (!empty($row->payment_dual_name)) {
+                    $paymentLabel .= ' + ' . $row->payment_dual_name . ($hasSplitAmount ? ' (Rp ' . number_format($row->payment_dual_amount, 0, ',', '.') . ')' : '');
+                }
+
                 $pName = strtoupper(trim($row->payment_name ?? ''));
                 if (str_contains($pName, 'CASH') || str_contains($pName, 'TUNAI')) {
                     $excelPaymentStyle = 'background-color: #dcfce7; color: #15803d; font-weight: bold; text-align: center;';
@@ -81,13 +87,7 @@
                 <td>{{ \Carbon\Carbon::parse($row->dtransaction)->format('d/m/Y') }}</td>
                 <td>{{ \Carbon\Carbon::parse($row->dtransaction)->format('d/m/Y H:i') }}</td>
                 <td>{{ $row->cnotransaction }} ({{ $row->ctransaction_category ?? 'ONLINE' }})</td>
-                <td style="{{ $excelPaymentStyle }}">@php
-                    $hasSplitAmount = !empty($row->payment_dual_name) && (float) ($row->payment_dual_amount ?? 0) > 0;
-                    $paymentLabel = ($row->payment_name ?? '-') . ($hasSplitAmount ? ' (Rp ' . number_format($row->payment_amount, 0, ',', '.') . ')' : '');
-                    if (!empty($row->payment_dual_name)) {
-                        $paymentLabel .= ' + ' . $row->payment_dual_name . ($hasSplitAmount ? ' (Rp ' . number_format($row->payment_dual_amount, 0, ',', '.') . ')' : '');
-                    }
-                @endphp{{ $paymentLabel }}</td>
+                <td style="{{ $excelPaymentStyle }}">{{ $paymentLabel }}</td>
                 <td>{{ $effectiveStatus }}</td>
                 <td>{{ $row->cashier_name ?? '-' }}</td>
                 <td>{{ $row->final_customer_name }}</td>
