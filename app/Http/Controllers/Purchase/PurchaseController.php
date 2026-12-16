@@ -787,6 +787,9 @@ class PurchaseController extends Controller
         return view('purchases.show', compact('purchase', 'products', 'ingredients', 'outletProducts', 'outletIngredients', 'suppliers', 'editEligibility'));
     }
 
+    /**
+     * Tambah satu atau beberapa item ke PO. Hanya produk / bahan baku milik outlet PO yang diterima.
+     */
     public function addItem(Request $request, string $id)
     {
         $purchase = MposPurchaseH::findOrFail($id);
@@ -799,108 +802,116 @@ class PurchaseController extends Controller
             return redirect()->back()->with('error', 'Item tidak dapat ditambah karena pesanan sudah diproses atau dibatalkan.');
         }
 
-        $rawType = strtoupper(trim((string) $request->input('citem_type', MposPurchaseD::TYPE_PRODUK)));
-        if (in_array($rawType, [MposPurchaseD::TYPE_BAHAN_BAKU, MposPurchaseD::TYPE_INGREDIENT], true)) {
-            $itemType = MposPurchaseD::TYPE_BAHAN_BAKU;
-        } elseif ($rawType === MposPurchaseD::TYPE_SETENGAH_JADI) {
-            $itemType = MposPurchaseD::TYPE_SETENGAH_JADI;
-        } else {
-            $itemType = MposPurchaseD::TYPE_PRODUK;
-        }
-
-        $rules = [
-            'citem_type' => 'nullable|string|in:PRODUCT,INGREDIENT,PRODUK,SETENGAH_JADI,BAHAN_BAKU',
-            'nqty' => 'required|integer|min:1',
-            'ncost' => 'required|numeric|min:0',
-            'nid_product' => 'nullable|integer',
-            'nid_ingredient' => 'nullable|integer',
-        ];
-        $messages = [
-            'nqty.min' => 'Jumlah kuantitas minimal 1.',
-            'ncost.min' => 'Harga beli tidak boleh negatif.',
-        ];
-
-        $validator = Validator::make($request->all(), $rules, $messages);
+        $validator = Validator::make($request->all(), [
+            'items' => 'required|array|min:1',
+            'items.*.item_id' => ['required', 'string', 'regex:/^(product|ingredient):\d+$/'],
+            'items.*.nqty' => 'required|integer|min:1',
+            'items.*.ncost' => 'required|numeric|min:0',
+        ], [
+            'items.required' => 'Tambahkan minimal satu item.',
+            'items.*.item_id.required' => 'Pilih item pada setiap baris.',
+            'items.*.item_id.regex' => 'Item yang dipilih tidak valid.',
+            'items.*.nqty.required' => 'Kuantitas wajib diisi.',
+            'items.*.nqty.min' => 'Jumlah kuantitas minimal 1.',
+            'items.*.ncost.required' => 'Harga beli wajib diisi.',
+            'items.*.ncost.min' => 'Harga beli tidak boleh negatif.',
+        ]);
 
         if ($validator->fails()) {
-            return redirect()->back()
-                ->withErrors($validator)
-                ->withInput()
-                ->with('error_modal', 'add_product');
+            return redirect()->back()->withErrors($validator)->withInput();
         }
 
-        $selectedProductId = (int) $request->input('nid_product');
-        $selectedIngredientId = (int) $request->input('nid_ingredient');
+        $outletId = (int) $purchase->nid_outlet;
+        $resolvedItems = [];
 
-        if (empty($selectedProductId) && empty($selectedIngredientId)) {
-            return redirect()->back()
-                ->with('error', 'Pilih item yang akan ditambahkan.')
-                ->withInput()
-                ->with('error_modal', 'add_product');
-        }
+        foreach ($request->input('items') as $row) {
+            [$kind, $itemId] = explode(':', (string) $row['item_id']);
+            $itemId = (int) $itemId;
 
-        $qty = (int) $request->input('nqty');
-        $cost = (float) $request->input('ncost');
-        $subtotal = $qty * $cost;
+            if ($kind === 'product') {
+                $product = MposProduct::where('nid', $itemId)
+                    ->where('nid_outlet', $outletId)
+                    ->where('cstatus', 'ACTIVE')
+                    ->first();
 
-        if (!empty($selectedProductId) && MposProduct::where('nid', $selectedProductId)->exists()) {
-            $existingItem = MposPurchaseD::where('nid_purchase', $purchase->nid)
-                ->where('nid_product', $selectedProductId)
-                ->first();
+                if (! $product) {
+                    return redirect()->back()
+                        ->with('error', 'Item yang dipilih tidak ditemukan di outlet pesanan ini.')
+                        ->withInput();
+                }
 
-            if ($existingItem) {
-                $existingItem->nqty += $qty;
-                $existingItem->ncost = $cost;
-                $existingItem->nsubtotal = $existingItem->nqty * $cost;
-                $existingItem->citem_type = $itemType;
-                $existingItem->save();
-            } else {
-                MposPurchaseD::create([
-                    'nid_purchase' => $purchase->nid,
+                $productType = strtoupper(trim((string) ($product->cproduct_type ?? '')));
+                $itemType = match ($productType) {
+                    MposPurchaseD::TYPE_SETENGAH_JADI => MposPurchaseD::TYPE_SETENGAH_JADI,
+                    MposPurchaseD::TYPE_BAHAN_BAKU, MposPurchaseD::TYPE_INGREDIENT => MposPurchaseD::TYPE_BAHAN_BAKU,
+                    default => MposPurchaseD::TYPE_PRODUK,
+                };
+
+                $resolvedItems[] = [
                     'citem_type' => $itemType,
-                    'nid_product' => $selectedProductId,
+                    'nid_product' => $itemId,
                     'nid_ingredient' => null,
-                    'nqty' => $qty,
-                    'ncost' => $cost,
-                    'nsubtotal' => $subtotal,
-                ]);
-            }
-            $labelMsg = 'Item berhasil ditambahkan ke pesanan.';
-        } elseif (!empty($selectedIngredientId) && MposIngredients::where('nid', $selectedIngredientId)->exists()) {
-            $existingItem = MposPurchaseD::where('nid_purchase', $purchase->nid)
-                ->where('citem_type', MposPurchaseD::TYPE_BAHAN_BAKU)
-                ->where('nid_ingredient', $selectedIngredientId)
-                ->first();
-
-            if ($existingItem) {
-                $existingItem->nqty += $qty;
-                $existingItem->ncost = $cost;
-                $existingItem->nsubtotal = $existingItem->nqty * $cost;
-                $existingItem->save();
+                    'nqty' => (int) $row['nqty'],
+                    'ncost' => (float) $row['ncost'],
+                ];
             } else {
-                MposPurchaseD::create([
-                    'nid_purchase' => $purchase->nid,
+                $ingredientExists = MposIngredients::where('nid', $itemId)
+                    ->where('nid_outlet', $outletId)
+                    ->exists();
+
+                if (! $ingredientExists) {
+                    return redirect()->back()
+                        ->with('error', 'Item yang dipilih tidak ditemukan di outlet pesanan ini.')
+                        ->withInput();
+                }
+
+                $resolvedItems[] = [
                     'citem_type' => MposPurchaseD::TYPE_BAHAN_BAKU,
                     'nid_product' => null,
-                    'nid_ingredient' => $selectedIngredientId,
-                    'nqty' => $qty,
-                    'ncost' => $cost,
-                    'nsubtotal' => $subtotal,
-                ]);
+                    'nid_ingredient' => $itemId,
+                    'nqty' => (int) $row['nqty'],
+                    'ncost' => (float) $row['ncost'],
+                ];
             }
-            $labelMsg = 'Bahan baku berhasil ditambahkan ke pesanan.';
-        } else {
-            return redirect()->back()
-                ->with('error', 'Item yang dipilih tidak ditemukan.')
-                ->withInput()
-                ->with('error_modal', 'add_product');
         }
 
-        // Recalculate total amount
-        $purchase->ntotal_amount = (float) MposPurchaseD::where('nid_purchase', $purchase->nid)->sum('nsubtotal');
-        $purchase->save();
+        DB::transaction(function () use ($purchase, $resolvedItems): void {
+            foreach ($resolvedItems as $item) {
+                $existingItem = MposPurchaseD::where('nid_purchase', $purchase->nid)
+                    ->when(
+                        $item['nid_product'] !== null,
+                        fn ($query) => $query->where('nid_product', $item['nid_product']),
+                        fn ($query) => $query->where('nid_ingredient', $item['nid_ingredient'])
+                    )
+                    ->first();
 
-        return redirect()->back()->with('success', $labelMsg);
+                if ($existingItem) {
+                    $existingItem->nqty += $item['nqty'];
+                    $existingItem->ncost = $item['ncost'];
+                    $existingItem->nsubtotal = $existingItem->nqty * $item['ncost'];
+                    $existingItem->save();
+
+                    continue;
+                }
+
+                MposPurchaseD::create([
+                    'nid_purchase' => $purchase->nid,
+                    'citem_type' => $item['citem_type'],
+                    'nid_product' => $item['nid_product'],
+                    'nid_ingredient' => $item['nid_ingredient'],
+                    'nqty' => $item['nqty'],
+                    'ncost' => $item['ncost'],
+                    'nsubtotal' => $item['nqty'] * $item['ncost'],
+                ]);
+            }
+
+            $purchase->ntotal_amount = (float) MposPurchaseD::where('nid_purchase', $purchase->nid)->sum('nsubtotal');
+            $purchase->save();
+        });
+
+        $count = count($resolvedItems);
+
+        return redirect()->back()->with('success', $count > 1 ? "{$count} item berhasil ditambahkan ke pesanan." : 'Item berhasil ditambahkan ke pesanan.');
     }
 
     public function removeItem(string $id, string $detailId)
