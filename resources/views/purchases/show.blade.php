@@ -78,6 +78,17 @@
         text-align: right;
         word-break: break-word;
     }
+    /* Qty Stepper Widget */
+    .qty-stepper { display: inline-flex; align-items: stretch; border-radius: 6px; overflow: hidden; border: 1px solid #cbd5e1; background-color: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); transition: all 0.2s ease; position: relative; max-width: 105px; height: 31px; }
+    .qty-stepper:hover, .qty-stepper:focus-within { border-color: #0284c7; box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15); }
+    .qty-stepper-btn { border: none; outline: none; width: 27px; min-width: 27px; display: inline-flex; align-items: center; justify-content: center; background-color: #fff; color: #64748b; cursor: pointer; transition: all 0.18s ease; padding: 0; font-size: 0.75rem; }
+    .qty-stepper-minus { border-right: 1px solid #e2e8f0; }
+    .qty-stepper-plus { border-left: 1px solid #e2e8f0; }
+    .qty-stepper-btn:hover { background-color: #0ea5e9; color: #fff; }
+    .qty-stepper-btn:active { background-color: #0284c7; color: #fff; transform: scale(0.92); }
+    .qty-stepper-input { border: none !important; outline: none !important; width: 100%; min-width: 36px; text-align: center; font-weight: 700; font-size: 0.82rem; color: #0f172a; background-color: #fff; padding: 0 4px; margin: 0; box-shadow: none !important; }
+    .qty-stepper-input::-webkit-outer-spin-button, .qty-stepper-input::-webkit-inner-spin-button, .no-spinners::-webkit-outer-spin-button, .no-spinners::-webkit-inner-spin-button { -webkit-appearance: none !important; margin: 0 !important; }
+    .qty-stepper-input, .no-spinners { -moz-appearance: textfield !important; appearance: textfield !important; }
 </style>
 @endpush
 
@@ -297,12 +308,64 @@
             <span class="badge bg-light text-dark border">{{ $purchase->details->count() }} Item</span>
         </div>
         @if($canModifyData && $purchase->cstatus === 'PENDING')
-        <button type="button" class="btn btn-primary btn-sm px-3" data-bs-toggle="modal" data-bs-target="#addProductModal">
+        <button type="button" class="btn btn-primary btn-sm px-3 btn-open-add-items">
             <i class="bi bi-plus-lg me-1"></i> Tambah Item
         </button>
         @endif
     </div>
 
+    @if($canModifyData && $purchase->cstatus === 'PENDING')
+    <div id="addItemsPanel" class="d-none border-bottom bg-white p-3">
+        <form action="{{ route('purchases.add-item', $purchase->nid) }}" method="POST" id="addItemsForm">
+            @csrf
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <span class="fw-bold text-dark"><i class="bi bi-box-seam me-1 text-primary"></i> Item Pesanan</span>
+                    <span class="text-muted small ms-2 d-none d-sm-inline">Tambahkan produk dari outlet {{ $purchase->outlet?->cname }}</span>
+                </div>
+                <button type="button" class="btn btn-outline-primary btn-sm px-3 fw-semibold" id="btnAddItemRow">
+                    <i class="bi bi-plus-lg me-1"></i> Tambah Baris
+                </button>
+            </div>
+
+            <div class="table-responsive mt-2" style="overflow: visible;">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th style="width: 35px;" class="text-center py-2 text-muted text-nowrap">No</th>
+                            <th class="py-2 text-center text-nowrap">PRODUK</th>
+                            <th style="width: 115px;" class="text-center py-2 text-nowrap">STOK SAAT INI</th>
+                            <th style="width: 115px;" class="text-center py-2 text-nowrap">QTY</th>
+                            <th style="width: 155px;" class="text-center py-2 text-nowrap">HARGA BELI</th>
+                            <th style="width: 125px;" class="text-end py-2 text-nowrap">SUBTOTAL</th>
+                            <th style="width: 35px;" class="py-2"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="addItemsBody" class="small"></tbody>
+                </table>
+            </div>
+
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-3 pt-3 border-top">
+                <div class="d-flex align-items-center gap-4">
+                    <div>
+                        <span class="text-secondary small d-block">Total Kuantitas:</span>
+                        <span class="fw-bold text-dark" id="addItemsTotalQty">0</span> <span class="small text-muted">unit</span>
+                    </div>
+                    <div>
+                        <span class="text-secondary small d-block">Total Nilai Tambahan:</span>
+                        <span class="fw-bold fs-6 text-primary" id="addItemsTotal">Rp 0</span>
+                    </div>
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-secondary btn-sm" id="btnCancelAddItems">Batal</button>
+                    <button type="submit" class="btn btn-primary btn-sm px-3">
+                        <i class="bi bi-check2-circle me-1"></i> Simpan Item
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+    @endif
     <div class="card-body p-0">
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0">
@@ -418,7 +481,7 @@
                             Belum ada item dalam pesanan pembelian ini.
                             @if($canModifyData && $purchase->cstatus === 'PENDING')
                             <div class="mt-2">
-                                <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addProductModal">
+                                <button type="button" class="btn btn-outline-primary btn-sm btn-open-add-items">
                                     <i class="bi bi-plus-lg me-1"></i> Tambah Item Sekarang
                                 </button>
                             </div>
@@ -470,79 +533,6 @@
                 <div class="text-muted mb-1">Alasan Revisi</div>
                 <div class="text-dark" style="white-space: pre-line;">{{ $purchase->cedit_reason ?: '-' }}</div>
             </div>
-        </div>
-    </div>
-</div>
-@endif
-
-<!-- Modal Tambah Item (Produk / Bahan Baku) -->
-@if($canModifyData && $purchase->cstatus === 'PENDING')
-<div class="modal fade" id="addProductModal" tabindex="-1" aria-labelledby="addProductModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <form action="{{ route('purchases.add-item', $purchase->nid) }}" method="POST">
-                @csrf
-                <div class="modal-header">
-                    <h5 class="modal-title fw-bold" id="addProductModalLabel">Tambah Item ke Pesanan</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold small">Tipe Item <span class="text-danger">*</span></label>
-                        <select name="citem_type" id="add_item_type_select" class="form-select">
-                            <option value="PRODUK" {{ old('citem_type', 'PRODUK') === 'PRODUK' ? 'selected' : '' }}>Produk (Barang Jadi)</option>
-                            <option value="SETENGAH_JADI" {{ old('citem_type') === 'SETENGAH_JADI' ? 'selected' : '' }}>Setengah Jadi</option>
-                            <option value="BAHAN_BAKU" {{ old('citem_type') === 'BAHAN_BAKU' ? 'selected' : '' }}>Bahan Baku</option>
-                        </select>
-                    </div>
-
-                    <div class="mb-3" id="add_product_select_group">
-                        <label class="form-label fw-semibold small">Pilih Item <span class="text-danger">*</span></label>
-                        <select name="nid_product" id="product_select" class="form-select" required>
-                            <option value="">-- Cari atau pilih item --</option>
-                            @foreach($products as $p)
-                            @php
-                                $pType = strtoupper(trim((string) ($p->cproduct_type ?? 'PRODUK')));
-                                if ($pType === 'PRODUCT') $pType = 'PRODUK';
-                                if ($pType === 'INGREDIENT') $pType = 'BAHAN_BAKU';
-                                $pSatuan = $p->csatuan ?: 'PCS';
-                            @endphp
-                            <option value="{{ $p->nid }}"
-                                data-type="{{ $pType }}"
-                                data-price="{{ $p->nprice_buy ?? 0 }}"
-                                data-stock="{{ $p->nqty ?? 0 }}"
-                                data-unit="{{ $pSatuan }}">
-                                {{ $p->cname }} (Stok saat ini: {{ $p->nqty ?? 0 }} {{ $pSatuan }})
-                            </option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div class="row g-2 mb-3">
-                        <div class="col-md-6">
-                            <label class="form-label fw-semibold small">Qty (Kuantitas) <span class="text-danger">*</span></label>
-                            <input type="number" name="nqty" id="input_qty" class="form-control" min="1" value="1" required>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label fw-semibold small">Harga Beli Satuan (Rp) <span class="text-danger">*</span></label>
-                            <input type="number" name="ncost" id="input_cost" class="form-control" min="0" step="any" placeholder="0" required>
-                        </div>
-                    </div>
-
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold small text-muted">Total Harga Beli</label>
-                        <div class="form-control bg-light fw-bold text-primary" id="display_subtotal">
-                            Rp 0
-                        </div>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
-                    <button type="submit" class="btn btn-primary btn-sm px-3">
-                        <i class="bi bi-plus-lg me-1"></i> Tambahkan
-                    </button>
-                </div>
-            </form>
         </div>
     </div>
 </div>
@@ -861,93 +851,219 @@
 @endif
 
 @push('scripts')
+@php
+    $addItemOptions = collect($outletProducts ?? [])->map(function ($p) {
+        $type = strtoupper(trim((string) ($p->cproduct_type ?? 'PRODUK')));
+        return [
+            'value' => 'product:' . $p->nid,
+            'name' => $p->cname,
+            'stock' => (float) ($p->nqty ?? 0),
+            'unit' => $p->csatuan ?: 'PCS',
+            'cost' => (float) ($p->nprice_buy ?? 0),
+        ];
+    })->concat(collect($outletIngredients ?? [])->map(function ($ing) {
+        return [
+            'value' => 'ingredient:' . $ing->nid,
+            'name' => $ing->cname . ' (Bahan Baku)',
+            'stock' => (float) ($ing->nstock ?? 0),
+            'unit' => $ing->csatuan ?: 'PCS',
+            'cost' => (float) ($ing->nprice ?? 0),
+        ];
+    }))->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values()->all();
+@endphp
 <script src="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/js/tom-select.complete.min.js"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function() {
-        const inputQty = document.getElementById('input_qty');
-        const inputCost = document.getElementById('input_cost');
-        const displaySubtotal = document.getElementById('display_subtotal');
-        const typeSelect = document.getElementById('add_item_type_select');
-        const prodSelectEl = document.getElementById('product_select');
+        // --- Tambah Item inline (per baris, hanya item milik outlet PO) ---
+        const addPanel = document.getElementById('addItemsPanel');
+        const addForm = document.getElementById('addItemsForm');
+        const addBody = document.getElementById('addItemsBody');
+        const addTotalQtyEl = document.getElementById('addItemsTotalQty');
+        const addTotalEl = document.getElementById('addItemsTotal');
+        const addItemOptions = @json($addItemOptions ?? []);
+        let addRowCounter = 0;
 
-        let prodTomSelect = null;
-
-        function calculateSubtotal() {
-            if (inputQty && inputCost && displaySubtotal) {
-                const qty = parseFloat(inputQty.value) || 0;
-                const cost = parseFloat(inputCost.value) || 0;
-                const subtotal = qty * cost;
-                displaySubtotal.innerText = 'Rp ' + new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(subtotal);
-            }
+        function addFormatNumber(val) {
+            const num = parseFloat(val || 0);
+            if (Number.isNaN(num)) return '0';
+            return Number.isInteger(num) ? String(num) : String(parseFloat(num.toFixed(2)));
         }
 
-        // Cache all product options for filtering
-        const originalProductOptions = [];
-        if (prodSelectEl) {
-            Array.from(prodSelectEl.options).forEach(opt => {
-                if (opt.value) {
-                    originalProductOptions.push({
-                        value: opt.value,
-                        text: opt.text,
-                        type: (opt.getAttribute('data-type') || 'PRODUK').toUpperCase(),
-                        price: parseFloat(opt.getAttribute('data-price') || 0),
-                        stock: opt.getAttribute('data-stock') || '0',
-                        unit: opt.getAttribute('data-unit') || 'PCS'
-                    });
-                }
+        function addFormatRupiah(num) {
+            return 'Rp ' + new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(num || 0);
+        }
+
+        function addEscapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text == null ? '' : String(text);
+            return div.innerHTML;
+        }
+
+        function recalcAddItems() {
+            if (!addBody) return;
+            let grand = 0;
+            let totalQty = 0;
+            addBody.querySelectorAll('tr.add-item-row').forEach((row, index) => {
+                row.querySelector('.add-row-number').textContent = index + 1;
+                const qty = parseFloat(row.querySelector('.add-qty-input').value || 0);
+                const cost = parseFloat(row.querySelector('.add-cost-input').value || 0);
+                const subtotal = Math.max(0, qty * cost);
+                row.querySelector('.add-row-subtotal').textContent = addFormatRupiah(subtotal);
+                grand += subtotal;
+                totalQty += qty > 0 ? qty : 0;
             });
+            if (addTotalQtyEl) addTotalQtyEl.textContent = addFormatNumber(totalQty);
+            if (addTotalEl) addTotalEl.textContent = addFormatRupiah(grand);
         }
 
-        function filterOptionsForType(targetType) {
-            if (!prodTomSelect) return;
-            const normType = (targetType || 'PRODUK').toUpperCase();
-            prodTomSelect.clear(true);
-            prodTomSelect.clearOptions();
+        function addItemRow() {
+            if (!addBody) return;
+            const rowId = addRowCounter++;
+            const tr = document.createElement('tr');
+            tr.className = 'add-item-row';
+            tr.innerHTML = `
+                <td class="text-center text-muted fw-semibold add-row-number py-2"></td>
+                <td class="py-2" style="min-width: 260px;">
+                    <select name="items[${rowId}][item_id]" class="form-select form-select-sm add-item-select" required>
+                        <option value="">-- Cari atau pilih produk --</option>
+                    </select>
+                </td>
+                <td class="text-center py-2">
+                    <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2 py-1 add-stock-badge fw-medium">-</span>
+                </td>
+                <td class="text-center py-2">
+                    <div class="qty-stepper mx-auto">
+                        <button type="button" class="qty-stepper-btn qty-stepper-minus add-qty-minus" title="Kurangi 1"><i class="bi bi-dash-lg"></i></button>
+                        <input type="number" name="items[${rowId}][nqty]" class="qty-stepper-input add-qty-input no-spinners" value="1" min="1" step="1" required>
+                        <button type="button" class="qty-stepper-btn qty-stepper-plus add-qty-plus" title="Tambah 1"><i class="bi bi-plus-lg"></i></button>
+                    </div>
+                </td>
+                <td class="py-2" style="min-width: 150px;">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-white text-muted px-2 border-end-0">Rp</span>
+                        <input type="number" name="items[${rowId}][ncost]" class="form-control form-control-sm text-end fw-semibold add-cost-input border-start-0 ps-1" value="0" min="0" step="any" required>
+                    </div>
+                </td>
+                <td class="text-end fw-bold text-dark py-2 add-row-subtotal">Rp 0</td>
+                <td class="text-center py-2">
+                    <button type="button" class="btn btn-outline-danger btn-sm p-1 border-0 rounded-circle add-remove-row" title="Hapus Baris" style="width: 30px; height: 30px;">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </td>
+            `;
+            addBody.appendChild(tr);
 
-            const filtered = originalProductOptions.filter(item => item.type === normType);
-            filtered.forEach(item => {
-                prodTomSelect.addOption({
-                    value: item.value,
-                    text: item.text,
-                    price: item.price,
-                    stock: item.stock,
-                    unit: item.unit
+            const selectEl = tr.querySelector('.add-item-select');
+            const qtyInput = tr.querySelector('.add-qty-input');
+            const costInput = tr.querySelector('.add-cost-input');
+            const stockBadge = tr.querySelector('.add-stock-badge');
+
+            let tomSelect = null;
+            if (typeof TomSelect !== 'undefined') {
+                tomSelect = new TomSelect(selectEl, {
+                    create: false,
+                    maxItems: 1,
+                    placeholder: '-- Cari atau pilih produk --',
+                    allowEmptyOption: true,
+                    options: addItemOptions.map(o => ({ value: o.value, text: o.name })),
+                    searchField: ['text'],
+                    render: {
+                        item: function(data, escape) {
+                            return '<div class="text-truncate fw-medium">' + escape(data.text || '') + '</div>';
+                        },
+                        option: function(data, escape) {
+                            const meta = addItemOptions.find(o => o.value === data.value);
+                            if (!meta) {
+                                return '<div class="text-muted small">' + escape(data.text || '') + '</div>';
+                            }
+                            return '<div class="d-flex justify-content-between align-items-center py-1 px-1">' +
+                                '<span class="fw-medium text-dark text-truncate me-2">' + escape(meta.name) + '</span>' +
+                                '<span class="badge bg-light text-secondary border px-2 flex-shrink-0">Stok: ' + escape(addFormatNumber(meta.stock) + ' ' + meta.unit) + '</span>' +
+                                '</div>';
+                        }
+                    }
+                });
+            } else {
+                addItemOptions.forEach(o => {
+                    selectEl.insertAdjacentHTML('beforeend', '<option value="' + addEscapeHtml(o.value) + '">' + addEscapeHtml(o.name) + '</option>');
+                });
+            }
+
+            function onItemChange(val) {
+                const meta = addItemOptions.find(o => o.value === val);
+                if (meta) {
+                    stockBadge.textContent = addFormatNumber(meta.stock) + ' ' + meta.unit;
+                    costInput.value = parseFloat(meta.cost || 0);
+                } else {
+                    stockBadge.textContent = '-';
+                }
+                recalcAddItems();
+            }
+
+            if (tomSelect) {
+                tomSelect.on('change', onItemChange);
+            } else {
+                selectEl.addEventListener('change', function() { onItemChange(this.value); });
+            }
+
+            tr.querySelector('.add-qty-minus').addEventListener('click', function() {
+                qtyInput.value = Math.max(1, (parseInt(qtyInput.value, 10) || 1) - 1);
+                recalcAddItems();
+            });
+            tr.querySelector('.add-qty-plus').addEventListener('click', function() {
+                qtyInput.value = (parseInt(qtyInput.value, 10) || 0) + 1;
+                recalcAddItems();
+            });
+            qtyInput.addEventListener('input', recalcAddItems);
+            costInput.addEventListener('input', recalcAddItems);
+
+            tr.querySelector('.add-remove-row').addEventListener('click', function() {
+                if (tomSelect) tomSelect.destroy();
+                tr.remove();
+                if (addBody.querySelectorAll('tr.add-item-row').length === 0) {
+                    addItemRow();
+                }
+                recalcAddItems();
+            });
+
+            recalcAddItems();
+        }
+
+        function resetAddItemsPanel() {
+            if (!addBody) return;
+            addBody.innerHTML = '';
+            addRowCounter = 0;
+            addItemRow();
+        }
+
+        if (addPanel && addBody) {
+            document.querySelectorAll('.btn-open-add-items').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    if (addPanel.classList.contains('d-none')) {
+                        addPanel.classList.remove('d-none');
+                        if (addBody.querySelectorAll('tr.add-item-row').length === 0) {
+                            addItemRow();
+                        }
+                    }
+                    addPanel.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 });
             });
-            prodTomSelect.refreshOptions(false);
-        }
 
-        if (prodSelectEl && typeof TomSelect !== 'undefined') {
-            prodTomSelect = new TomSelect(prodSelectEl, {
-                create: false,
-                maxItems: 1,
-                placeholder: '-- Cari atau pilih item --',
-                allowEmptyOption: true,
-                onChange: function(val) {
-                    if (val && prodTomSelect.options[val] && inputCost) {
-                        const optData = prodTomSelect.options[val];
-                        inputCost.value = parseFloat(optData.price || 0);
-                        calculateSubtotal();
-                    }
+            document.getElementById('btnAddItemRow')?.addEventListener('click', addItemRow);
+
+            document.getElementById('btnCancelAddItems')?.addEventListener('click', function() {
+                addPanel.classList.add('d-none');
+                resetAddItemsPanel();
+            });
+
+            addForm?.addEventListener('submit', function(e) {
+                const rows = addBody.querySelectorAll('tr.add-item-row');
+                const hasEmptyItem = Array.from(rows).some(row => !row.querySelector('.add-item-select').value);
+                if (rows.length === 0 || hasEmptyItem) {
+                    e.preventDefault();
+                    alert('Pilih item pada semua baris, atau hapus baris yang kosong.');
                 }
             });
-
-            if (typeSelect) {
-                filterOptionsForType(typeSelect.value);
-            }
-        }
-
-        if (typeSelect) {
-            typeSelect.addEventListener('change', function() {
-                if (inputCost) inputCost.value = '';
-                filterOptionsForType(this.value);
-                calculateSubtotal();
-            });
-        }
-
-        if (inputQty && inputCost) {
-            inputQty.addEventListener('input', calculateSubtotal);
-            inputCost.addEventListener('input', calculateSubtotal);
         }
 
         const paymentSelect = document.getElementById('cpayment_status_select');
