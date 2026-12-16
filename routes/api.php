@@ -96,6 +96,7 @@ Route::post('/pos/transactions/{id}/items/refund', [TransactionController::class
 // Layar Dapur (Pesanan Real-Time)
 Route::get('/pos/kitchen-orders', [KitchenOrderController::class, 'index']);
 Route::post('/pos/kitchen-orders/{id}/items/{detailId}/check', [KitchenOrderController::class, 'toggleItemServed']);
+Route::post('/pos/kitchen-orders/{id}/send', [KitchenOrderController::class, 'sendToKitchen']);
 
 Route::get('/transactions', [TransactionController::class, 'index']);
 Route::get('/transactions/history', [TransactionController::class, 'index']);
