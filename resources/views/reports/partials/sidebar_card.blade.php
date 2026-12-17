@@ -385,6 +385,21 @@ document.addEventListener('DOMContentLoaded', function() {
             });
     }
 
+    /**
+     * Simpan URL laporan favorit teratas; dipakai menu "Laporan" di sidebar utama.
+     */
+    function saveFirstFavoriteUrl() {
+        const firstFavorite = navList.querySelector('.report-star.is-favorite');
+        const link = firstFavorite ? firstFavorite.closest('.report-nav-item') : null;
+        try {
+            if (link) {
+                localStorage.setItem('matahati.report.first_url', link.getAttribute('href'));
+            } else {
+                localStorage.removeItem('matahati.report.first_url');
+            }
+        } catch (e) {}
+    }
+
     function render() {
         const favorites = readFavorites();
         navItems.forEach(function(item) {
@@ -396,6 +411,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
         sortByFavorite(navList, navItems, favorites);
         if (menu) sortByFavorite(menu, menuOptions, favorites);
+        saveFirstFavoriteUrl();
     }
 
     navItems.forEach(function(item) {

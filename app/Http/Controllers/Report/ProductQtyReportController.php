@@ -4,14 +4,12 @@ namespace App\Http\Controllers\Report;
 
 use App\Exports\ProductQtyExport;
 use App\Http\Controllers\Controller;
-use App\Models\MposCombo;
 use App\Models\MposOutlet;
 use App\Services\SalesItemReportService;
 use App\Traits\ResolvesOutletScope;
 use Carbon\Carbon;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -27,15 +25,14 @@ class ProductQtyReportController extends Controller
     {
         $filters = $this->resolveFilters($request);
 
-        $baseQuery = $this->buildBaseQuery($filters);
-        $summary = $this->buildSummaryQuery($baseQuery);
-        $items = $this->buildProductsQuery($baseQuery, $filters['sortCol'], $filters['sortDir'])
+        $expandedQuery = $this->buildExpandedQuery($filters);
+        $summary = $this->buildSummaryQuery($expandedQuery);
+        $items = $this->buildProductsQuery($expandedQuery, $filters['sortCol'], $filters['sortDir'])
             ->paginate($request->has('print') ? 1000 : 50)
             ->withQueryString();
 
         return view('reports.product_qty.index', array_merge($filters, [
             'items' => $items,
-            'comboItemsByProduct' => $this->loadComboItems($items->getCollection()->pluck('nid_product')),
             'summary' => $summary,
         ]));
     }
@@ -49,9 +46,9 @@ class ProductQtyReportController extends Controller
             $outletName = MposOutlet::find($filters['outletId'])?->cname ?? $outletName;
         }
 
-        $baseQuery = $this->buildBaseQuery($filters);
-        $summary = $this->buildSummaryQuery($baseQuery);
-        $items = $this->buildProductsQuery($baseQuery, $filters['sortCol'], $filters['sortDir'])->get();
+        $expandedQuery = $this->buildExpandedQuery($filters);
+        $summary = $this->buildSummaryQuery($expandedQuery);
+        $items = $this->buildProductsQuery($expandedQuery, $filters['sortCol'], $filters['sortDir'])->get();
 
         $startDate = $filters['startDate'];
         $endDate = $filters['endDate'];
@@ -101,11 +98,14 @@ class ProductQtyReportController extends Controller
     }
 
     /**
+     * Item penjualan dengan paket (combo) dipecah menjadi produk isinya, seperti Olsera.
+     * Produk non-paket dihitung apa adanya; paket dihitung sebagai isinya x qty paket.
+     *
      * @param  array<string, mixed>  $filters
      */
-    private function buildBaseQuery(array $filters): Builder
+    private function buildExpandedQuery(array $filters): Builder
     {
-        $query = $this->reportService()->buildBaseQuery(
+        $baseQuery = $this->reportService()->buildBaseQuery(
             $filters['startDate'],
             $filters['endDateParsed'],
             $filters['outletId'],
@@ -113,54 +113,53 @@ class ProductQtyReportController extends Controller
             ''
         );
 
+        $directItems = (clone $baseQuery)
+            ->leftJoin('mpos_combo as cb', 'combined_items.nid_product', '=', 'cb.nid_combo_product')
+            ->whereNull('cb.nid')
+            ->select([
+                'combined_items.nid_product as product_id',
+                'combined_items.item_name as product_name',
+                'combined_items.net_qty as qty',
+            ]);
+
+        $comboComponents = (clone $baseQuery)
+            ->join('mpos_combo as cb', 'combined_items.nid_product', '=', 'cb.nid_combo_product')
+            ->join('mpos_product as cp', 'cb.nid_product', '=', 'cp.nid')
+            ->select([
+                'cp.nid as product_id',
+                'cp.cname as product_name',
+                DB::raw('combined_items.net_qty * cb.nqty as qty'),
+            ]);
+
+        $expanded = DB::query()->fromSub($directItems->unionAll($comboComponents), 'expanded_items');
+
         if ($filters['search'] !== '') {
-            $query->where('combined_items.item_name', 'like', '%' . $filters['search'] . '%');
+            $expanded->where('expanded_items.product_name', 'like', '%' . $filters['search'] . '%');
         }
 
-        return $query;
+        return $expanded;
     }
 
-    private function buildSummaryQuery(Builder $baseQuery): object
+    private function buildSummaryQuery(Builder $expandedQuery): object
     {
-        return (clone $baseQuery)
-            ->select(DB::raw('COALESCE(SUM(combined_items.net_qty), 0) as total_qty'))
+        return (clone $expandedQuery)
+            ->select(DB::raw('COALESCE(SUM(expanded_items.qty), 0) as total_qty'))
             ->first();
     }
 
-    private function buildProductsQuery(Builder $baseQuery, string $sortCol, string $sortDir): Builder
+    private function buildProductsQuery(Builder $expandedQuery, string $sortCol, string $sortDir): Builder
     {
-        return $this->withProductPricing(clone $baseQuery)
+        return (clone $expandedQuery)
+            ->leftJoin('mpos_product as p', 'expanded_items.product_id', '=', 'p.nid')
+            ->leftJoin('mpos_grp_product as g', 'p.nid_category', '=', 'g.nid')
             ->select([
-                'combined_items.nid_product',
-                'combined_items.item_name',
+                'expanded_items.product_id as nid_product',
+                'expanded_items.product_name as item_name',
                 DB::raw("COALESCE(g.cname, '-') as category_name"),
-                DB::raw('SUM(combined_items.net_qty) as total_qty'),
+                DB::raw('SUM(expanded_items.qty) as total_qty'),
             ])
-            ->groupBy('combined_items.nid_product', 'combined_items.item_name', 'g.cname')
+            ->groupBy('expanded_items.product_id', 'expanded_items.product_name', 'g.cname')
             ->orderBy($sortCol, $sortDir)
-            ->orderBy('combined_items.item_name');
-    }
-
-    /**
-     * Isi paket (combo) per produk, dikelompokkan berdasarkan id produk paket.
-     */
-    private function loadComboItems(Collection $productIds): Collection
-    {
-        $productIds = $productIds->filter()->unique()->values();
-        if ($productIds->isEmpty()) {
-            return collect();
-        }
-
-        return MposCombo::with('product')
-            ->whereIn('nid_combo_product', $productIds)
-            ->get()
-            ->groupBy('nid_combo_product');
-    }
-
-    private function withProductPricing(Builder $query): Builder
-    {
-        return $query
-            ->leftJoin('mpos_product as p', 'combined_items.nid_product', '=', 'p.nid')
-            ->leftJoin('mpos_grp_product as g', 'p.nid_category', '=', 'g.nid');
+            ->orderBy('expanded_items.product_name');
     }
 }
