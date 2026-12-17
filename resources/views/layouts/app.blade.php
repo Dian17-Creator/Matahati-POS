@@ -872,7 +872,7 @@
                     </div>
                     <div class="collapse {{ $isReportsActive ? 'show' : '' }}" id="menuReports">
                         <div class="nav-sub-menu">
-                            <a href="{{ route('reports.sales-detail') }}" class="sidebar-sub-item {{ request()->routeIs('reports.*') ? 'active' : '' }}">
+                            <a href="{{ route('reports.sales-detail') }}" data-report-entry class="sidebar-sub-item {{ request()->routeIs('reports.*') ? 'active' : '' }}">
                                 <span>Laporan</span>
                             </a>
                         </div>
@@ -1131,6 +1131,27 @@
                     }
                 });
             }
+        });
+    </script>
+    <script>
+        // Menu "Laporan" membuka laporan favorit (bintang) lebih dulu bila ada.
+        document.querySelectorAll('[data-report-entry]').forEach(function (link) {
+            link.addEventListener('click', function (event) {
+                let favoriteUrl = null;
+                try {
+                    favoriteUrl = localStorage.getItem('matahati.report.first_url');
+                } catch (e) {}
+
+                if (!favoriteUrl) {
+                    return;
+                }
+
+                const target = new URL(favoriteUrl, window.location.origin);
+                if (target.origin === window.location.origin) {
+                    event.preventDefault();
+                    window.location.href = target.href;
+                }
+            });
         });
     </script>
     @stack('scripts')
