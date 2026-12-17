@@ -46,18 +46,27 @@ class PosReportController extends Controller
             $buildSubQuery = function ($headerTable, $detailTable) use ($dateFrom, $dateTo, $request) {
                 $q = DB::table("{$detailTable} as sd")
                     ->join("{$headerTable} as sh", 'sd.nid_transaction', '=', 'sh.nid')
-                    ->leftJoin("{$headerTable} as parent", 'sh.nid_parent_transaction', '=', 'parent.nid')
                     ->leftJoin('mpos_product as p', 'sd.nid_product', '=', 'p.nid')
                     ->leftJoin('mpos_grp_product as gp', 'p.nid_category', '=', 'gp.nid')
-                    ->where(function ($w) {
-                        $w->whereIn('sh.cstatus', [
-                            MposSalesH::STATUS_PAID,
-                            MposSalesH::STATUS_COMPLETED,
-                        ])
-                        ->orWhereNotNull('sh.nid_parent_transaction');
+                    // Hanya transaksi asli. Transaksi reversal (-VOID / -PARTIAL-n / -REFUND) tidak dihitung
+                    // sebagai pengurang karena pembatalannya sudah tercermin di transaksi asli.
+                    ->whereNull('sh.nid_parent_transaction')
+                    ->whereIn('sh.cstatus', [
+                        MposSalesH::STATUS_PAID,
+                        MposSalesH::STATUS_COMPLETED,
+                    ])
+                    // Void/refund penuh membuat transaksi reversal tanpa mengubah qty transaksi asli.
+                    ->whereNotExists(function ($sub) use ($headerTable) {
+                        $sub->select(DB::raw(1))
+                            ->from("{$headerTable} as rev_trx")
+                            ->whereColumn('rev_trx.nid_parent_transaction', 'sh.nid')
+                            ->where(function ($q) {
+                                $q->where('rev_trx.cnotransaction', 'like', '%-VOID')
+                                    ->orWhere('rev_trx.cnotransaction', 'like', '%-REFUND');
+                            });
                     })
-                    ->whereDate(DB::raw('COALESCE(sh.dpayment_date, parent.dpayment_date, parent.dtransaction, sh.dtransaction)'), '>=', $dateFrom)
-                    ->whereDate(DB::raw('COALESCE(sh.dpayment_date, parent.dpayment_date, parent.dtransaction, sh.dtransaction)'), '<=', $dateTo);
+                    ->whereDate(DB::raw('COALESCE(sh.dpayment_date, sh.dtransaction)'), '>=', $dateFrom)
+                    ->whereDate(DB::raw('COALESCE(sh.dpayment_date, sh.dtransaction)'), '<=', $dateTo);
 
                 $outletId = $request->input('nid_outlet') ?? $request->input('outlet_id');
                 if ($outletId) {
@@ -77,24 +86,14 @@ class PosReportController extends Controller
                     'sd.cname as product_name',
                     DB::raw("COALESCE(gp.cname, 'Lainnya') as category_name"),
                     'sd.nprice as price',
-                    DB::raw("SUM(
-                        CASE
-                            WHEN sh.nid_parent_transaction IS NOT NULL THEN -1 * ABS(sd.nqty)
-                            ELSE (sd.nqty - COALESCE(sd.nqty_void, 0) - COALESCE(sd.nqty_refund, 0))
-                        END
-                    ) as sold_qty"),
+                    DB::raw('SUM(sd.nqty - COALESCE(sd.nqty_void, 0) - COALESCE(sd.nqty_refund, 0)) as sold_qty'),
                     // Calculate net total sales after deducting proportional bill discount
                     DB::raw("SUM(
+                        ((sd.nqty - COALESCE(sd.nqty_void, 0) - COALESCE(sd.nqty_refund, 0)) * sd.nprice) -
                         CASE
-                            WHEN sh.nid_parent_transaction IS NOT NULL THEN -1 * ABS(sd.nqty * sd.nprice)
-                            ELSE (
-                                ((sd.nqty - COALESCE(sd.nqty_void, 0) - COALESCE(sd.nqty_refund, 0)) * sd.nprice) -
-                                CASE
-                                    WHEN COALESCE(sh.nsubtotal, 0) > 0 THEN
-                                        (((sd.nqty - COALESCE(sd.nqty_void, 0) - COALESCE(sd.nqty_refund, 0)) * sd.nprice) / sh.nsubtotal) * COALESCE(sh.ndiscount, 0)
-                                    ELSE 0
-                                END
-                            )
+                            WHEN COALESCE(sh.nsubtotal, 0) > 0 THEN
+                                (((sd.nqty - COALESCE(sd.nqty_void, 0) - COALESCE(sd.nqty_refund, 0)) * sd.nprice) / sh.nsubtotal) * COALESCE(sh.ndiscount, 0)
+                            ELSE 0
                         END
                     ) as total_sales")
                 ])
