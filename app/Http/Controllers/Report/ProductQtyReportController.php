@@ -20,7 +20,7 @@ class ProductQtyReportController extends Controller
     use ResolvesOutletScope;
 
     private const VALID_SORT_COLUMNS = [
-        'item_name', 'category_name', 'total_qty', 'total_modal', 'total_online', 'total_toko',
+        'item_name', 'category_name', 'total_qty',
     ];
 
     public function index(Request $request)
@@ -122,16 +122,9 @@ class ProductQtyReportController extends Controller
 
     private function buildSummaryQuery(Builder $baseQuery): object
     {
-        $summary = $this->withProductPricing(clone $baseQuery)
-            ->select([
-                DB::raw('COALESCE(SUM(combined_items.net_qty), 0) as total_qty'),
-                DB::raw('COALESCE(SUM(combined_items.total_modal), 0) as total_modal'),
-                DB::raw('COALESCE(SUM(combined_items.net_qty * COALESCE(p.nprice_online, 0)), 0) as total_online'),
-                DB::raw('COALESCE(SUM(combined_items.total_penjualan), 0) as total_toko'),
-            ])
+        return (clone $baseQuery)
+            ->select(DB::raw('COALESCE(SUM(combined_items.net_qty), 0) as total_qty'))
             ->first();
-
-        return $summary;
     }
 
     private function buildProductsQuery(Builder $baseQuery, string $sortCol, string $sortDir): Builder
@@ -142,10 +135,6 @@ class ProductQtyReportController extends Controller
                 'combined_items.item_name',
                 DB::raw("COALESCE(g.cname, '-') as category_name"),
                 DB::raw('SUM(combined_items.net_qty) as total_qty'),
-                DB::raw('CASE WHEN SUM(combined_items.net_qty) > 0 THEN SUM(combined_items.total_modal) / SUM(combined_items.net_qty) ELSE 0 END as harga_beli'),
-                DB::raw('SUM(combined_items.total_modal) as total_modal'),
-                DB::raw('SUM(combined_items.net_qty * COALESCE(p.nprice_online, 0)) as total_online'),
-                DB::raw('SUM(combined_items.total_penjualan) as total_toko'),
             ])
             ->groupBy('combined_items.nid_product', 'combined_items.item_name', 'g.cname')
             ->orderBy($sortCol, $sortDir)

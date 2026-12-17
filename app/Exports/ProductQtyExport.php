@@ -36,7 +36,7 @@ class ProductQtyExport implements FromView, ShouldAutoSize, WithStyles, WithTitl
      */
     public function styles(Worksheet $sheet): array
     {
-        $sheet->setAutoFilter('A3:G3');
+        $sheet->setAutoFilter('A3:C3');
 
         return [
             1 => ['font' => ['bold' => true]],
