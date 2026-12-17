@@ -3,6 +3,8 @@
     $activeReportLabel = 'Rincian Penjualan';
     if ($activeReport === 'sales_item') {
         $activeReportLabel = 'Item Penjualan';
+    } elseif ($activeReport === 'product_qty') {
+        $activeReportLabel = 'Qty Produk Terjual';
     } elseif ($activeReport === 'customer_product') {
         $activeReportLabel = 'Laporan Pelanggan';
     }
@@ -39,7 +41,12 @@
                    data-keyword="item penjualan">
                     Item Penjualan
                 </a>
-                <a class="report-search-option {{ $activeReport === 'customer_product' ? 'active' : '' }}" 
+                <a class="report-search-option {{ $activeReport === 'product_qty' ? 'active' : '' }}"
+                   href="{{ route('reports.product-qty') }}"
+                   data-keyword="qty produk terjual">
+                    Qty Produk Terjual
+                </a>
+                <a class="report-search-option {{ $activeReport === 'customer_product' ? 'active' : '' }}"
                    href="{{ route('reports.customer-product') }}" 
                    data-keyword="laporan pelanggan">
                     Laporan Pelanggan
@@ -69,6 +76,16 @@
                 <div class="d-flex align-items-center">
                     <i class="bi bi-box me-2 report-nav-icon"></i>
                     <span>Item Penjualan</span>
+                </div>
+            </a>
+
+            <!-- Qty Produk Terjual -->
+            <a href="{{ route('reports.product-qty') }}"
+               class="report-nav-item {{ $activeReport === 'product_qty' ? 'active' : '' }}"
+               data-keyword="qty produk terjual">
+                <div class="d-flex align-items-center">
+                    <i class="bi bi-bar-chart-line me-2 report-nav-icon"></i>
+                    <span>Qty Produk Terjual</span>
                 </div>
             </a>
 

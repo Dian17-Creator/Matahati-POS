@@ -130,18 +130,27 @@
                                 </div>
 
                                 <div class="mt-2">
-                                    <input type="text"
-                                           name="{{ $item['input_name'] }}"
-                                           value="{{ $item['value'] }}"
-                                           inputmode="numeric"
-                                           pattern="[0-9]*"
-                                           minlength="6"
-                                           maxlength="20"
-                                           placeholder="Masukkan minimal 6 digit angka"
-                                           class="form-control passkey-numeric-input @error($item['input_name']) is-invalid @enderror">
-                                    @error($item['input_name'])
-                                    <div class="invalid-feedback">{{ $message }}</div>
-                                    @enderror
+                                    <div class="input-group">
+                                        <input type="password"
+                                               name="{{ $item['input_name'] }}"
+                                               value="{{ $item['value'] }}"
+                                               autocomplete="new-password"
+                                               inputmode="numeric"
+                                               pattern="[0-9]*"
+                                               minlength="6"
+                                               maxlength="20"
+                                               placeholder="Masukkan minimal 6 digit angka"
+                                               class="form-control passkey-numeric-input @error($item['input_name']) is-invalid @enderror">
+                                        <button type="button"
+                                                class="btn btn-outline-secondary passkey-eye"
+                                                title="Tampilkan / sembunyikan Pass Key"
+                                                aria-label="Tampilkan atau sembunyikan Pass Key">
+                                            <i class="bi bi-eye"></i>
+                                        </button>
+                                        @error($item['input_name'])
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                        @enderror
+                                    </div>
                                 </div>
                             </div>
                             @endforeach
@@ -193,6 +202,17 @@ document.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('.passkey-numeric-input').forEach(function (input) {
         input.addEventListener('input', function () {
             this.value = this.value.replace(/[^0-9]/g, '');
+        });
+    });
+
+    document.querySelectorAll('.passkey-eye').forEach(function (button) {
+        const input = button.closest('.input-group').querySelector('input');
+        const icon = button.querySelector('i');
+
+        button.addEventListener('click', function () {
+            const isHidden = input.type === 'password';
+            input.type = isHidden ? 'text' : 'password';
+            icon.className = isHidden ? 'bi bi-eye-slash' : 'bi bi-eye';
         });
     });
 });
