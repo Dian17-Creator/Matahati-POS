@@ -168,21 +168,9 @@
                     <div class="border rounded-3 overflow-hidden">
                         <div class="px-3 py-2 bg-light small text-secondary fw-semibold">Ringkasan</div>
                         <div class="row g-0 text-nowrap">
-                            <div class="col-6 col-md-3 p-3 border-end">
+                            <div class="col-12 p-3">
                                 <div class="summary-label">Qty Terjual</div>
                                 <div class="summary-value">{{ $rupiah($summary->total_qty ?? 0) }}</div>
-                            </div>
-                            <div class="col-6 col-md-3 p-3 border-end">
-                                <div class="summary-label">Total Harga Beli</div>
-                                <div class="summary-value">{{ $rupiah($summary->total_modal ?? 0) }}</div>
-                            </div>
-                            <div class="col-6 col-md-3 p-3 border-end">
-                                <div class="summary-label">Total Harga Jual Online</div>
-                                <div class="summary-value">{{ $rupiah($summary->total_online ?? 0) }}</div>
-                            </div>
-                            <div class="col-6 col-md-3 p-3">
-                                <div class="summary-label">Total Harga Jual di Toko</div>
-                                <div class="summary-value">{{ $rupiah($summary->total_toko ?? 0) }}</div>
                             </div>
                         </div>
                     </div>
@@ -196,10 +184,6 @@
                                 <th class="py-3"><a href="{{ $sortUrl('item_name', 'asc') }}" class="text-decoration-none text-secondary">PRODUK {!! $sortIcon('item_name') !!}</a></th>
                                 <th class="py-3"><a href="{{ $sortUrl('category_name', 'asc') }}" class="text-decoration-none text-secondary">KATEGORI {!! $sortIcon('category_name') !!}</a></th>
                                 <th class="py-3 text-center"><a href="{{ $sortUrl('total_qty', 'desc') }}" class="text-decoration-none text-secondary">QTY TERJUAL {!! $sortIcon('total_qty') !!}</a></th>
-                                <th class="py-3 text-end">HARGA BELI</th>
-                                <th class="py-3 text-end"><a href="{{ $sortUrl('total_modal', 'desc') }}" class="text-decoration-none text-secondary">SUBTOTAL {!! $sortIcon('total_modal') !!}</a></th>
-                                <th class="py-3 text-end"><a href="{{ $sortUrl('total_online', 'desc') }}" class="text-decoration-none text-secondary">HARGA JUAL ONLINE {!! $sortIcon('total_online') !!}</a></th>
-                                <th class="py-3 text-end"><a href="{{ $sortUrl('total_toko', 'desc') }}" class="text-decoration-none text-secondary">HARGA JUAL DI TOKO {!! $sortIcon('total_toko') !!}</a></th>
                             </tr>
                         </thead>
                         <tbody class="small">
@@ -223,14 +207,10 @@
                                 </td>
                                 <td>{{ $row->category_name }}</td>
                                 <td class="text-center fw-bold">{{ $rupiah($row->total_qty) }}</td>
-                                <td class="text-end">{{ $rupiah($row->harga_beli) }}</td>
-                                <td class="text-end">{{ $rupiah($row->total_modal) }}</td>
-                                <td class="text-end">{{ $rupiah($row->total_online) }}</td>
-                                <td class="text-end fw-bold text-primary">{{ $rupiah($row->total_toko) }}</td>
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="7" class="text-center py-4 text-muted">Tidak ada produk terjual pada periode dan filter yang dipilih.</td>
+                                <td colspan="3" class="text-center py-4 text-muted">Tidak ada produk terjual pada periode dan filter yang dipilih.</td>
                             </tr>
                             @endforelse
                         </tbody>

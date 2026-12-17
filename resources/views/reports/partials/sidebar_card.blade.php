@@ -198,6 +198,26 @@
         color: #94a3b8;
         font-size: 1rem;
     }
+
+    /* Bintang favorit laporan */
+    .report-star {
+        background: none;
+        border: 0;
+        padding: 2px 4px;
+        margin-left: 8px;
+        line-height: 1;
+        color: #cbd5e1;
+        font-size: 0.95rem;
+        cursor: pointer;
+        transition: color 0.15s ease, transform 0.15s ease;
+    }
+    .report-star:hover {
+        color: #f59e0b;
+        transform: scale(1.15);
+    }
+    .report-star.is-favorite {
+        color: #f59e0b;
+    }
 </style>
 
 <script>
@@ -313,5 +333,93 @@ document.addEventListener('DOMContentLoaded', function() {
             input.blur();
         }
     });
+});
+</script>
+
+<script>
+/**
+ * Laporan favorit: klik bintang untuk menandai, laporan favorit tampil paling atas.
+ * Disimpan di localStorage browser.
+ */
+document.addEventListener('DOMContentLoaded', function() {
+    const storageKey = 'matahati.report.favorites';
+    const navList = document.getElementById('reportNavList');
+    const menu = document.getElementById('reportSearchMenu');
+    if (!navList) return;
+
+    function readFavorites() {
+        try {
+            const parsed = JSON.parse(localStorage.getItem(storageKey) || '[]');
+            return Array.isArray(parsed) ? parsed : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function writeFavorites(favorites) {
+        try {
+            localStorage.setItem(storageKey, JSON.stringify(favorites));
+        } catch (e) {}
+    }
+
+    const navItems = Array.from(navList.querySelectorAll('.report-nav-item'));
+    const menuOptions = menu ? Array.from(menu.querySelectorAll('.report-search-option')) : [];
+    const originalOrder = navItems.map(item => item.dataset.keyword);
+    const menuEmpty = document.getElementById('reportSearchEmpty');
+
+    function sortByFavorite(container, items, favorites) {
+        items
+            .slice()
+            .sort(function(a, b) {
+                const aFav = favorites.indexOf(a.dataset.keyword) !== -1 ? 0 : 1;
+                const bFav = favorites.indexOf(b.dataset.keyword) !== -1 ? 0 : 1;
+                if (aFav !== bFav) return aFav - bFav;
+                return originalOrder.indexOf(a.dataset.keyword) - originalOrder.indexOf(b.dataset.keyword);
+            })
+            .forEach(function(item) {
+                if (menuEmpty && container === menu) {
+                    container.insertBefore(item, menuEmpty);
+                } else {
+                    container.appendChild(item);
+                }
+            });
+    }
+
+    function render() {
+        const favorites = readFavorites();
+        navItems.forEach(function(item) {
+            const star = item.querySelector('.report-star');
+            const isFavorite = favorites.indexOf(item.dataset.keyword) !== -1;
+            star.classList.toggle('is-favorite', isFavorite);
+            star.querySelector('i').className = isFavorite ? 'bi bi-star-fill' : 'bi bi-star';
+            star.title = isFavorite ? 'Hapus dari favorit' : 'Jadikan favorit';
+        });
+        sortByFavorite(navList, navItems, favorites);
+        if (menu) sortByFavorite(menu, menuOptions, favorites);
+    }
+
+    navItems.forEach(function(item) {
+        const star = document.createElement('button');
+        star.type = 'button';
+        star.className = 'report-star';
+        star.innerHTML = '<i class="bi bi-star"></i>';
+        star.addEventListener('click', function(event) {
+            event.preventDefault();
+            event.stopPropagation();
+            const key = item.dataset.keyword;
+            const favorites = readFavorites();
+            const index = favorites.indexOf(key);
+            if (index === -1) {
+                favorites.push(key);
+            } else {
+                favorites.splice(index, 1);
+            }
+            writeFavorites(favorites);
+            render();
+        });
+        item.appendChild(star);
+    });
+
+    render();
 });
 </script>
