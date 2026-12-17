@@ -230,7 +230,22 @@
                         <tbody class="small">
                             @forelse($items as $row)
                             <tr>
-                                <td class="fw-semibold text-dark">{{ $row->item_name }}</td>
+                                <td class="fw-semibold text-dark">
+                                    {{ $row->item_name }}
+                                    @php
+                                        $comboChildren = $comboItemsByProduct->get($row->nid_product, collect());
+                                    @endphp
+                                    @if($comboChildren->isNotEmpty())
+                                        <span class="badge bg-info text-dark ms-1" style="font-size: 10px;">PAKET</span>
+                                        <div class="mt-1 ps-2 border-start border-2 fw-normal">
+                                            @foreach($comboChildren as $comboChild)
+                                                <div class="text-muted" style="font-size: 0.78rem; line-height: 1.35;">
+                                                    {{ $rupiah((float) $comboChild->nqty * (float) $row->total_qty) }} x {{ $comboChild->product?->cname ?? 'Produk' }}
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                    @endif
+                                </td>
                                 <td>{{ $row->category_name }}</td>
                                 <td class="text-center fw-bold">{{ $rupiah($row->total_qty) }}</td>
                                 <td class="text-end">{{ $rupiah($row->harga_beli) }}</td>
