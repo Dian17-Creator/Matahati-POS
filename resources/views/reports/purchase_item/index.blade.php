@@ -157,6 +157,8 @@
                     </div>
 
                     <!-- Pencarian produk -->
+                    @include('reports.partials.outlet_scope_filter', ['routeName' => 'reports.purchase-item'])
+
                     <div class="ms-auto position-relative" style="min-width: 260px;">
                         <i class="bi bi-search position-absolute top-50 translate-middle-y text-muted" style="left: 10px; font-size: 0.8rem;"></i>
                         <input type="search" id="purchaseItemSearchInput" value="{{ $search }}" class="form-control form-control-sm ps-4" placeholder="Cari no. pembelian, item, supplier..." autocomplete="off">

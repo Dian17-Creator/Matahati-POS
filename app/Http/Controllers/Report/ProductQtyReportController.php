@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Report;
 
 use App\Exports\ProductQtyExport;
 use App\Http\Controllers\Controller;
-use App\Models\MposOutlet;
 use App\Services\SalesItemReportService;
 use App\Traits\ResolvesOutletScope;
 use Carbon\Carbon;
@@ -41,10 +40,7 @@ class ProductQtyReportController extends Controller
     {
         $filters = $this->resolveFilters($request);
 
-        $outletName = 'Semua Outlet';
-        if (!empty($filters['outletId'])) {
-            $outletName = MposOutlet::find($filters['outletId'])?->cname ?? $outletName;
-        }
+        $outletName = $filters['outletScope']['label'];
 
         $expandedQuery = $this->buildExpandedQuery($filters);
         $summary = $this->buildSummaryQuery($expandedQuery);
@@ -63,7 +59,7 @@ class ProductQtyReportController extends Controller
     }
 
     /**
-     * @return array{startDate: string, endDate: string, endDateParsed: Carbon, outletId: mixed, search: string, sortCol: string, sortDir: string}
+     * @return array{startDate: string, endDate: string, endDateParsed: Carbon, outletScope: array<string, mixed>, outletIds: array<int, int>|null, search: string, sortCol: string, sortDir: string}
      */
     private function resolveFilters(Request $request): array
     {
@@ -72,6 +68,8 @@ class ProductQtyReportController extends Controller
         if ($startDate > $endDate) {
             $endDate = $startDate;
         }
+
+        $outletScope = $this->resolveReportOutletScope($request);
 
         $sortCol = $request->input('sort_col', 'total_qty');
         if (!in_array($sortCol, self::VALID_SORT_COLUMNS, true)) {
@@ -83,7 +81,8 @@ class ProductQtyReportController extends Controller
             'startDate' => $startDate,
             'endDate' => $endDate,
             'endDateParsed' => Carbon::parse($endDate)->endOfDay(),
-            'outletId' => $this->resolveOutletIdFromRequest($request, 'outlet_id'),
+            'outletScope' => $outletScope,
+            'outletIds' => $outletScope['outletIds'],
             'search' => trim((string) $request->input('search', '')),
             'sortCol' => $sortCol,
             'sortDir' => $sortDir,
@@ -108,7 +107,7 @@ class ProductQtyReportController extends Controller
         $baseQuery = $this->reportService()->buildBaseQuery(
             $filters['startDate'],
             $filters['endDateParsed'],
-            $filters['outletId'],
+            $filters['outletIds'],
             '',
             ''
         );

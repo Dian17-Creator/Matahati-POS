@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Report;
 
 use App\Exports\PurchaseItemReportExport;
 use App\Http\Controllers\Controller;
-use App\Models\MposOutlet;
 use App\Models\MposPurchaseH;
 use App\Traits\ResolvesOutletScope;
 use Carbon\Carbon;
@@ -41,10 +40,7 @@ class PurchaseItemReportController extends Controller
     {
         $filters = $this->resolveFilters($request);
 
-        $outletName = 'Semua Outlet';
-        if (!empty($filters['outletId'])) {
-            $outletName = MposOutlet::find($filters['outletId'])?->cname ?? $outletName;
-        }
+        $outletName = $filters['outletScope']['label'];
 
         $baseQuery = $this->buildBaseQuery($filters);
         $summary = $this->buildSummaryQuery($baseQuery);
@@ -63,7 +59,7 @@ class PurchaseItemReportController extends Controller
     }
 
     /**
-     * @return array{startDate: string, endDate: string, outletId: mixed, search: string, sortCol: string, sortDir: string}
+     * @return array{startDate: string, endDate: string, outletScope: array<string, mixed>, outletIds: array<int, int>|null, search: string, sortCol: string, sortDir: string}
      */
     private function resolveFilters(Request $request): array
     {
@@ -72,6 +68,8 @@ class PurchaseItemReportController extends Controller
         if ($startDate > $endDate) {
             $endDate = $startDate;
         }
+
+        $outletScope = $this->resolveReportOutletScope($request);
 
         $sortCol = $request->input('sort_col', 'dpurchase');
         if (!in_array($sortCol, self::VALID_SORT_COLUMNS, true)) {
@@ -82,7 +80,8 @@ class PurchaseItemReportController extends Controller
         return [
             'startDate' => $startDate,
             'endDate' => $endDate,
-            'outletId' => $this->resolveOutletIdFromRequest($request, 'outlet_id'),
+            'outletScope' => $outletScope,
+            'outletIds' => $outletScope['outletIds'],
             'search' => trim((string) $request->input('search', '')),
             'sortCol' => $sortCol,
             'sortDir' => $sortDir,
@@ -106,8 +105,8 @@ class PurchaseItemReportController extends Controller
             ->where('h.dpurchase', '>=', $filters['startDate'] . ' 00:00:00')
             ->where('h.dpurchase', '<=', $filters['endDate'] . ' 23:59:59');
 
-        if (!empty($filters['outletId'])) {
-            $query->where('h.nid_outlet', $filters['outletId']);
+        if ($filters['outletIds'] !== null) {
+            $query->whereIn('h.nid_outlet', $filters['outletIds']);
         } elseif (!$this->isSuperAdminUser()) {
             $query->whereIn('h.nid_outlet', $this->getUserAllowedOutletIds());
         }
