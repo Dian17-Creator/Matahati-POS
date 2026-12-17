@@ -271,5 +271,8 @@ Route::middleware(['auth', 'prevent.cashier.write'])->group(function () {
         Route::get('sales-item', [\App\Http\Controllers\Report\SalesItemReportController::class, 'index'])->name('sales-item');
         Route::get('sales-item/export', [\App\Http\Controllers\Report\SalesItemReportController::class, 'exportExcel'])->name('sales-item.export');
         Route::post('sales-item/import', [\App\Http\Controllers\Report\SalesItemReportController::class, 'import'])->name('sales-item.import');
+
+        Route::get('product-qty', [\App\Http\Controllers\Report\ProductQtyReportController::class, 'index'])->name('product-qty');
+        Route::get('product-qty/export', [\App\Http\Controllers\Report\ProductQtyReportController::class, 'exportExcel'])->name('product-qty.export');
     });
 });
