@@ -183,9 +183,33 @@ class KitchenOrderService
             ->limit($completedLimit)
             ->get();
 
+        // Riwayat per item: pesanan COMPLETED tampil utuh, pesanan yang belum selesai ikut tampil
+        // dengan item-item yang sudah tersaji saja (sisanya tetap di tab aktif).
+        $history = [];
+        foreach ($completedOrders as $order) {
+            $formatted = $this->formatOrder($order, $category, null, true);
+            if ($formatted !== null) {
+                $history[] = [
+                    'at' => ($order->dcompleted_at ?? $order->dpayment_date ?? $order->dtransaction)?->getTimestamp() ?? 0,
+                    'order' => $formatted,
+                ];
+            }
+        }
+        foreach ($activeOrders as $order) {
+            $formatted = $this->formatOrder($order, $category, null, true);
+            if ($formatted !== null) {
+                $history[] = [
+                    'at' => (int) $order->details->max(fn ($detail): int => $detail->dserved_at?->getTimestamp() ?? 0),
+                    'order' => $formatted,
+                ];
+            }
+        }
+
+        usort($history, fn (array $a, array $b): int => $b['at'] <=> $a['at']);
+
         return [
             'active' => $this->formatOrders($activeOrders, $category),
-            'completed' => $this->formatOrders($completedOrders, $category),
+            'completed' => array_column(array_slice($history, 0, $completedLimit), 'order'),
         ];
     }
 
@@ -270,6 +294,8 @@ class KitchenOrderService
 
             return [
                 'order' => $this->formatOrder($order, $category, $detailId),
+                'active_order' => $order->cstatus === MposSalesH::STATUS_COMPLETED ? null : $this->formatOrder($order, $category),
+                'history_order' => $this->formatOrder($order, $category, null, true),
                 'completed' => $order->cstatus === MposSalesH::STATUS_COMPLETED,
             ];
         });
@@ -354,15 +380,18 @@ class KitchenOrderService
      * Pesanan COMPLETED menampilkan seluruh item terkirim. $keepDetailId menjaga satu item tetap
      * tampil setelah dicentang, supaya kasir/dapur masih bisa membatalkan centang yang tidak sengaja.
      *
+     * Dengan $historyView = true yang dikembalikan hanya item yang sudah tersaji (tab Riwayat);
+     * pesanan COMPLETED tetap menampilkan seluruh item terkirim.
+     *
      * @return array<string, mixed>|null
      */
-    public function formatOrder(MposSalesH|MposSalesoffH $order, string $category, ?int $keepDetailId = null): ?array
+    public function formatOrder(MposSalesH|MposSalesoffH $order, string $category, ?int $keepDetailId = null, bool $historyView = false): ?array
     {
         $legacy = $this->isLegacyOrder($order);
         $isCompleted = $order->cstatus === MposSalesH::STATUS_COMPLETED;
 
         $items = $order->details
-            ->map(function (MposSalesD|MposSalesoffD $detail) use ($legacy, $isCompleted, $keepDetailId): ?array {
+            ->map(function (MposSalesD|MposSalesoffD $detail) use ($legacy, $isCompleted, $keepDetailId, $historyView): ?array {
                 $sent = $this->sentQty($detail, $legacy);
                 if ($sent <= 0) {
                     return null;
@@ -370,13 +399,16 @@ class KitchenOrderService
 
                 $served = $this->servedQty($detail, $sent);
                 $pending = $sent - $served;
-                $showAll = $isCompleted || (int) $detail->nid === $keepDetailId;
 
-                if ($pending <= 0 && ! $showAll) {
+                if ($historyView) {
+                    if ($served <= 0 && ! $isCompleted) {
+                        return null;
+                    }
+                } elseif ($pending <= 0 && ! $isCompleted && (int) $detail->nid !== $keepDetailId) {
                     return null;
                 }
 
-                $fserved = $pending <= 0;
+                $fserved = $historyView ? true : $pending <= 0;
 
                 return [
                     'nid' => (int) $detail->nid,
@@ -384,7 +416,7 @@ class KitchenOrderService
                     'nid_category' => $detail->product?->nid_category !== null ? (int) $detail->product->nid_category : null,
                     'ccategory_name' => $detail->product?->category?->cname,
                     'cname' => (string) $detail->cname,
-                    'nqty' => $fserved ? $sent : $pending,
+                    'nqty' => $historyView ? ($served > 0 ? $served : $sent) : ($fserved ? $sent : $pending),
                     'cnote' => $this->cleanNote($detail->cnote),
                     'fserved' => $fserved,
                     'dserved_at' => $fserved ? $detail->dserved_at?->format(self::DATE_FORMAT) : null,

@@ -204,6 +204,25 @@ class KitchenOrderTriggerTest extends TestCase
         $this->assertNotNull(collect($this->list()['completed'])->firstWhere('nid', $paid->nid));
     }
 
+    public function test_served_item_moves_to_history_even_when_order_is_not_complete(): void
+    {
+        $paid = $this->makeOrder(MposSalesH::STATUS_PAID, [1 => ['sent' => 1], 2 => ['sent' => 1]]);
+        $details = MposSalesD::where('nid_transaction', $paid->nid)->orderBy('nid')->get();
+
+        $result = $this->service->toggleItemServed(self::CATEGORY, $paid->nid, $details[0]->nid, true, 9);
+        $this->assertFalse($result['completed']);
+        $this->assertSame(['Item 2'], collect($result['active_order']['items'])->pluck('cname')->all());
+        $this->assertSame(['Item 1'], collect($result['history_order']['items'])->pluck('cname')->all());
+
+        $this->assertSame(MposSalesH::STATUS_PAID, $paid->fresh()->cstatus);
+        $this->assertSame(['Item 2'], $this->activeItemNames($paid));
+
+        $history = collect($this->list()['completed'])->firstWhere('nid', $paid->nid);
+        $this->assertNotNull($history);
+        $this->assertSame(['Item 1'], collect($history['items'])->pluck('cname')->all());
+        $this->assertTrue($history['items'][0]['fserved']);
+    }
+
     public function test_legacy_paid_order_without_sent_data_shows_all_items(): void
     {
         $legacy = $this->makeOrder(MposSalesH::STATUS_PAID, [1 => ['qty' => 2], 2 => ['qty' => 1]]);

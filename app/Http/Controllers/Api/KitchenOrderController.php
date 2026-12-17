@@ -134,6 +134,8 @@ class KitchenOrderController extends Controller
                 'data' => [
                     'fcompleted' => $result['completed'],
                     'order' => $result['order'],
+                    'active_order' => $result['active_order'],
+                    'history_order' => $result['history_order'],
                 ],
             ], 200);
         } catch (HttpExceptionInterface $e) {
