@@ -3,6 +3,8 @@
     $activeReportLabel = 'Rincian Penjualan';
     if ($activeReport === 'sales_item') {
         $activeReportLabel = 'Item Penjualan';
+    } elseif ($activeReport === 'purchase_item') {
+        $activeReportLabel = 'Item Pembelian berdasarkan Tanggal';
     } elseif ($activeReport === 'stock_in') {
         $activeReportLabel = 'Stok Masuk';
     } elseif ($activeReport === 'product_qty') {
@@ -52,6 +54,11 @@
                    href="{{ route('reports.stock-in') }}"
                    data-keyword="stok masuk">
                     Stok Masuk
+                </a>
+                <a class="report-search-option {{ $activeReport === 'purchase_item' ? 'active' : '' }}"
+                   href="{{ route('reports.purchase-item') }}"
+                   data-keyword="item pembelian berdasarkan tanggal">
+                    Item Pembelian berdasarkan Tanggal
                 </a>
                 <a class="report-search-option {{ $activeReport === 'customer_product' ? 'active' : '' }}"
                    href="{{ route('reports.customer-product') }}" 
@@ -103,6 +110,16 @@
                 <div class="d-flex align-items-center">
                     <i class="bi bi-box-arrow-in-down me-2 report-nav-icon"></i>
                     <span>Stok Masuk</span>
+                </div>
+            </a>
+
+            <!-- Item Pembelian berdasarkan Tanggal -->
+            <a href="{{ route('reports.purchase-item') }}"
+               class="report-nav-item {{ $activeReport === 'purchase_item' ? 'active' : '' }}"
+               data-keyword="item pembelian berdasarkan tanggal">
+                <div class="d-flex align-items-center">
+                    <i class="bi bi-cart-check me-2 report-nav-icon"></i>
+                    <span>Item Pembelian berdasarkan Tanggal</span>
                 </div>
             </a>
 
