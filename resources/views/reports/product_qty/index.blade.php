@@ -155,39 +155,14 @@
                         </div>
                     </div>
 
-                    <!-- Outlet -->
-                    @if(!$isOutletLocked)
-                    @php
-                        $outletNameDisplay = !empty($outletId) ? ($outlets->firstWhere('nid', $outletId)?->cname ?? 'Outlet') : 'Semua Outlet';
-                    @endphp
-                    <div class="dropdown d-inline-block">
-                        <button type="button" class="filter-chip {{ !empty($outletId) ? 'filter-chip-active' : 'filter-chip-inactive' }} dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="bi bi-shop"></i> {{ $outletNameDisplay }}
-                            <i class="bi bi-chevron-down ms-1" style="font-size: 0.65rem; opacity: 0.75;"></i>
-                        </button>
-                        <div class="dropdown-menu filter-dropdown-menu shadow border-0 p-0" style="min-width: 220px;">
-                            <div class="py-1" style="max-height: 250px; overflow-y: auto;">
-                                <a class="dropdown-item {{ empty($outletId) ? 'active' : '' }}" href="{{ route('reports.product-qty', $queryWithout(['outlet_id'])) }}">Semua Outlet</a>
-                                @foreach($outlets as $outlet)
-                                <a class="dropdown-item {{ (string) $outletId === (string) $outlet->nid ? 'active' : '' }}" href="{{ route('reports.product-qty', array_merge($queryWithout(['outlet_id']), ['outlet_id' => $outlet->nid])) }}">{{ $outlet->cname }}</a>
-                                @endforeach
-                            </div>
-                        </div>
-                    </div>
-                    @endif
-
                     <!-- Pencarian produk -->
-                    <form action="{{ route('reports.product-qty') }}" method="GET" class="ms-auto d-flex gap-1" style="min-width: 240px;">
-                        @foreach($queryWithout(['search']) as $key => $value)
-                            @if(is_scalar($value) && $value !== '')
-                            <input type="hidden" name="{{ $key }}" value="{{ $value }}">
-                            @endif
-                        @endforeach
-                        <input type="text" name="search" value="{{ $search }}" class="form-control form-control-sm" placeholder="Cari produk...">
-                        <button type="submit" class="btn btn-sm btn-outline-primary"><i class="bi bi-search"></i></button>
-                    </form>
+                    <div class="ms-auto position-relative" style="min-width: 260px;">
+                        <i class="bi bi-search position-absolute top-50 translate-middle-y text-muted" style="left: 10px; font-size: 0.8rem;"></i>
+                        <input type="search" id="productSearchInput" value="{{ $search }}" class="form-control form-control-sm ps-4" placeholder="Cari produk..." autocomplete="off">
+                    </div>
                 </div>
 
+                <div id="reportResults">
                 <!-- Ringkasan -->
                 <div class="p-3">
                     <div class="border rounded-3 overflow-hidden">
@@ -267,6 +242,7 @@
                     {{ $items->links('pagination::bootstrap-5') }}
                 </div>
                 @endif
+                </div>
             </div>
         </div>
     </div>
@@ -279,6 +255,84 @@
         if (new URLSearchParams(window.location.search).has('print')) {
             window.print();
         }
+
+        const searchInput = document.getElementById('productSearchInput');
+        const results = document.getElementById('reportResults');
+        let debounceTimer = null;
+        let activeRequest = null;
+
+        function buildUrl(baseUrl) {
+            const url = new URL(baseUrl, window.location.origin);
+            const keyword = searchInput.value.trim();
+            if (keyword) {
+                url.searchParams.set('search', keyword);
+            } else {
+                url.searchParams.delete('search');
+            }
+            return url;
+        }
+
+        function loadResults() {
+            const url = buildUrl(window.location.href);
+            url.searchParams.delete('page');
+
+            if (activeRequest) {
+                activeRequest.abort();
+            }
+            activeRequest = new AbortController();
+            results.style.opacity = '0.5';
+
+            fetch(url, {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                signal: activeRequest.signal,
+            })
+                .then(response => response.text())
+                .then(html => {
+                    const doc = new DOMParser().parseFromString(html, 'text/html');
+                    const fresh = doc.getElementById('reportResults');
+                    if (fresh) {
+                        results.innerHTML = fresh.innerHTML;
+                        window.history.replaceState(null, '', url);
+                    }
+                    results.style.opacity = '';
+                })
+                .catch(error => {
+                    if (error.name !== 'AbortError') {
+                        results.style.opacity = '';
+                    }
+                });
+        }
+
+        searchInput.addEventListener('input', function () {
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(loadResults, 300);
+        });
+
+        searchInput.addEventListener('keydown', function (event) {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+            }
+        });
+
+        // Link, tombol Excel/PDF, dan form tanggal membawa kata kunci pencarian terbaru.
+        document.querySelectorAll('.card-header a[href*="product-qty"], .dropdown-menu a[href*="product-qty"]').forEach(function (link) {
+            link.addEventListener('click', function () {
+                this.href = buildUrl(this.href).toString();
+            });
+        });
+
+        document.querySelectorAll('form[action*="product-qty"]').forEach(function (form) {
+            form.addEventListener('submit', function () {
+                let hidden = form.querySelector('input[name="search"]');
+                if (!hidden) {
+                    hidden = document.createElement('input');
+                    hidden.type = 'hidden';
+                    hidden.name = 'search';
+                    form.appendChild(hidden);
+                }
+                hidden.value = searchInput.value.trim();
+            });
+        });
     });
 </script>
 @endpush

@@ -37,8 +37,6 @@ class ProductQtyReportController extends Controller
             'items' => $items,
             'comboItemsByProduct' => $this->loadComboItems($items->getCollection()->pluck('nid_product')),
             'summary' => $summary,
-            'outlets' => $this->getAvailableOutlets(),
-            'isOutletLocked' => $this->isOutletLocked(),
         ]));
     }
 
