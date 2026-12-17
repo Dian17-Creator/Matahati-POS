@@ -341,4 +341,74 @@ trait ResolvesOutletScope
 
         return MposOutlet::whereIn('nid', $allowedIds)->orderBy('cname')->get();
     }
+    /**
+     * Cakupan outlet untuk laporan: secara default digabung per department (semua outlet satu department
+     * dengan outlet aktif), tetapi bisa dipersempit ke satu outlet lewat parameter outlet_id.
+     * Outlet di luar hak akses user tidak pernah ikut.
+     *
+     * - mode 'department': gabungan semua outlet dalam department outlet aktif.
+     * - mode 'outlet': satu outlet yang dipilih secara eksplisit.
+     * - mode 'all': tidak ada outlet aktif (mis. owner/admin), outletIds null = semua outlet yang boleh diakses.
+     *
+     * @return array{mode: string, outletIds: array<int, int>|null, selectedOutletId: int|null, label: string, departmentName: string|null, options: \Illuminate\Support\Collection}
+     */
+    public function resolveReportOutletScope(Request $request): array
+    {
+        $isSuperAdmin = $this->isSuperAdminUser();
+        $allowedIds = $this->getUserAllowedOutletIds();
+
+        $explicitId = $request->filled('outlet_id') ? (int) $request->input('outlet_id') : null;
+        if ($explicitId !== null && !$isSuperAdmin && !in_array($explicitId, $allowedIds, true)) {
+            $explicitId = null;
+        }
+
+        $anchorId = $explicitId ?? $this->resolveOutletIdFromRequest($request, 'outlet_id');
+
+        if ($anchorId === null) {
+            return [
+                'mode' => 'all',
+                'outletIds' => null,
+                'selectedOutletId' => null,
+                'label' => 'Semua Outlet',
+                'departmentName' => null,
+                'options' => $this->getAvailableOutlets(),
+            ];
+        }
+
+        $anchorOutlet = MposOutlet::with('department')->find($anchorId);
+        $departmentOutlets = collect();
+        if ($anchorOutlet && !empty($anchorOutlet->nid_dept)) {
+            $departmentOutlets = MposOutlet::where('nid_dept', $anchorOutlet->nid_dept)
+                ->when(!$isSuperAdmin, fn ($query) => $query->whereIn('nid', $allowedIds))
+                ->orderBy('cname')
+                ->get();
+        }
+        if ($departmentOutlets->isEmpty() && $anchorOutlet) {
+            $departmentOutlets = collect([$anchorOutlet]);
+        }
+
+        $departmentName = $anchorOutlet?->department?->cname;
+
+        if ($explicitId !== null) {
+            return [
+                'mode' => 'outlet',
+                'outletIds' => [$explicitId],
+                'selectedOutletId' => $explicitId,
+                'label' => $anchorOutlet?->cname ?? 'Outlet',
+                'departmentName' => $departmentName,
+                'options' => $departmentOutlets,
+            ];
+        }
+
+        return [
+            'mode' => 'department',
+            'outletIds' => $departmentOutlets->pluck('nid')->map(fn ($id): int => (int) $id)->all(),
+            'selectedOutletId' => null,
+            'label' => $departmentOutlets->count() > 1
+                ? 'Gabungan ' . ($departmentName ?? 'Department')
+                : ($anchorOutlet?->cname ?? 'Outlet'),
+            'departmentName' => $departmentName,
+            'options' => $departmentOutlets,
+        ];
+    }
 }

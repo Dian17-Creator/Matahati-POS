@@ -30,27 +30,49 @@ class SalesItemReportService
 
     public function buildBaseQuery($startDate, $endDateParsed, $outletId, $productId, $search)
     {
-        if (!empty($outletId) && (int) $outletId > 0) {
+        if (is_array($outletId)) {
+            // Banyak outlet (mis. gabungan satu department): tiap outlet dibaca dari sumber sesuai tipe transaksinya.
+            $onlineIds = [];
+            $offlineIds = [];
+            foreach (array_unique(array_map('intval', $outletId)) as $id) {
+                if (MposOutlet::resolveTransactionTypeForOutlet($id) === MposOutlet::TRANSACTION_TYPE_OFFLINE) {
+                    $offlineIds[] = $id;
+                } else {
+                    $onlineIds[] = $id;
+                }
+            }
+
+            $sources = [];
+            if (!empty($onlineIds)) {
+                $sources[] = ['mpos_sales_h', 'mpos_sales_d', 'ONLINE', $onlineIds];
+            }
+            if (!empty($offlineIds)) {
+                $sources[] = ['mpos_sls_h', 'mpos_sls_d', 'OFFLINE', $offlineIds];
+            }
+            if (empty($sources)) {
+                $sources[] = ['mpos_sls_h', 'mpos_sls_d', 'OFFLINE', []];
+            }
+        } elseif (!empty($outletId) && (int) $outletId > 0) {
             $type = MposOutlet::resolveTransactionTypeForOutlet((int) $outletId);
             $sources = $type === MposOutlet::TRANSACTION_TYPE_OFFLINE
-                ? [['mpos_sls_h', 'mpos_sls_d', 'OFFLINE']]
-                : [['mpos_sales_h', 'mpos_sales_d', 'ONLINE']];
+                ? [['mpos_sls_h', 'mpos_sls_d', 'OFFLINE', $outletId]]
+                : [['mpos_sales_h', 'mpos_sales_d', 'ONLINE', $outletId]];
         } else {
             $sources = [
-                ['mpos_sales_h', 'mpos_sales_d', 'ONLINE'],
-                ['mpos_sls_h', 'mpos_sls_d', 'OFFLINE'],
+                ['mpos_sales_h', 'mpos_sales_d', 'ONLINE', $outletId],
+                ['mpos_sls_h', 'mpos_sls_d', 'OFFLINE', $outletId],
             ];
         }
 
         $subQueries = [];
-        foreach ($sources as [$headerTable, $detailTable, $catLabel]) {
+        foreach ($sources as [$headerTable, $detailTable, $catLabel, $sourceOutletId]) {
             $subQueries[] = $this->buildSingleSourceItemQuery(
                 $headerTable,
                 $detailTable,
                 $catLabel,
                 $startDate,
                 $endDateParsed,
-                $outletId,
+                $sourceOutletId,
                 $productId,
                 $search
             );
@@ -112,7 +134,12 @@ class SalesItemReportService
                     });
             });
 
-        if (!empty($outletId)) {
+        if (is_array($outletId)) {
+            $outletIds = $this->allowedOutletIds === null
+                ? $outletId
+                : array_values(array_intersect($outletId, $this->allowedOutletIds));
+            $baseQuery->whereIn("{$headerTable}.nid_outlet", $outletIds);
+        } elseif (!empty($outletId)) {
             $baseQuery->where("{$headerTable}.nid_outlet", $outletId);
         } elseif ($this->allowedOutletIds !== null) {
             $baseQuery->whereIn("{$headerTable}.nid_outlet", $this->allowedOutletIds);
