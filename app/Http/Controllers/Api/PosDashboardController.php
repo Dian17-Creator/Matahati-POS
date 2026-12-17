@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\MposSalesH;
-use App\Models\MposSalesoffH;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Carbon\CarbonPeriod;
@@ -34,61 +33,73 @@ class PosDashboardController extends Controller
             $isOffline = ($categoryFilter === 'OFFLINE');
         }
 
-        $headerModelClass = $isOffline ? MposSalesoffH::class : MposSalesH::class;
         $headerTable = $isOffline ? 'mpos_sls_h' : 'mpos_sales_h';
         $detailTable = $isOffline ? 'mpos_sls_d' : 'mpos_sales_d';
 
-        // 1. Total Penjualan Bersih (Net Sales) = SUM(PAID + COMPLETED) + SUM(Reversals Baru < 0)
-        $salesQuery = $headerModelClass::where(function ($q) {
-                $q->whereIn('cstatus', [
+        // Hanya transaksi asli yang dihitung. Void/refund dikurangkan per transaksi (item void/refund atau
+        // transaksi reversal, diambil yang terbesar), sama seperti dashboard web. Transaksi reversal tidak
+        // dijumlahkan langsung karena transaksi asli yang sudah di-void per item tidak ikut terhitung.
+        $paymentDateExpr = 'COALESCE(dpayment_date, dtransaction)';
+
+        $itemDeductions = DB::table($detailTable)
+            ->select('nid_transaction', DB::raw('SUM((nqty_void + nqty_refund) * nprice) as total_void_refund'))
+            ->groupBy('nid_transaction');
+
+        $reversals = DB::table($headerTable)
+            ->select('nid_parent_transaction', DB::raw('SUM(ABS(ngrandtotal)) as reversal_amount'))
+            ->whereNotNull('nid_parent_transaction')
+            ->groupBy('nid_parent_transaction');
+
+        $netExpr = "(CASE WHEN {$headerTable}.csource = 'OLSERA' THEN {$headerTable}.ngrandtotal
+            ELSE ({$headerTable}.ngrandtotal - GREATEST(COALESCE(items.total_void_refund, 0), COALESCE(rev.reversal_amount, 0))) END)";
+        $partialExpr = "(CASE WHEN {$headerTable}.csource = 'OLSERA' THEN 0
+            ELSE GREATEST(COALESCE(items.total_void_refund, 0), COALESCE(rev.reversal_amount, 0)) END)";
+
+        $paidOriginalsQuery = function () use ($headerTable, $dateFrom, $dateTo, $nidOutlet, $itemDeductions, $reversals) {
+            $query = DB::table($headerTable)
+                ->leftJoinSub($itemDeductions, 'items', "{$headerTable}.nid", '=', 'items.nid_transaction')
+                ->leftJoinSub($reversals, 'rev', "{$headerTable}.nid", '=', 'rev.nid_parent_transaction')
+                ->whereNull("{$headerTable}.nid_parent_transaction")
+                ->whereIn("{$headerTable}.cstatus", [
                     MposSalesH::STATUS_PAID,
                     MposSalesH::STATUS_COMPLETED,
                 ])
-                ->orWhereNotNull('nid_parent_transaction');
-            })
-            ->whereDate(DB::raw('COALESCE(dpayment_date, dtransaction)'), '>=', $dateFrom)
-            ->whereDate(DB::raw('COALESCE(dpayment_date, dtransaction)'), '<=', $dateTo);
+                ->whereDate(DB::raw("COALESCE({$headerTable}.dpayment_date, {$headerTable}.dtransaction)"), '>=', $dateFrom)
+                ->whereDate(DB::raw("COALESCE({$headerTable}.dpayment_date, {$headerTable}.dtransaction)"), '<=', $dateTo);
 
-        if ($nidOutlet) {
-            $salesQuery->where('nid_outlet', $nidOutlet);
-        }
+            if ($nidOutlet) {
+                $query->where("{$headerTable}.nid_outlet", $nidOutlet);
+            }
 
-        // Ongkos kirim ikut dalam penjualan (total transaksi), sama seperti laporan penjualan.
-        $totalSales = max(0, (float) $salesQuery->sum('ngrandtotal'));
+            return $query;
+        };
 
-        // 2. Total Pembatalan / Refund (Besaran Reversal Baru + Transaksi Void Lama)
-        $refundQuery = $headerModelClass::whereIn('cstatus', [
+        // 1. Total Penjualan Bersih (Net Sales). Ongkos kirim ikut dalam penjualan, sama seperti laporan penjualan.
+        $totals = $paidOriginalsQuery()
+            ->selectRaw("SUM({$netExpr}) as net_sales, SUM({$partialExpr}) as partial_void_refund")
+            ->first();
+        $totalSales = max(0, (float) ($totals->net_sales ?? 0));
+
+        // 2. Total Pembatalan / Refund = transaksi yang di-void/refund penuh + void/refund sebagian pada transaksi lunas
+        $fullRefundQuery = DB::table($headerTable)
+            ->whereNull('nid_parent_transaction')
+            ->whereIn('cstatus', [
                 MposSalesH::STATUS_VOID,
                 MposSalesH::STATUS_REFUND,
             ])
-            ->whereDate(DB::raw('COALESCE(dpayment_date, dtransaction)'), '>=', $dateFrom)
-            ->whereDate(DB::raw('COALESCE(dpayment_date, dtransaction)'), '<=', $dateTo);
+            ->whereDate(DB::raw($paymentDateExpr), '>=', $dateFrom)
+            ->whereDate(DB::raw($paymentDateExpr), '<=', $dateTo);
 
         if ($nidOutlet) {
-            $refundQuery->where('nid_outlet', $nidOutlet);
+            $fullRefundQuery->where('nid_outlet', $nidOutlet);
         }
 
-        $totalRefund = abs((float) $refundQuery->sum('ngrandtotal'));
+        $totalRefund = (float) $fullRefundQuery->sum(DB::raw('ABS(ngrandtotal)')) + (float) ($totals->partial_void_refund ?? 0);
 
         // 3. Sales By Date (Per Hari)
-        $dailySalesQuery = DB::table($headerTable)
-            ->where(function ($q) {
-                $q->whereIn('cstatus', [
-                    MposSalesH::STATUS_PAID,
-                    MposSalesH::STATUS_COMPLETED,
-                ])
-                ->orWhereNotNull('nid_parent_transaction');
-            })
-            ->whereDate(DB::raw('COALESCE(dpayment_date, dtransaction)'), '>=', $dateFrom)
-            ->whereDate(DB::raw('COALESCE(dpayment_date, dtransaction)'), '<=', $dateTo);
-
-        if ($nidOutlet) {
-            $dailySalesQuery->where('nid_outlet', $nidOutlet);
-        }
-
-        $dailyNet = $dailySalesQuery
-            ->selectRaw('DATE(COALESCE(dpayment_date, dtransaction)) as date, SUM(ngrandtotal) as net_total')
-            ->groupByRaw('DATE(COALESCE(dpayment_date, dtransaction))')
+        $dailyNet = $paidOriginalsQuery()
+            ->selectRaw("DATE(COALESCE({$headerTable}.dpayment_date, {$headerTable}.dtransaction)) as date, SUM({$netExpr}) as net_total")
+            ->groupByRaw("DATE(COALESCE({$headerTable}.dpayment_date, {$headerTable}.dtransaction))")
             ->pluck('net_total', 'date');
 
         $salesByDate = [];
@@ -101,7 +112,6 @@ class PosDashboardController extends Controller
                 'total' => max(0, $total)
             ];
         }
-
         // 4. Top Sales by Product Group
         $topProductGroupsQuery = DB::table($detailTable)
             ->join($headerTable, "{$detailTable}.nid_transaction", '=', "{$headerTable}.nid")
@@ -112,7 +122,16 @@ class PosDashboardController extends Controller
                     MposSalesH::STATUS_PAID,
                     MposSalesH::STATUS_COMPLETED,
                 ])
-                ->orWhereNotNull("{$headerTable}.nid_parent_transaction");
+                ->orWhereExists(function ($parent) use ($headerTable) {
+                    // Reversal hanya dihitung bila transaksi aslinya ikut terhitung (PAID/COMPLETED).
+                    $parent->select(DB::raw(1))
+                        ->from("{$headerTable} as parent_trx")
+                        ->whereColumn('parent_trx.nid', "{$headerTable}.nid_parent_transaction")
+                        ->whereIn('parent_trx.cstatus', [
+                            MposSalesH::STATUS_PAID,
+                            MposSalesH::STATUS_COMPLETED,
+                        ]);
+                });
             })
             ->whereDate(DB::raw("COALESCE({$headerTable}.dpayment_date, {$headerTable}.dtransaction)"), '>=', $dateFrom)
             ->whereDate(DB::raw("COALESCE({$headerTable}.dpayment_date, {$headerTable}.dtransaction)"), '<=', $dateTo);
@@ -142,7 +161,16 @@ class PosDashboardController extends Controller
                             MposSalesH::STATUS_PAID,
                             MposSalesH::STATUS_COMPLETED,
                         ])
-                        ->orWhereNotNull("{$headerTable}.nid_parent_transaction");
+                        ->orWhereExists(function ($parent) use ($headerTable) {
+                    // Reversal hanya dihitung bila transaksi aslinya ikut terhitung (PAID/COMPLETED).
+                    $parent->select(DB::raw(1))
+                        ->from("{$headerTable} as parent_trx")
+                        ->whereColumn('parent_trx.nid', "{$headerTable}.nid_parent_transaction")
+                        ->whereIn('parent_trx.cstatus', [
+                            MposSalesH::STATUS_PAID,
+                            MposSalesH::STATUS_COMPLETED,
+                        ]);
+                });
                     })
                     ->whereDate(DB::raw("COALESCE({$headerTable}.dpayment_date, {$headerTable}.dtransaction)"), '>=', $dateFrom)
                     ->whereDate(DB::raw("COALESCE({$headerTable}.dpayment_date, {$headerTable}.dtransaction)"), '<=', $dateTo);
