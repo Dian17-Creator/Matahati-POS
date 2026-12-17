@@ -4,12 +4,14 @@ namespace App\Http\Controllers\Report;
 
 use App\Exports\ProductQtyExport;
 use App\Http\Controllers\Controller;
+use App\Models\MposCombo;
 use App\Models\MposOutlet;
 use App\Services\SalesItemReportService;
 use App\Traits\ResolvesOutletScope;
 use Carbon\Carbon;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -33,6 +35,7 @@ class ProductQtyReportController extends Controller
 
         return view('reports.product_qty.index', array_merge($filters, [
             'items' => $items,
+            'comboItemsByProduct' => $this->loadComboItems($items->getCollection()->pluck('nid_product')),
             'summary' => $summary,
             'outlets' => $this->getAvailableOutlets(),
             'isOutletLocked' => $this->isOutletLocked(),
@@ -149,6 +152,22 @@ class ProductQtyReportController extends Controller
             ->groupBy('combined_items.nid_product', 'combined_items.item_name', 'g.cname')
             ->orderBy($sortCol, $sortDir)
             ->orderBy('combined_items.item_name');
+    }
+
+    /**
+     * Isi paket (combo) per produk, dikelompokkan berdasarkan id produk paket.
+     */
+    private function loadComboItems(Collection $productIds): Collection
+    {
+        $productIds = $productIds->filter()->unique()->values();
+        if ($productIds->isEmpty()) {
+            return collect();
+        }
+
+        return MposCombo::with('product')
+            ->whereIn('nid_combo_product', $productIds)
+            ->get()
+            ->groupBy('nid_combo_product');
     }
 
     private function withProductPricing(Builder $query): Builder
