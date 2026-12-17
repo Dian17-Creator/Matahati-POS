@@ -660,7 +660,8 @@ class OfficeReportController extends Controller
             'mpos_sales_d.nqty_refund',
             DB::raw("COALESCE(mpos_product.cname, mpos_sales_d.cname, 'Produk') as item_name"),
             DB::raw("COALESCE(muser.cname, 'Admin') as cashier_name"),
-            DB::raw("COALESCE(NULLIF(TRIM(mpos_cust.cname), ''), NULLIF(TRIM(mpos_sales_h.cname_customer), ''), '-') as customer_name")
+            DB::raw("COALESCE(NULLIF(TRIM(mpos_cust.cname), ''), NULLIF(TRIM(mpos_sales_h.cname_customer), ''), '-') as customer_name"),
+            DB::raw("COALESCE(NULLIF(TRIM(mpos_sales_d.cnote), ''), NULLIF(TRIM(mpos_sales_h.cnote), '')) as cnote")
         )->orderBy('mpos_sales_h.dtransaction', 'desc')->get();
 
         return Excel::download(

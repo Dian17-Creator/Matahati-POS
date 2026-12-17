@@ -158,6 +158,7 @@ class SalesItemReportService
             'muser.cname as cashier_name',
             DB::raw("COALESCE(NULLIF(NULLIF(TRIM({$headerTable}.cname_customer), ''), 'Umum'), NULLIF(NULLIF(TRIM(mpos_cust.cname), ''), 'Umum'), '-') as customer_name"),
             'mpos_outlet.cname as outlet_name',
+            DB::raw("COALESCE(NULLIF(TRIM({$detailTable}.cnote), ''), NULLIF(TRIM({$headerTable}.cnote), '')) as cnote"),
             DB::raw("{$netQtyExpr} as net_qty"),
             DB::raw("{$itemDiscountExpr} as item_discount"),
             DB::raw("{$totalPenjualanExpr} as total_penjualan"),
