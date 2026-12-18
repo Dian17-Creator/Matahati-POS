@@ -231,6 +231,7 @@ class DashboardController extends Controller
         // Top Product Groups
         $topGroups = DB::query()
             ->fromSub($itemSalesBase, 'sub')
+            ->where('is_package', 0)
             ->select(
                 'category_name',
                 DB::raw("SUM(net_qty) as total_qty")
@@ -249,6 +250,7 @@ class DashboardController extends Controller
         // Breakdown Products per Group (sorted ascending to match Olsera view)
         $productsByGroupRaw = DB::query()
             ->fromSub($itemSalesBase, 'sub')
+            ->where('is_package', 0)
             ->select(
                 'category_name',
                 'product_name',
@@ -264,6 +266,16 @@ class DashboardController extends Controller
             });
 
         $groupedProducts = $productsByGroupRaw->groupBy('category_id');
+
+        // Daftar paket terjual (hanya tampilan, tidak masuk total grup).
+        $packageItems = DB::query()
+            ->fromSub($itemSalesBase, 'sub')
+            ->where('is_package', 1)
+            ->select('product_name', DB::raw('SUM(net_qty) as total_qty'))
+            ->groupBy('product_name')
+            ->havingRaw('SUM(net_qty) > 0')
+            ->orderBy('total_qty', 'desc')
+            ->get();
 
         return view('dashboard.index', compact(
             'startDate',
@@ -285,6 +297,7 @@ class DashboardController extends Controller
             'topGroups',
             'maxGroupQty',
             'groupedProducts',
+            'packageItems',
             'today',
             'yesterday',
             'thisMonthStart',
@@ -399,7 +412,8 @@ class DashboardController extends Controller
             ->select(
                 DB::raw("UPPER(TRIM(COALESCE(NULLIF(TRIM(mpos_grp_product.cname), ''), 'Tanpa Kategori'))) as category_name"),
                 DB::raw("COALESCE(NULLIF(TRIM({$detailTable}.cname), ''), 'Produk') as product_name"),
-                DB::raw("{$netQtyExpr} as net_qty")
+                DB::raw("{$netQtyExpr} as net_qty"),
+                DB::raw('0 as is_package')
             );
 
         // Paket dipecah menjadi produk isinya (isi x qty paket), sama seperti laporan Qty Produk Terjual.
@@ -410,9 +424,24 @@ class DashboardController extends Controller
             ->select(
                 DB::raw("UPPER(TRIM(COALESCE(NULLIF(TRIM(cg.cname), ''), 'Tanpa Kategori'))) as category_name"),
                 DB::raw("COALESCE(NULLIF(TRIM(cp.cname), ''), 'Produk') as product_name"),
-                DB::raw("({$netQtyExpr} * cb.nqty) as net_qty")
+                DB::raw("({$netQtyExpr} * cb.nqty) as net_qty"),
+                DB::raw('0 as is_package')
             );
 
-        return $directItems->unionAll($comboComponents);
+        // Nama paket hanya untuk ditampilkan (is_package = 1); tidak dihitung di total grup karena isinya sudah dihitung.
+        $comboPackages = (clone $query)
+            ->whereExists(function ($sub) use ($detailTable) {
+                $sub->select(DB::raw(1))
+                    ->from('mpos_combo as cbx')
+                    ->whereColumn('cbx.nid_combo_product', "{$detailTable}.nid_product");
+            })
+            ->select(
+                DB::raw("'PAKET' as category_name"),
+                DB::raw("COALESCE(NULLIF(TRIM({$detailTable}.cname), ''), 'Paket') as product_name"),
+                DB::raw("{$netQtyExpr} as net_qty"),
+                DB::raw('1 as is_package')
+            );
+
+        return $directItems->unionAll($comboComponents)->unionAll($comboPackages);
     }
 }
