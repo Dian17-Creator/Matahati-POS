@@ -29,26 +29,71 @@ class SalesDetailReportService
     }
 
     /**
-     * @return array<int, array{0: string, 1: string, 2: string}>
+     * Sumber data per tipe transaksi beserta outlet yang dibaca dari sumber tersebut.
+     * Outlet bisa berupa satu ID, array ID (gabungan department), atau kosong (semua outlet).
+     *
+     * @param  int|string|array<int, int>|null  $outletId
+     * @return array<int, array{0: string, 1: string, 2: string, 3: int|string|array<int, int>|null}>
      */
     private function resolveSources($outletId, string $category): array
     {
+        if (is_array($outletId)) {
+            $onlineIds = [];
+            $offlineIds = [];
+            foreach (array_unique(array_map('intval', $outletId)) as $id) {
+                if (MposOutlet::resolveTransactionTypeForOutlet($id) === MposOutlet::TRANSACTION_TYPE_OFFLINE) {
+                    $offlineIds[] = $id;
+                } else {
+                    $onlineIds[] = $id;
+                }
+            }
+
+            $sources = [];
+            if (!empty($onlineIds) && $category !== 'OFFLINE') {
+                $sources[] = ['mpos_sales_h', 'mpos_sales_d', 'ONLINE', $onlineIds];
+            }
+            if (!empty($offlineIds) && $category !== 'ONLINE') {
+                $sources[] = ['mpos_sls_h', 'mpos_sls_d', 'OFFLINE', $offlineIds];
+            }
+
+            return $sources !== [] ? $sources : [['mpos_sls_h', 'mpos_sls_d', 'OFFLINE', []]];
+        }
+
         if (!empty($outletId) && (int) $outletId > 0) {
             $type = MposOutlet::resolveTransactionTypeForOutlet((int) $outletId);
 
             return $type === MposOutlet::TRANSACTION_TYPE_OFFLINE
-                ? [['mpos_sls_h', 'mpos_sls_d', 'OFFLINE']]
-                : [['mpos_sales_h', 'mpos_sales_d', 'ONLINE']];
+                ? [['mpos_sls_h', 'mpos_sls_d', 'OFFLINE', $outletId]]
+                : [['mpos_sales_h', 'mpos_sales_d', 'ONLINE', $outletId]];
         }
 
         return match ($category) {
-            'ONLINE' => [['mpos_sales_h', 'mpos_sales_d', 'ONLINE']],
-            'OFFLINE' => [['mpos_sls_h', 'mpos_sls_d', 'OFFLINE']],
+            'ONLINE' => [['mpos_sales_h', 'mpos_sales_d', 'ONLINE', $outletId]],
+            'OFFLINE' => [['mpos_sls_h', 'mpos_sls_d', 'OFFLINE', $outletId]],
             default => [
-                ['mpos_sales_h', 'mpos_sales_d', 'ONLINE'],
-                ['mpos_sls_h', 'mpos_sls_d', 'OFFLINE'],
+                ['mpos_sales_h', 'mpos_sales_d', 'ONLINE', $outletId],
+                ['mpos_sls_h', 'mpos_sls_d', 'OFFLINE', $outletId],
             ],
         };
+    }
+
+    /**
+     * Terapkan filter outlet pada query header: array dibatasi ke outlet yang boleh diakses.
+     *
+     * @param  int|string|array<int, int>|null  $outletId
+     */
+    private function applyOutletFilter($query, string $headerTable, $outletId): void
+    {
+        if (is_array($outletId)) {
+            $ids = $this->allowedOutletIds === null
+                ? $outletId
+                : array_values(array_intersect($outletId, $this->allowedOutletIds));
+            $query->whereIn("{$headerTable}.nid_outlet", $ids);
+        } elseif (!empty($outletId)) {
+            $query->where("{$headerTable}.nid_outlet", $outletId);
+        } elseif ($this->allowedOutletIds !== null) {
+            $query->whereIn("{$headerTable}.nid_outlet", $this->allowedOutletIds);
+        }
     }
 
     public function buildTransactionsQuery($startDate, $endDateParsed, $status, $outletId, $paymentId = '', string $sortCol = 'dtransaction', string $sortDir = 'desc', string $category = '')
@@ -56,7 +101,7 @@ class SalesDetailReportService
         $sources = $this->resolveSources($outletId, $category);
 
         $subQueries = [];
-        foreach ($sources as [$headerTable, $detailTable, $catLabel]) {
+        foreach ($sources as [$headerTable, $detailTable, $catLabel, $sourceOutletId]) {
             $subQueries[] = $this->buildSingleSourceTransactionsQuery(
                 $headerTable,
                 $detailTable,
@@ -64,7 +109,7 @@ class SalesDetailReportService
                 $startDate,
                 $endDateParsed,
                 $status,
-                $outletId,
+                $sourceOutletId,
                 $paymentId
             );
         }
@@ -111,11 +156,7 @@ class SalesDetailReportService
             ->where("{$headerTable}.dtransaction", '<=', $endDateParsed)
             ->whereNull("{$headerTable}.nid_parent_transaction");
 
-        if (!empty($outletId)) {
-            $query->where("{$headerTable}.nid_outlet", $outletId);
-        } elseif ($this->allowedOutletIds !== null) {
-            $query->whereIn("{$headerTable}.nid_outlet", $this->allowedOutletIds);
-        }
+        $this->applyOutletFilter($query, $headerTable, $outletId);
 
         $itemDeductions = $this->itemDeductionsQuery($detailTable);
 
@@ -215,13 +256,13 @@ class SalesDetailReportService
         $sources = $this->resolveSources($outletId, $category);
 
         $subQueries = [];
-        foreach ($sources as [$headerTable, $detailTable, $catLabel]) {
+        foreach ($sources as [$headerTable, $detailTable, $catLabel, $sourceOutletId]) {
             $subQueries[] = $this->buildSingleSourceSummaryRowsQuery(
                 $headerTable,
                 $detailTable,
                 $startDate,
                 $endDateParsed,
-                $outletId,
+                $sourceOutletId,
                 $status,
                 $paymentId
             );
@@ -266,11 +307,7 @@ class SalesDetailReportService
             ->where("{$headerTable}.dtransaction", '<=', $endDateParsed)
             ->whereNull("{$headerTable}.nid_parent_transaction");
 
-        if (!empty($outletId)) {
-            $summaryQuery->where("{$headerTable}.nid_outlet", $outletId);
-        } elseif ($this->allowedOutletIds !== null) {
-            $summaryQuery->whereIn("{$headerTable}.nid_outlet", $this->allowedOutletIds);
-        }
+        $this->applyOutletFilter($summaryQuery, $headerTable, $outletId);
 
         if (!empty($paymentId)) {
             $summaryQuery->where(function ($q) use ($headerTable, $paymentId) {

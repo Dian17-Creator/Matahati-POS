@@ -292,6 +292,9 @@
                 <div class="px-4 py-3 bg-light d-print-none order-1 d-flex align-items-center flex-nowrap" style="border-bottom: 2px solid #f1f5f9; position: relative; z-index: 30; overflow: visible !important; gap: 8px;">
                     <span class="fw-bold me-1 text-secondary flex-shrink-0" style="font-size: 0.85rem; text-transform: uppercase;">FILTER :</span>
 
+                    <!-- Cakupan outlet: gabungan department / per outlet -->
+                    @include('reports.partials.outlet_scope_filter', ['routeName' => 'reports.sales-item'])
+
                     <!-- Dropdown Periode Tanggal -->
                     <div class="dropdown d-inline-block flex-shrink-0">
                         <button type="button" class="filter-chip filter-chip-date dropdown-toggle border-0" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Ubah Periode Tanggal">
@@ -570,18 +573,7 @@
                         </div>
                     </div>
 
-                    <div class="mb-3">
-                        <label class="form-label">Outlet</label>
-                        <select name="outlet_id" id="outlet_id" class="form-select tom-select-filter" placeholder="Semua Outlet" {{ ($isOutletLocked ?? false) ? 'disabled' : '' }}>
-                            <option value="" {{ empty($outletId) ? 'selected' : '' }}>Semua Outlet</option>
-                            @foreach($outlets as $outlet)
-                            <option value="{{ $outlet->nid }}" {{ (string)($outletId ?? '') === (string)$outlet->nid ? 'selected' : '' }}>{{ $outlet->cname }}</option>
-                            @endforeach
-                        </select>
-                        @if($isOutletLocked ?? false)
-                        <input type="hidden" name="outlet_id" value="{{ $outletId }}">
-                        @endif
-                    </div>
+                    @if(!empty($outletId)) <input type="hidden" name="outlet_id" value="{{ $outletId }}"> @endif
 
                     <div class="mb-3">
                         <label class="form-label">Produk</label>

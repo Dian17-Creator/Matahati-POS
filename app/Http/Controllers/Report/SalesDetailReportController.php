@@ -49,17 +49,19 @@ class SalesDetailReportController extends Controller
         }
         $sortDir = strtolower((string) $sortDir) === 'asc' ? 'asc' : 'desc';
 
-        $outletId = $this->resolveOutletIdFromRequest($request, 'outlet_id');
+        $outletScope = $this->resolveReportOutletScope($request);
+        $outletId = $outletScope['selectedOutletId'];
+        $queryOutlets = $outletScope['outletIds'];
         $isCashierOnly = $this->isCashierOnlyUser();
         $isSuperAdmin = $this->isSuperAdminUser();
         $isOutletLocked = $this->isOutletLocked();
         $outlets = $this->getAvailableOutlets();
         $allowedOutletIds = $this->getUserAllowedOutletIds();
         $paymentsQuery = MposPayment::orderBy('cname');
-        if ($outletId !== null) {
-            $paymentsQuery->where(function ($q) use ($outletId): void {
+        if (!empty($queryOutlets)) {
+            $paymentsQuery->where(function ($q) use ($queryOutlets): void {
                 $q->whereNull('nid_outlet')
-                    ->orWhere('nid_outlet', $outletId);
+                    ->orWhereIn('nid_outlet', $queryOutlets);
             });
         } elseif (! $isSuperAdmin) {
             $paymentsQuery->where(function ($q) use ($allowedOutletIds): void {
@@ -71,10 +73,10 @@ class SalesDetailReportController extends Controller
         }
         $payments = $paymentsQuery->get();
 
-        $query = $this->buildTransactionsQuery($startDate, $endDateParsed, $status, $outletId, $paymentId, $sortCol, $sortDir, $category);
+        $query = $this->buildTransactionsQuery($startDate, $endDateParsed, $status, $queryOutlets, $paymentId, $sortCol, $sortDir, $category);
         $transactions = $query->paginate(10)->withQueryString();
 
-        $summary = $this->buildSummaryQuery($startDate, $endDateParsed, $outletId, $status, $paymentId, $category)->first();
+        $summary = $this->buildSummaryQuery($startDate, $endDateParsed, $queryOutlets, $status, $paymentId, $category)->first();
         $netSales = $summary->net_sales ?? 0;
 
         return view('reports.sales_detail.index', compact(
@@ -86,6 +88,7 @@ class SalesDetailReportController extends Controller
             'category',
             'payments',
             'outletId',
+            'outletScope',
             'outlets',
             'isCashierOnly',
             'isSuperAdmin',
@@ -123,18 +126,12 @@ class SalesDetailReportController extends Controller
         }
         $sortDir = strtolower((string) $sortDir) === 'asc' ? 'asc' : 'desc';
 
-        $outletId = $this->resolveOutletIdFromRequest($request, 'outlet_id');
+        $outletScope = $this->resolveReportOutletScope($request);
+        $queryOutlets = $outletScope['outletIds'];
+        $outletName = $outletScope['label'];
 
-        $outletName = 'Semua Outlet';
-        if (!empty($outletId)) {
-            $outlet = MposOutlet::find($outletId);
-            if ($outlet) {
-                $outletName = $outlet->cname;
-            }
-        }
-
-        $transactions = $this->buildTransactionsQuery($startDate, $endDateParsed, $status, $outletId, $paymentId, $sortCol, $sortDir, $category)->get();
-        $summary = $this->buildSummaryQuery($startDate, $endDateParsed, $outletId, $status, $paymentId, $category)->first();
+        $transactions = $this->buildTransactionsQuery($startDate, $endDateParsed, $status, $queryOutlets, $paymentId, $sortCol, $sortDir, $category)->get();
+        $summary = $this->buildSummaryQuery($startDate, $endDateParsed, $queryOutlets, $status, $paymentId, $category)->first();
         $dateSuffix = $startDate === $endDate
             ? Carbon::parse($startDate)->format('d-m-Y')
             : Carbon::parse($startDate)->format('d-m-Y') . '_sd_' . Carbon::parse($endDate)->format('d-m-Y');
