@@ -36,7 +36,9 @@ class SalesItemReportController extends Controller
 
         $endDateParsed = Carbon::parse($endDate)->endOfDay();
 
-        $outletId = $this->resolveOutletIdFromRequest($request, 'outlet_id');
+        $outletScope = $this->resolveReportOutletScope($request);
+        $outletId = $outletScope['selectedOutletId'];
+        $queryOutlets = $outletScope['outletIds'];
         $productId = $request->input('product_id', '');
         $search = trim($request->input('search', ''));
         $sortCol = $request->input('sort_col', 'dtransaction');
@@ -57,14 +59,14 @@ class SalesItemReportController extends Controller
         $allowedOutletIds = $this->getUserAllowedOutletIds();
 
         $productsQuery = MposProduct::select('nid', 'cname')->whereNotNull('cname');
-        if (!empty($outletId)) {
-            $productsQuery->where('nid_outlet', $outletId);
+        if (!empty($queryOutlets)) {
+            $productsQuery->whereIn('nid_outlet', $queryOutlets);
         } elseif (!$this->isSuperAdminUser()) {
             $productsQuery->whereIn('nid_outlet', $allowedOutletIds);
         }
         $products = $productsQuery->distinct()->orderBy('cname')->get();
 
-        $baseQuery = $this->buildBaseQuery($startDate, $endDateParsed, $outletId, $productId, $search);
+        $baseQuery = $this->buildBaseQuery($startDate, $endDateParsed, $queryOutlets, $productId, $search);
         $summary = $this->buildSummaryQuery($baseQuery)->first();
         $items = $this->buildItemsQuery($baseQuery, $sortCol, $sortDir)->paginate(15)->withQueryString();
 
@@ -83,6 +85,7 @@ class SalesItemReportController extends Controller
             'startDate',
             'endDate',
             'outletId',
+            'outletScope',
             'productId',
             'search',
             'outlets',
@@ -107,7 +110,8 @@ class SalesItemReportController extends Controller
         }
 
         $endDateParsed = Carbon::parse($endDate)->endOfDay();
-        $outletId = $this->resolveOutletIdFromRequest($request, 'outlet_id');
+        $outletScope = $this->resolveReportOutletScope($request);
+        $queryOutlets = $outletScope['outletIds'];
         $productId = $request->input('product_id', '');
         $search = trim($request->input('search', ''));
         $sortCol = $request->input('sort_col', 'dtransaction');
@@ -121,15 +125,9 @@ class SalesItemReportController extends Controller
         }
         $sortDir = strtolower((string) $sortDir) === 'asc' ? 'asc' : 'desc';
 
-        $outletName = 'Semua Outlet';
-        if (!empty($outletId)) {
-            $outlet = MposOutlet::find($outletId);
-            if ($outlet) {
-                $outletName = $outlet->cname;
-            }
-        }
+        $outletName = $outletScope['label'];
 
-        $baseQuery = $this->buildBaseQuery($startDate, $endDateParsed, $outletId, $productId, $search);
+        $baseQuery = $this->buildBaseQuery($startDate, $endDateParsed, $queryOutlets, $productId, $search);
         $summary = $this->buildSummaryQuery($baseQuery)->first();
         $items = $this->buildItemsQuery($baseQuery, $sortCol, $sortDir)->get();
         $dateSuffix = $startDate === $endDate
