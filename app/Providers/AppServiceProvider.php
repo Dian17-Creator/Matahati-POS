@@ -103,12 +103,17 @@ class AppServiceProvider extends ServiceProvider
                     $activeOutletId = $availableOutlets->first()->nid;
                 }
 
+                // Activity Timeline: Owner/Admin dan SPV saja (kasir dan captain tidak melihat ikon)
+                $isSpvUser = (bool) (($mposUser && $mposUser->fspv) || MposUserSpv::where('nid_user', $user->nid ?? $user->id)->exists());
+                $canViewActivityTimeline = $isSuperAdmin || $isSpvUser;
+
                 $view->with([
                     'headerCanSwitchOutlet' => $canSwitchOutlet,
                     'headerOutlets' => $availableOutlets,
                     'headerActiveOutletId' => $activeOutletId,
                     'headerActiveOutletName' => $activeOutletName,
                     'isOwnerLevelUser' => $isOwnerLevel,
+                    'canViewActivityTimeline' => $canViewActivityTimeline,
                 ]);
             } catch (\Throwable $e) {
                 // Fail silently to avoid breaking pages on edge cases
@@ -118,6 +123,7 @@ class AppServiceProvider extends ServiceProvider
                     'headerActiveOutletId' => null,
                     'headerActiveOutletName' => 'Semua Outlet',
                     'isOwnerLevelUser' => false,
+                    'canViewActivityTimeline' => false,
                 ]);
             }
         });

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\MposActivityLog;
 use App\Models\MposPassKeySetting;
 use App\Models\MposProduct;
 use App\Models\MposSalesD;
@@ -13,6 +14,7 @@ use App\Models\MposTaxSetting;
 use App\Models\MposUser;
 use App\Models\MposUserSpv;
 use App\Models\Muser;
+use App\Services\ActivityLogService;
 use App\Services\KitchenOrderService;
 use App\Services\LoyaltyPointService;
 use App\Services\LoyaltyRedemptionException;
@@ -1359,6 +1361,14 @@ class TransactionController extends Controller
 
             app(LoyaltyRedemptionService::class)->reverseForTransaction($transaction);
 
+            $this->logFullReversalActivity(
+                $request,
+                MposActivityLog::ACTION_VOID,
+                $transaction,
+                $reversalTransaction,
+                (string) $request->cvoid_note
+            );
+
             DB::commit();
 
             $this->syncLoyaltyPoints($transaction);
@@ -1529,6 +1539,14 @@ class TransactionController extends Controller
 
             app(LoyaltyRedemptionService::class)->reverseForTransaction($transaction);
 
+            $this->logFullReversalActivity(
+                $request,
+                MposActivityLog::ACTION_REFUND,
+                $transaction,
+                $reversalTransaction,
+                (string) $request->crefund_note
+            );
+
             DB::commit();
 
             $this->syncLoyaltyPoints($transaction);
@@ -1658,6 +1676,7 @@ class TransactionController extends Controller
             $totalActionCost = 0.0;
             $totalActionQty = 0;
             $processedItems = [];
+            $activityItems = [];
             $reversalDetailsToCreate = [];
             $reversedQtys = [];
 
@@ -1705,6 +1724,16 @@ class TransactionController extends Controller
                 $nprice = (float) $detail->nprice;
                 $unitCost = (float) ($detail->ncost ?? 0);
                 $nsubtotal = $requestQty * $nprice;
+
+                $counterField = $actionType === 'VOID' ? 'nqty_void' : 'nqty_refund';
+                $activityItems[] = [
+                    'nid_ref' => ! empty($detail->nid_product) ? (int) $detail->nid_product : null,
+                    'label' => (string) $detail->cname,
+                    'price' => $nprice,
+                    'active_before' => (int) $qtyAvailable,
+                    'active_after' => (int) $qtyAvailable - (int) $requestQty,
+                    'counter' => [$counterField, (int) $detail->{$counterField} - (int) $requestQty, (int) $detail->{$counterField}],
+                ];
 
                 $totalActionAmount += $nsubtotal;
                 $totalActionCost += ($requestQty * $unitCost);
@@ -1806,11 +1835,23 @@ class TransactionController extends Controller
                 }
             }
 
+            $statusBeforeAction = $transaction->cstatus;
             $this->resolveTransactionItemActionStatus($transaction);
 
             $loyaltyRedemptions = app(LoyaltyRedemptionService::class);
             $loyaltyRedemptions->assertItemActionKeepsRewardsConsistent($transaction);
             $loyaltyRedemptions->reconcileAfterItemAction($transaction);
+
+            app(ActivityLogService::class)->logSalesReversal(
+                $request,
+                $actionType === 'VOID' ? MposActivityLog::ACTION_VOID_ITEM : MposActivityLog::ACTION_REFUND_ITEM,
+                $transaction,
+                $reversalTransaction,
+                $activityItems,
+                (string) $request->reason,
+                (float) $totalActionAmount,
+                [$statusBeforeAction, $transaction->cstatus]
+            );
 
             DB::commit();
 
@@ -1851,6 +1892,43 @@ class TransactionController extends Controller
                 'error' => config('app.debug') ? $e->getMessage() : null,
             ], 500);
         }
+    }
+
+    /**
+     * Catat void/refund seluruh transaksi: item yang masih aktif dianggap diproses semuanya.
+     */
+    protected function logFullReversalActivity(
+        Request $request,
+        string $action,
+        MposSalesH|MposSalesoffH $transaction,
+        MposSalesH|MposSalesoffH $reversalTransaction,
+        string $reason
+    ): void {
+        $items = [];
+        foreach ($transaction->details ?? [] as $detail) {
+            $activeQty = (int) $detail->nqty - (int) ($detail->nqty_void ?? 0) - (int) ($detail->nqty_refund ?? 0);
+            if ($activeQty <= 0) {
+                continue;
+            }
+
+            $items[] = [
+                'nid_ref' => ! empty($detail->nid_product) ? (int) $detail->nid_product : null,
+                'label' => (string) $detail->cname,
+                'price' => (float) $detail->nprice,
+                'active_before' => $activeQty,
+                'active_after' => 0,
+            ];
+        }
+
+        app(ActivityLogService::class)->logSalesReversal(
+            $request,
+            $action,
+            $transaction,
+            $reversalTransaction,
+            $items,
+            $reason,
+            abs((float) $transaction->ngrandtotal)
+        );
     }
 
     protected function resolveTransactionItemActionStatus(MposSalesH|MposSalesoffH $transaction)

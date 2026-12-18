@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use App\Models\MposActivityLog;
 use App\Models\MposUser;
+use App\Services\ActivityLogService;
 
 class AuthController extends Controller
 {
@@ -29,10 +31,24 @@ class AuthController extends Controller
 
             if (($mposUser && ($mposUser->fowner || $mposUser->fspv || $mposUser->fcashier || $mposUser->fcaptain)) || $hasSpvAccess) {
                 $request->session()->regenerate();
+                app(ActivityLogService::class)->logAccess(
+                    $request,
+                    MposActivityLog::ACTION_LOGIN,
+                    "{$user->name} masuk ke Web Backoffice dari {$request->ip()}",
+                    $user
+                );
+
                 return redirect()->intended('dashboard');
             }
 
             // If not authorized
+            app(ActivityLogService::class)->logAccess(
+                $request,
+                MposActivityLog::ACTION_LOGIN_FAILED,
+                "{$user->name} ditolak masuk ke Web Backoffice: tidak punya hak akses POS (" . $request->ip() . ')',
+                $user
+            );
+
             Auth::logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
@@ -42,6 +58,14 @@ class AuthController extends Controller
             ]);
         }
 
+        app(ActivityLogService::class)->logAccess(
+            $request,
+            MposActivityLog::ACTION_LOGIN_FAILED,
+            "Percobaan masuk ke Web Backoffice gagal untuk {$request->cemail} dari {$request->ip()}",
+            null,
+            (string) $request->cemail
+        );
+
         return back()->withErrors([
             'cemail' => 'Email atau password salah.',
         ]);
@@ -49,6 +73,16 @@ class AuthController extends Controller
 
     public function logout(Request $request)
     {
+        $user = Auth::user();
+        if ($user !== null) {
+            app(ActivityLogService::class)->logAccess(
+                $request,
+                MposActivityLog::ACTION_LOGOUT,
+                "{$user->name} keluar dari Web Backoffice",
+                $user
+            );
+        }
+
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();

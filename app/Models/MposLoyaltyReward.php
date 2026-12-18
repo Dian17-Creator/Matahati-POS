@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
+use App\Traits\LogsActivity;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class MposLoyaltyReward extends Model
 {
+    use LogsActivity;
     public const TYPE_DISCOUNT = 'DISCOUNT';
 
     public const TYPE_PRODUCT = 'PRODUCT';
