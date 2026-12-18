@@ -187,6 +187,7 @@ class SalesItemReportService
             'mpos_outlet.cname as outlet_name',
             DB::raw("COALESCE(NULLIF(TRIM({$detailTable}.cnote), ''), NULLIF(TRIM({$headerTable}.cnote), '')) as cnote"),
             DB::raw("{$netQtyExpr} as net_qty"),
+            DB::raw("({$netQtyExpr} * COALESCE((SELECT SUM(combo_child.nqty) FROM mpos_combo combo_child WHERE combo_child.nid_combo_product = {$detailTable}.nid_product), 1)) as total_unit_qty"),
             DB::raw("{$itemDiscountExpr} as item_discount"),
             DB::raw("{$totalPenjualanExpr} as total_penjualan"),
             DB::raw("{$totalModalExpr} as total_modal"),
@@ -199,7 +200,7 @@ class SalesItemReportService
         $summaryQuery = clone $baseQuery;
 
         return $summaryQuery->select([
-            DB::raw('COALESCE(SUM(net_qty), 0) as total_qty'),
+            DB::raw('COALESCE(SUM(total_unit_qty), 0) as total_qty'),
             DB::raw('COALESCE(SUM(item_discount), 0) as total_discount'),
             DB::raw('COALESCE(SUM(total_penjualan), 0) as total_penjualan'),
             DB::raw('COALESCE(SUM(total_modal), 0) as total_modal'),

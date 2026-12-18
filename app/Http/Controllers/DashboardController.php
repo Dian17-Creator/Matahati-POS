@@ -390,10 +390,29 @@ class DashboardController extends Controller
             $query->whereIn("{$headerTable}.nid_outlet", $allowedOutletIds);
         }
 
-        return $query->select(
-            DB::raw("UPPER(TRIM(COALESCE(NULLIF(TRIM(mpos_grp_product.cname), ''), 'Tanpa Kategori'))) as category_name"),
-            DB::raw("COALESCE(NULLIF(TRIM({$detailTable}.cname), ''), 'Produk') as product_name"),
-            DB::raw("({$detailTable}.nqty - {$detailTable}.nqty_void - {$detailTable}.nqty_refund) as net_qty")
-        );
+        $netQtyExpr = "({$detailTable}.nqty - {$detailTable}.nqty_void - {$detailTable}.nqty_refund)";
+
+        // Produk non-paket dihitung apa adanya.
+        $directItems = (clone $query)
+            ->leftJoin('mpos_combo as cb', "{$detailTable}.nid_product", '=', 'cb.nid_combo_product')
+            ->whereNull('cb.nid')
+            ->select(
+                DB::raw("UPPER(TRIM(COALESCE(NULLIF(TRIM(mpos_grp_product.cname), ''), 'Tanpa Kategori'))) as category_name"),
+                DB::raw("COALESCE(NULLIF(TRIM({$detailTable}.cname), ''), 'Produk') as product_name"),
+                DB::raw("{$netQtyExpr} as net_qty")
+            );
+
+        // Paket dipecah menjadi produk isinya (isi x qty paket), sama seperti laporan Qty Produk Terjual.
+        $comboComponents = (clone $query)
+            ->join('mpos_combo as cb', "{$detailTable}.nid_product", '=', 'cb.nid_combo_product')
+            ->join('mpos_product as cp', 'cb.nid_product', '=', 'cp.nid')
+            ->leftJoin('mpos_grp_product as cg', 'cp.nid_category', '=', 'cg.nid')
+            ->select(
+                DB::raw("UPPER(TRIM(COALESCE(NULLIF(TRIM(cg.cname), ''), 'Tanpa Kategori'))) as category_name"),
+                DB::raw("COALESCE(NULLIF(TRIM(cp.cname), ''), 'Produk') as product_name"),
+                DB::raw("({$netQtyExpr} * cb.nqty) as net_qty")
+            );
+
+        return $directItems->unionAll($comboComponents);
     }
 }
