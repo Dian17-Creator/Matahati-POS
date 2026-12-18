@@ -312,6 +312,25 @@
             </div>
         </div>
     @endforeach
+
+    @if($packageItems->count() > 0)
+        <div class="col-12 col-md-6">
+            <div class="card shadow-sm border-0 h-100" style="border-radius: 14px; border: 1px solid #e2e8f0 !important;">
+                <div class="card-header bg-white py-3 px-4" style="border-bottom: 1px solid #f1f5f9; border-top-left-radius: 14px; border-top-right-radius: 14px;">
+                    <h6 class="fw-bold text-dark mb-0" style="font-size: 1rem; text-transform: uppercase;">Paket Terjual</h6>
+                    <span class="text-secondary small fw-medium">Isi paket sudah dihitung di grup masing-masing, tidak ditambahkan lagi ke total</span>
+                </div>
+                <div class="card-body p-4">
+                    @foreach($packageItems as $package)
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <span class="text-secondary text-truncate me-2" style="font-size: 0.85rem; font-weight: 500;" title="{{ $package->product_name }}">{{ $package->product_name }}</span>
+                            <span class="text-dark fw-bold text-nowrap" style="font-size: 0.85rem;">{{ number_format($package->total_qty, 0, ',', '.') }} Paket</span>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+    @endif
 </div>
 @endif
 
