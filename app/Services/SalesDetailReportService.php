@@ -166,7 +166,7 @@ class SalesDetailReportService
         $splitPaymentSql = DualPaymentSplit::splitConditionSql($headerTable);
         $firstPaymentShareSql = DualPaymentSplit::firstShareSql($headerTable);
         $totalCostSql = "CASE WHEN {$headerTable}.csource = 'OLSERA' THEN CASE WHEN {$headerTable}.ntotal_cost IS NOT NULL THEN {$headerTable}.ntotal_cost ELSE 0 END WHEN {$headerTable}.cstatus IN ('VOID', 'CANCELLED', 'REFUND') THEN 0 WHEN GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0)) >= {$headerTable}.ngrandtotal THEN 0 WHEN items.min_cost >= 0 THEN items.total_cost ELSE 0 END";
-        $labaSql = "CASE WHEN {$headerTable}.csource = 'OLSERA' THEN COALESCE({$headerTable}.ntotal_profit, 0) WHEN {$headerTable}.cstatus IN ('VOID', 'CANCELLED', 'REFUND') OR (COALESCE(rev.reversal_amount, 0) >= {$headerTable}.ngrandtotal AND {$headerTable}.ngrandtotal > 0) THEN 0 ELSE GREATEST(0, {$headerTable}.ngrandtotal - COALESCE({$headerTable}.nshipping_cost, 0) - GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0))) - (CASE WHEN items.min_cost >= 0 THEN items.total_cost ELSE 0 END) END";
+        $labaSql = "CASE WHEN {$headerTable}.csource = 'OLSERA' THEN COALESCE({$headerTable}.ntotal_profit, 0) WHEN {$headerTable}.cstatus IN ('VOID', 'CANCELLED', 'REFUND') OR (COALESCE(rev.reversal_amount, 0) >= {$headerTable}.ngrandtotal AND {$headerTable}.ngrandtotal > 0) THEN 0 ELSE GREATEST(0, {$headerTable}.ngrandtotal - GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0))) - (CASE WHEN items.min_cost >= 0 THEN items.total_cost ELSE 0 END) END";
 
         return $query->select(
             "{$headerTable}.nid",
@@ -370,7 +370,7 @@ class SalesDetailReportService
                 WHEN {$headerTable}.cstatus IN ('VOID', 'CANCELLED', 'REFUND') THEN 0
                 WHEN GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0)) >= {$headerTable}.ngrandtotal THEN 0
                 WHEN items.min_cost >= 0 THEN
-                    ({$headerTable}.ngrandtotal - COALESCE({$headerTable}.nshipping_cost, 0) - GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0)) - COALESCE(items.total_cost, 0))
+                    ({$headerTable}.ngrandtotal - GREATEST(COALESCE(items.item_void_refund, 0), COALESCE(rev.reversal_amount, 0)) - COALESCE(items.total_cost, 0))
                 ELSE 0
             END) * {$share} as valid_total_laba"),
             DB::raw("CASE 
@@ -383,7 +383,7 @@ class SalesDetailReportService
 
     /**
      * Build SQL expression for net sales matching the report table column.
-     * Ongkos kirim ikut dalam penjualan nett (nett = total transaksi dikurangi void/refund). Laba tidak dipengaruhi ongkir.
+     * Ongkos kirim ikut dalam penjualan nett (nett = total transaksi dikurangi void/refund). Laba = Nett - Modal, sehingga ongkir ikut dihitung di laba.
      */
     private function buildNetSalesSql(string $headerTable): string
     {
