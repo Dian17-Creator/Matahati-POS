@@ -962,6 +962,12 @@
                     <div class="d-flex align-items-center gap-2">
                         @yield('header_actions')
 
+                        @if(!empty($canViewActivityTimeline))
+                        <button type="button" class="activity-timeline-btn" data-bs-toggle="offcanvas" data-bs-target="#activityTimelinePanel" aria-controls="activityTimelinePanel" title="Activity Timeline" aria-label="Activity Timeline">
+                            <i class="bi bi-clock-history"></i>
+                        </button>
+                        @endif
+
                         <!-- Olsera-Style Outlet Switcher (Pojok Kanan Atas) -->
                         @if(isset($headerCanSwitchOutlet) && $headerCanSwitchOutlet)
                         <div class="dropdown outlet-switcher-wrapper ms-1">
@@ -1154,6 +1160,9 @@
             });
         });
     </script>
+    @if(!empty($canViewActivityTimeline))
+        @include('layouts.partials.activity_timeline')
+    @endif
     @stack('scripts')
 </body>
 

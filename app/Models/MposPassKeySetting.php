@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use App\Traits\LogsActivity;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class MposPassKeySetting extends Model
 {
+    use LogsActivity;
     use HasFactory;
 
     protected $table = 'mpos_pass_key_setting';

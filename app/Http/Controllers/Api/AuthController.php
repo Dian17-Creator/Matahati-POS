@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\MposActivityLog;
 use App\Models\MposOutlet;
 use App\Models\MposUser;
 use App\Models\MposUserSpv;
 use App\Models\Muser;
+use App\Services\ActivityLogService;
 use App\Traits\ResolvesOutletScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -56,6 +58,13 @@ class AuthController extends Controller
                 $defaultOutletId = $defaultOutlet ? (int) $defaultOutlet->id : ($mposUser->nid_outlet ?? null);
                 $defaultOutletName = $defaultOutlet ? $defaultOutlet->name : ($mposUser->outlet->cname ?? null);
 
+                app(ActivityLogService::class)->logAccess(
+                    $request,
+                    MposActivityLog::ACTION_LOGIN,
+                    "{$user->cname} masuk ke Aplikasi Kasir dari {$request->ip()}",
+                    $user
+                );
+
                 // Return login success with list of allowed outlets
                 return response()->json([
                     'success' => true,
@@ -79,6 +88,13 @@ class AuthController extends Controller
             }
 
             // If not authorized
+            app(ActivityLogService::class)->logAccess(
+                $request,
+                MposActivityLog::ACTION_LOGIN_FAILED,
+                "{$user->cname} ditolak masuk ke Aplikasi Kasir: tidak punya hak akses POS (" . $request->ip() . ')',
+                $user
+            );
+
             Auth::logout();
 
             return response()->json([
@@ -86,6 +102,14 @@ class AuthController extends Controller
                 'message' => 'Anda tidak memiliki hak akses ke POS (Hanya Owner, SPV, Cashier, atau Captain).',
             ], 403);
         }
+
+        app(ActivityLogService::class)->logAccess(
+            $request,
+            MposActivityLog::ACTION_LOGIN_FAILED,
+            "Percobaan masuk ke Aplikasi Kasir gagal untuk {$loginInput} dari {$request->ip()}",
+            null,
+            (string) $loginInput
+        );
 
         return response()->json([
             'success' => false,

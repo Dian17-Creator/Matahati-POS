@@ -86,6 +86,10 @@ Route::middleware(['auth', 'prevent.cashier.write'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::match(['get', 'post'], '/switch-outlet', [\App\Http\Controllers\OutletSwitchController::class, 'switch'])->name('switch-outlet');
 
+    // Activity Timeline (log aktivitas) di header
+    Route::get('/activity-timeline', [\App\Http\Controllers\ActivityTimelineController::class, 'index'])->name('activity-timeline.index');
+    Route::get('/activity-timeline/{id}', [\App\Http\Controllers\ActivityTimelineController::class, 'show'])->whereNumber('id')->name('activity-timeline.show');
+
     Route::get('/settings/about', [\App\Http\Controllers\Settings\AboutController::class, 'index'])->name('settings.about');
     Route::get('/settings/feature-map', [\App\Http\Controllers\Settings\FeatureMapController::class, 'index'])->name('settings.feature-map');
 

@@ -190,6 +190,14 @@ trait ResolvesOutletScope
     }
 
     /**
+     * Activity Timeline hanya untuk Owner/Admin (semua outlet) dan SPV (outlet yang menjadi haknya).
+     */
+    public function canViewActivityTimeline(): bool
+    {
+        return $this->isSuperAdminUser() || $this->isSpvUser();
+    }
+
+    /**
      * Check if the user is locked to their assigned outlet (cannot view all outlets).
      */
     public function isOutletLocked(): bool

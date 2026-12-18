@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Api\Office;
 
 use App\Http\Controllers\Controller;
+use App\Models\MposActivityLog;
 use App\Models\MposOutlet;
 use App\Models\MposUser;
 use App\Models\MposUserSpv;
 use App\Models\Muser;
+use App\Services\ActivityLogService;
 use App\Traits\ResolvesOutletScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,6 +26,14 @@ class OfficeAuthController extends Controller
         ]);
 
         if (!Auth::attempt(['cemail' => $request->cemail, 'password' => $request->cpassword])) {
+            app(ActivityLogService::class)->logAccess(
+                $request,
+                MposActivityLog::ACTION_LOGIN_FAILED,
+                "Percobaan masuk ke Web Office gagal untuk {$request->cemail} dari {$request->ip()}",
+                null,
+                (string) $request->cemail
+            );
+
             return response()->json([
                 'success' => false,
                 'message' => 'Email atau password salah.',
@@ -39,6 +49,13 @@ class OfficeAuthController extends Controller
             || $hasSpvAccess;
 
         if (!$hasPosRole) {
+            app(ActivityLogService::class)->logAccess(
+                $request,
+                MposActivityLog::ACTION_LOGIN_FAILED,
+                "{$user->cname} ditolak masuk ke Web Office: tidak punya hak akses POS (" . $request->ip() . ')',
+                $user
+            );
+
             Auth::logout();
 
             return response()->json([
@@ -53,6 +70,13 @@ class OfficeAuthController extends Controller
         } catch (\Throwable $e) {
             $token = 'logged_in_office_' . $user->nid;
         }
+
+        app(ActivityLogService::class)->logAccess(
+            $request,
+            MposActivityLog::ACTION_LOGIN,
+            "{$user->cname} masuk ke Web Office dari {$request->ip()}",
+            $user
+        );
 
         return response()->json([
             'success' => true,
@@ -100,6 +124,16 @@ class OfficeAuthController extends Controller
     public function logout(Request $request): JsonResponse
     {
         $user = $request->user();
+
+        $actor = app(ActivityLogService::class)->resolveActor($request);
+        if ($actor !== null) {
+            app(ActivityLogService::class)->logAccess(
+                $request,
+                MposActivityLog::ACTION_LOGOUT,
+                "{$actor->cname} keluar dari Web Office",
+                $actor
+            );
+        }
         if ($user && method_exists($user, 'currentAccessToken') && $user->currentAccessToken()) {
             try {
                 $user->currentAccessToken()->delete();

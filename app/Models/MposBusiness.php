@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use App\Traits\LogsActivity;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class MposBusiness extends Model
 {
+    use LogsActivity;
     protected $table = 'mpos_business';
 
     protected $primaryKey = 'nid';
