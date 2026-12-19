@@ -453,7 +453,7 @@ $hasReturnableLeft = collect($availablePoItems)->contains(fn ($it) => (int) ($it
 </div>
 
 <!-- Modal Tambah Produk dari PO -->
-<div class="modal fade" id="addReturnItemModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="addReturnItemModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow">
             <form action="{{ route('purchases.returns.items.store', $return->nid) }}" method="POST">

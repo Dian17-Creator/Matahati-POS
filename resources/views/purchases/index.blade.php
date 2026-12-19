@@ -599,7 +599,7 @@ $currentPurchaseSubTitle = $purchaseSubTitles[$statusTab] ?? 'Pembelian Butuh Di
 </div>
 
 <!-- Modal Pembelian Baru (Fit & Clean Layout) -->
-<div class="modal fade" id="createPurchaseModal" tabindex="-1" aria-labelledby="createPurchaseModalLabel" aria-hidden="true">
+<div class="modal fade" id="createPurchaseModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false" aria-labelledby="createPurchaseModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered" style="max-width: 1040px;">
         <div class="modal-content border-0 shadow">
             <form action="{{ route('purchases.store') }}" method="POST" id="createPurchaseForm">
@@ -717,7 +717,7 @@ $currentPurchaseSubTitle = $purchaseSubTitles[$statusTab] ?? 'Pembelian Butuh Di
 </div>
 
 <!-- Modal Tambah Retur Barang (Alur serupa Pembelian Baru) -->
-<div class="modal fade" id="createReturnModal" tabindex="-1" aria-labelledby="createReturnModalLabel" aria-hidden="true">
+<div class="modal fade" id="createReturnModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false" aria-labelledby="createReturnModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered" style="max-width: 1120px;">
         <div class="modal-content border-0 shadow">
             <form action="{{ route('purchases.returns.store') }}" method="POST" id="createReturnForm">

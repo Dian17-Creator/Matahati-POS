@@ -183,7 +183,7 @@
 
 @if($canModifyData)
 <!-- Modal Stok Opname Baru (Fit & Clean Layout seperti Pembelian Baru) -->
-<div class="modal fade" id="modalTambahOpname" tabindex="-1" aria-labelledby="modalTambahOpnameLabel" aria-hidden="true">
+<div class="modal fade" id="modalTambahOpname" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false" aria-labelledby="modalTambahOpnameLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered" style="max-width: 980px;">
         <div class="modal-content border-0 shadow">
             <form action="{{ route('inventory.stock-opname.store') }}" method="POST" id="formCreateStockOpname">
