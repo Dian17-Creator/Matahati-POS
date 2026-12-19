@@ -373,7 +373,6 @@
                     <tr>
                         <th class="py-3 ps-3" style="width: 50px;">NO.</th>
                         <th class="py-3">ITEM (PRODUK / BAHAN BAKU)</th>
-                        <th class="py-3 text-center">TIPE</th>
                         <th class="py-3 text-center">STOK SAAT INI</th>
                         <th class="py-3 text-center">KUANTITAS BELI</th>
                         <th class="py-3 text-end">HARGA BELI SATUAN</th>
@@ -440,15 +439,6 @@
                             </div>
                         </td>
                         <td class="text-center">
-                            @if($normType === 'BAHAN_BAKU')
-                                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Bahan Baku</span>
-                            @elseif($normType === 'SETENGAH_JADI')
-                                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">Setengah Jadi</span>
-                            @else
-                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Produk</span>
-                            @endif
-                        </td>
-                        <td class="text-center">
                             <span class="badge bg-light text-dark border">
                                 {{ $currentStockFormatted }} {{ $itemUnit }}
                             </span>
@@ -476,7 +466,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="{{ $canModifyData && $purchase->cstatus === 'PENDING' ? 8 : 7 }}" class="text-center py-5 text-muted">
+                        <td colspan="{{ $canModifyData && $purchase->cstatus === 'PENDING' ? 7 : 6 }}" class="text-center py-5 text-muted">
                             <i class="bi bi-box-arrow-in-down fs-2 d-block text-secondary opacity-50 mb-2"></i>
                             Belum ada item dalam pesanan pembelian ini.
                             @if($canModifyData && $purchase->cstatus === 'PENDING')
@@ -493,7 +483,7 @@
                 @if($purchase->details->isNotEmpty())
                 <tfoot class="bg-light">
                     <tr>
-                        <td colspan="{{ $canModifyData && $purchase->cstatus === 'PENDING' ? 6 : 5 }}" class="text-end fw-bold py-3">
+                        <td colspan="{{ $canModifyData && $purchase->cstatus === 'PENDING' ? 5 : 4 }}" class="text-end fw-bold py-3">
                             GRAND TOTAL PEMBELIAN:
                         </td>
                         <td class="text-end fw-bold fs-5 text-primary py-3">

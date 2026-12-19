@@ -319,8 +319,7 @@
         <thead>
             <tr>
                 <th style="width: 5%;" class="text-center">No</th>
-                <th style="width: 45%;" class="text-left">Nama Produk / Bahan Baku</th>
-                <th style="width: 12%;" class="text-center">Tipe</th>
+                <th style="width: 57%;" class="text-left">Nama Produk / Bahan Baku</th>
                 <th style="width: 15%;" class="text-right">Harga Satuan</th>
                 <th style="width: 10%;" class="text-center">Qty</th>
                 <th style="width: 13%;" class="text-right">Subtotal</th>
@@ -333,7 +332,6 @@
                     $ingModel = $item->ingredient;
                     $itemName = $prodModel ? $prodModel->cname : ($ingModel ? $ingModel->cname : '-');
                     $itemUnit = strtoupper($item->getItemUnit());
-                    $itemTypeLabel = $item->getItemTypeLabel();
                     $cost = (float) ($item->ncost ?? 0);
                     $qty = (float) ($item->nqty ?? 0);
                     $subtotal = (float) ($item->nsubtotal ?? 0);
@@ -346,20 +344,19 @@
                             <div style="font-size: 9.5px; color: #64748b;">SKU: {{ $prodModel->csku }}</div>
                         @endif
                     </td>
-                    <td class="text-center text-muted" style="font-size: 9.5px;">{{ $itemTypeLabel }}</td>
                     <td class="text-right">Rp {{ number_format($cost, 0, ',', '.') }}</td>
                     <td class="text-center fw-bold">{{ number_format($qty, 0, ',', '.') }} {{ $itemUnit }}</td>
                     <td class="text-right fw-bold" style="color: #0f172a;">Rp {{ number_format($subtotal, 0, ',', '.') }}</td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="6" class="text-center text-muted" style="padding: 15px;">Belum ada item barang dalam pesanan ini.</td>
+                    <td colspan="5" class="text-center text-muted" style="padding: 15px;">Belum ada item barang dalam pesanan ini.</td>
                 </tr>
             @endforelse
         </tbody>
         <tfoot>
             <tr class="total-row">
-                <td colspan="4" class="text-right fw-bold">TOTAL PEMBELIAN:</td>
+                <td colspan="3" class="text-right fw-bold">TOTAL PEMBELIAN:</td>
                 <td class="text-center fw-bold">{{ number_format($purchase->details->sum('nqty'), 0, ',', '.') }}</td>
                 <td class="text-right fw-bold" style="color: #85182a; font-size: 12px;">
                     Rp {{ number_format((float) ($purchase->ntotal_amount ?? 0), 0, ',', '.') }}

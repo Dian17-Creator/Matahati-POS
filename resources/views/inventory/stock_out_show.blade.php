@@ -190,8 +190,10 @@
         padding: 2px 8px !important;
     }
 
-    #stockOutDetailsTable .ts-dropdown {
+    #stockOutDetailsTable .ts-dropdown,
+    body > .ts-dropdown {
         font-size: 0.79rem !important;
+        z-index: 2000;
     }
 
     #stockOutDetailsTable .new-row-cost-input {
@@ -456,8 +458,7 @@
                     @if($canModifyData && $stockOut->isDraft)
                     <tr class="text-muted small text-uppercase">
                         <th style="width: 4%;" class="text-center py-2.5 text-nowrap">No</th>
-                        <th style="width: 12%;" class="text-center py-2.5 text-nowrap">Tipe</th>
-                        <th style="width: 30%;" class="py-2.5 text-nowrap ps-2">Produk / Bahan Baku</th>
+                        <th style="width: 42%;" class="py-2.5 text-nowrap ps-2">Produk / Bahan Baku</th>
                         <th style="width: 10%;" class="text-center py-2.5 text-nowrap">Stok Saat Ini</th>
                         <th style="width: 12%;" class="text-center py-2.5 text-nowrap">Qty Keluar</th>
                         <th style="width: 13%;" class="text-end py-2.5 text-nowrap pe-3">Harga Beli</th>
@@ -467,8 +468,7 @@
                     @else
                     <tr class="text-muted small text-uppercase">
                         <th style="width: 4%;" class="text-center py-2.5 text-nowrap">No</th>
-                        <th style="width: 12%;" class="text-center py-2.5 text-nowrap">Tipe</th>
-                        <th style="width: 35%;" class="py-2.5 text-nowrap ps-2">Produk / Bahan Baku</th>
+                        <th style="width: 47%;" class="py-2.5 text-nowrap ps-2">Produk / Bahan Baku</th>
                         <th style="width: 11%;" class="text-center py-2.5 text-nowrap">Stok Saat Ini</th>
                         <th style="width: 13%;" class="text-center py-2.5 text-nowrap">Qty Keluar</th>
                         <th style="width: 14%;" class="text-end py-2.5 text-nowrap pe-3">Harga Beli</th>
@@ -490,15 +490,6 @@
                     @endphp
                     <tr id="row-item-{{ $detail->nid }}">
                         <td class="text-center text-muted fw-semibold">{{ $idx + 1 }}</td>
-                        <td class="text-center">
-                            @if($normType === 'SETENGAH_JADI')
-                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1 rounded-pill">Setengah Jadi</span>
-                            @elseif($normType === 'BAHAN_BAKU')
-                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-2 py-1 rounded-pill">Bahan Baku</span>
-                            @else
-                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 rounded-pill">Produk</span>
-                            @endif
-                        </td>
                         <td class="ps-2">
                             <div class="d-flex align-items-center gap-2">
                                 <div class="rounded-3 bg-light d-flex align-items-center justify-content-center border flex-shrink-0" style="width: 32px; height: 32px; min-width: 32px;">
@@ -567,7 +558,7 @@
                     </tr>
                     @empty
                     <tr id="empty-row">
-                        <td colspan="{{ ($canModifyData && $stockOut->isDraft) ? '8' : '7' }}" class="text-center py-4 text-muted">
+                        <td colspan="{{ ($canModifyData && $stockOut->isDraft) ? '7' : '6' }}" class="text-center py-4 text-muted">
                             Belum ada item detail pada dokumen stok keluar ini.
                         </td>
                     </tr>
@@ -576,7 +567,7 @@
                 @if($stockOut->details->isNotEmpty())
                 <tfoot class="bg-light fw-bold">
                     <tr>
-                        <td colspan="4" class="text-end py-2.5 pe-3">Jumlah:</td>
+                        <td colspan="3" class="text-end py-2.5 pe-3">Jumlah:</td>
                         <td class="text-center text-primary py-2.5 fs-6" id="totalQtyDisplay">
                             {{ rtrim(rtrim(number_format($totalDetailQty, 2, '.', ''), '0'), '.') }}
                         </td>
@@ -917,13 +908,6 @@
         return 'PRODUK';
     }
 
-    function getDraftPlaceholderForType(type) {
-        const norm = normalizeDraftItemType(type);
-        if (norm === 'BAHAN_BAKU') return '-- Cari atau pilih bahan baku --';
-        if (norm === 'SETENGAH_JADI') return '-- Cari atau pilih setengah jadi --';
-        return '-- Cari atau pilih produk --';
-    }
-
     function formatNumber(num) {
         const val = parseFloat(num || 0);
         return Number.isInteger(val) ? String(val) : String(parseFloat(val.toFixed(2)));
@@ -949,13 +933,6 @@
 
         tr.innerHTML = `
             <td class="text-center text-muted fw-semibold">${nextNo}</td>
-            <td class="text-center align-middle">
-                <select class="form-select form-select-sm fw-semibold new-row-type" id="new_type_${curIdx}" onchange="onNewRowTypeChange(${curIdx})">
-                    <option value="PRODUK" selected>Produk</option>
-                    <option value="SETENGAH_JADI">Setengah Jadi</option>
-                    <option value="BAHAN_BAKU">Bahan Baku</option>
-                </select>
-            </td>
             <td class="align-middle ps-2">
                 <select class="form-select form-select-sm new-row-item-select" id="new_item_select_${curIdx}">
                     <option value="">-- Cari atau pilih produk --</option>
@@ -1007,6 +984,7 @@
             maxItems: 1,
             placeholder: '-- Cari atau pilih produk --',
             allowEmptyOption: true,
+            dropdownParent: 'body',
             sortField: {
                 field: "text",
                 direction: "asc"
@@ -1052,33 +1030,18 @@
             calcNewRowSubtotal(curIdx);
         });
 
-        populateNewRowOptions(curIdx, 'PRODUK');
+        populateNewRowOptions(curIdx);
         calcNewRowSubtotal(curIdx);
-
-        // Auto-focus ke dropdown tom-select
-        ts.focus();
     }
 
-    function onNewRowTypeChange(rowId) {
-        const typeSelect = document.getElementById(`new_type_${rowId}`);
-        const type = typeSelect ? typeSelect.value : 'PRODUK';
-        populateNewRowOptions(rowId, type);
-    }
-
-    function populateNewRowOptions(rowId, type) {
+    function populateNewRowOptions(rowId) {
         const ts = newRowTsInstances[rowId];
         if (!ts) return;
 
-        const normType = normalizeDraftItemType(type);
         ts.clear(true);
         ts.clearOptions();
 
-        const placeholder = getDraftPlaceholderForType(normType);
-        ts.settings.placeholder = placeholder;
-        ts.inputState();
-
-        const list = draftProducts.filter(item => normalizeDraftItemType(item.cproduct_type || 'PRODUK') === normType);
-        list.forEach(item => {
+        draftProducts.forEach(item => {
             const stock = parseFloat(item.nqty !== undefined && item.nqty !== null ? item.nqty : 0);
             const cost = parseFloat(item.nprice_buy !== undefined && item.nprice_buy !== null ? item.nprice_buy : 0);
             const satuan = item.csatuan || 'pcs';
@@ -1138,7 +1101,8 @@
             return;
         }
 
-        const type = document.getElementById(`new_type_${rowId}`)?.value || 'PRODUK';
+        const selectedItem = draftProducts.find(item => String(item.nid) === String(itemId));
+        const type = normalizeDraftItemType(selectedItem?.cproduct_type);
         const qty = parseFloat(document.getElementById(`new_qty_${rowId}`)?.value) || 1;
         const cost = parseFloat(document.getElementById(`new_cost_${rowId}`)?.value) || 0;
 
