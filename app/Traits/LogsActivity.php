@@ -16,6 +16,10 @@ trait LogsActivity
 {
     public static function bootLogsActivity(): void
     {
+        static::created(function (Model $model): void {
+            app(ActivityLogService::class)->logModelCreated($model);
+        });
+
         static::updated(function (Model $model): void {
             app(ActivityLogService::class)->logModelUpdated($model);
         });

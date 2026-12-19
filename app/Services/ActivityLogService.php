@@ -224,6 +224,87 @@ class ActivityLogService
     }
 
     /**
+     * Catat data master baru: kolom yang terisi dengan nilai lama kosong dan nilai baru sesuai input.
+     */
+    public function logModelCreated(Model $model): MposActivityLog
+    {
+        $settings = $this->modelSettings($model);
+        $ignored = $this->ignoredFields($settings);
+        $masked = $settings['masked'] ?? [];
+        $labels = $settings['labels'] ?? [];
+
+        $details = [];
+        foreach ($model->getAttributes() as $field => $value) {
+            if ($value === null || $value === '' || in_array($field, $ignored, true) || $field === $model->getKeyName()) {
+                continue;
+            }
+
+            $details[] = $this->fieldDetail(
+                $field,
+                $labels[$field] ?? $field,
+                null,
+                in_array($field, $masked, true) ? '***' : $this->formatLogValue($value)
+            );
+        }
+
+        $module = $settings['module'];
+        $label = $this->resolveModelLabel($model, $settings);
+
+        return $this->record(request(), [
+            'cmodule' => $module,
+            'caction' => MposActivityLog::ACTION_CREATE,
+            'centity_type' => class_basename($model),
+            'nentity_id' => (int) $model->getKey(),
+            'centity_label' => $label,
+            'nid_outlet' => $this->resolveModelOutletId($model),
+            'cdescription' => "{$module} \"{$label}\" dibuat",
+        ], array_slice($details, 0, (int) config('activity_log.max_detail_fields', 60)));
+    }
+
+    /**
+     * Catat siklus hidup dokumen (draf dibuat, diposting, dibatalkan) sebagai satu header ringkasan,
+     * tanpa menyalin item di dalamnya.
+     *
+     * @param  string  $action  ACTION_CREATE, ACTION_POST, atau ACTION_CANCEL.
+     * @param  array<string, mixed>  $summary  Pasangan label => nilai yang ditampilkan di rincian, mis. 'Jumlah item' => 8.
+     */
+    public function logDocument(
+        Request $request,
+        string $module,
+        string $action,
+        string $entityType,
+        string $number,
+        ?int $outletId,
+        string $description,
+        array $summary = [],
+        ?int $entityId = null
+    ): MposActivityLog {
+        $details = [];
+        foreach ($summary as $label => $value) {
+            if ($value === null || $value === '') {
+                continue;
+            }
+
+            $details[] = $this->fieldDetail(
+                Str::slug((string) $label, '_'),
+                (string) $label,
+                null,
+                $this->formatLogValue($value)
+            );
+        }
+
+        return $this->record($request, [
+            'cmodule' => $module,
+            'caction' => $action,
+            'centity_type' => $entityType,
+            'nentity_id' => $entityId,
+            'centity_label' => $number,
+            'nid_outlet' => $outletId,
+            'cdescription' => $description,
+        ], $details);
+    }
+
+    /**
      * Catat void atau refund transaksi penjualan (semua item maupun per item).
      *
      * @param  string  $action  Salah satu konstanta ACTION_* pada MposActivityLog.

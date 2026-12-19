@@ -6,6 +6,7 @@ use App\Exports\StockMovementExport;
 use App\Exports\StockOpnameDetailExport;
 use App\Http\Controllers\Controller;
 use Barryvdh\DomPDF\Facade\Pdf;
+use App\Models\MposActivityLog;
 use App\Models\MposIngredients;
 use App\Models\MposGrpProduct;
 use App\Models\MposOutlet;
@@ -21,6 +22,7 @@ use App\Models\MposProductionH;
 use App\Models\MposProductionProduct;
 use App\Models\MposProductionMaterial;
 use App\Models\MposRecipe;
+use App\Services\ActivityLogService;
 use App\Traits\ResolvesOutletScope;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -602,6 +604,18 @@ class InventoryController extends Controller
             $purchase->creceived_by = $receivedBy;
             $purchase->cno_reference = $purchase->cno_reference ?: $stockInNumber;
             $purchase->save();
+
+            app(ActivityLogService::class)->logDocument(
+                request(),
+                'Pembelian',
+                MposActivityLog::ACTION_POST,
+                'MposPurchaseH',
+                (string) $purchase->cno_purchase,
+                $purchase->nid_outlet !== null ? (int) $purchase->nid_outlet : null,
+                "Pembelian {$purchase->cno_purchase} diterima sebagai Stok Masuk {$stockInNumber}",
+                ['Status' => $purchase->cstatus, 'Jumlah item' => $purchase->details->count(), 'Total nilai' => (float) $purchase->ntotal_amount, 'Stok masuk' => $stockInNumber],
+                (int) $purchase->nid
+            );
 
             DB::commit();
 
@@ -1235,6 +1249,8 @@ class InventoryController extends Controller
                 ]);
             }
 
+            $this->logStockDocumentActivity($stockInNumber, MposActivityLog::ACTION_CREATE, 'dibuat sebagai draf');
+
             DB::commit();
 
             return redirect()->route('inventory.stock-in.show', $stockInNumber)
@@ -1247,6 +1263,42 @@ class InventoryController extends Controller
         }
     }
 
+    /**
+     * Catat siklus dokumen stok masuk/keluar ke log aktivitas sebagai satu ringkasan (tanpa menyalin item).
+     * Panggil sebelum DB::commit() agar ikut dibatalkan bila transaksi di-rollback.
+     */
+    protected function logStockDocumentActivity(string $stockNumber, string $action, string $statement): void
+    {
+        $rows = MposStockMutation::where('cno_ref', $stockNumber)->get();
+        $first = $rows->first();
+        if (!$first) {
+            return;
+        }
+
+        $isOut = strtoupper((string) $first->ctype) === MposStockMutation::TYPE_OUT;
+        $isTransfer = $isOut && !empty($first->nid_target_outlet);
+        $module = $isOut ? 'Stok Keluar' : 'Stok Masuk';
+        $itemCount = $rows->count();
+        $totalValue = (float) $rows->sum('nsubtotal');
+
+        app(ActivityLogService::class)->logDocument(
+            request(),
+            $module,
+            $action,
+            'MposStockMutation',
+            $stockNumber,
+            $first->nid_outlet !== null ? (int) $first->nid_outlet : null,
+            "{$module} {$stockNumber} {$statement}: {$itemCount} barang, total Rp " . number_format($totalValue, 0, ',', '.'),
+            [
+                'Jenis' => $isTransfer ? 'Transfer antar outlet' : ($isOut ? 'Stok keluar' : 'Stok masuk'),
+                'Jumlah barang' => $itemCount,
+                'Total qty' => (float) $rows->sum('nqty'),
+                'Total nilai' => $totalValue,
+                'Alasan' => $first->creason,
+                'Catatan' => $first->cnote,
+            ]
+        );
+    }
     /**
      * Halaman Detail Stok Masuk (sesuai tampilan Olsera & seragam dengan Detail Stok Keluar)
      */
@@ -1379,6 +1431,8 @@ class InventoryController extends Controller
                 $item->save();
             }
 
+            $this->logStockDocumentActivity($stockInNumber, MposActivityLog::ACTION_POST, 'diposting, stok bertambah');
+
             DB::commit();
 
             return redirect()->route('inventory.stock-in.show', $stockInNumber)
@@ -1424,6 +1478,8 @@ class InventoryController extends Controller
                 $item->dupdated = Carbon::now();
                 $item->save();
             }
+
+            $this->logStockDocumentActivity($stockInNumber, MposActivityLog::ACTION_CANCEL, 'dibatalkan');
 
             DB::commit();
 
@@ -1792,6 +1848,8 @@ class InventoryController extends Controller
                 ]);
             }
 
+            $this->logStockDocumentActivity($stockOutNumber, MposActivityLog::ACTION_CREATE, 'dibuat sebagai draf');
+
             DB::commit();
 
             return redirect()->route('inventory.stock-out.show', $stockOutNumber)
@@ -2009,6 +2067,11 @@ class InventoryController extends Controller
                 }
             }
 
+            $this->logStockDocumentActivity($stockOutNumber, MposActivityLog::ACTION_POST, 'diposting, stok berkurang');
+            if ($isTransfer) {
+                $this->logStockDocumentActivity($stockInNumber, MposActivityLog::ACTION_CREATE, 'dibuat otomatis dari transfer');
+            }
+
             DB::commit();
 
             return redirect()->route('inventory.stock-out.show', $stockOutNumber)
@@ -2111,6 +2174,8 @@ class InventoryController extends Controller
                 $item->dupdated = Carbon::now();
                 $item->save();
             }
+
+            $this->logStockDocumentActivity($stockOutNumber, MposActivityLog::ACTION_CANCEL, $wasPosted ? 'dibatalkan, stok dikembalikan' : 'dibatalkan');
 
             DB::commit();
 
@@ -2509,6 +2574,7 @@ class InventoryController extends Controller
             }
 
             $opname->recalculateTotals();
+            $this->logStockOpnameActivity($opname, MposActivityLog::ACTION_CREATE, $opname->cstatus === MposStockOpnameH::STATUS_POSTED ? 'dibuat dan langsung diposting' : 'dibuat sebagai draf');
             DB::commit();
 
             return redirect()->route('inventory.stock-opname.show', $opname->nid)
@@ -2521,6 +2587,35 @@ class InventoryController extends Controller
         }
     }
 
+    /**
+     * Catat siklus dokumen stok opname ke log aktivitas sebagai satu ringkasan (tanpa menyalin item).
+     * Panggil sebelum DB::commit() agar ikut dibatalkan bila transaksi di-rollback.
+     */
+    protected function logStockOpnameActivity(MposStockOpnameH $opname, string $action, string $statement): void
+    {
+        $opname->refresh();
+        $itemCount = $opname->details()->count();
+
+        app(ActivityLogService::class)->logDocument(
+            request(),
+            'Stok Opname',
+            $action,
+            'MposStockOpnameH',
+            (string) $opname->cno_opname,
+            $opname->nid_outlet !== null ? (int) $opname->nid_outlet : null,
+            "Stok Opname {$opname->cno_opname} {$statement}: {$itemCount} item",
+            [
+                'Status' => $opname->cstatus,
+                'Jumlah item' => $itemCount,
+                'Total qty sistem' => (float) $opname->ntotal_system_qty,
+                'Total qty fisik' => (float) $opname->ntotal_actual_qty,
+                'Total selisih qty' => (float) $opname->ntotal_diff_qty,
+                'Total selisih nilai' => (float) $opname->ntotal_diff_amount,
+                'Catatan' => $opname->cnote,
+            ],
+            (int) $opname->nid
+        );
+    }
     /**
      * Tampilan Detail Stok Opname (sesuai Olsera)
      */
@@ -2971,6 +3066,8 @@ class InventoryController extends Controller
             $opname->dupdated = Carbon::now();
             $opname->save();
 
+            $this->logStockOpnameActivity($opname, MposActivityLog::ACTION_POST, 'diposting, stok disesuaikan');
+
             DB::commit();
 
             return redirect()->route('inventory.stock-opname.show', $opname->nid)
@@ -2996,6 +3093,8 @@ class InventoryController extends Controller
         $opname->cstatus = MposStockOpnameH::STATUS_CANCELLED;
         $opname->dupdated = Carbon::now();
         $opname->save();
+
+        $this->logStockOpnameActivity($opname, MposActivityLog::ACTION_CANCEL, 'dibatalkan');
 
         return redirect()->route('inventory.stock-opname.show', $opname->nid)
             ->with('success', "Stok Opname {$opname->cno_opname} telah dibatalkan.");
@@ -4355,6 +4454,8 @@ class InventoryController extends Controller
 
             $production->recalculateTotals();
 
+            $this->logProductionActivity($production, MposActivityLog::ACTION_CREATE, 'dibuat sebagai draf');
+
             DB::commit();
 
             return redirect()->route('inventory.production.show', $production->nid)
@@ -4922,6 +5023,8 @@ class InventoryController extends Controller
                 'dupdated' => Carbon::now(),
             ]);
 
+            $this->logProductionActivity($production, MposActivityLog::ACTION_POST, 'diposting, stok bahan dipotong dan produk jadi bertambah');
+
             DB::commit();
 
             return redirect()->back()->with('success', 'Dokumen Produksi berhasil diposting. Stok bahan baku telah dipotong dan stok produk jadi telah ditambahkan.');
@@ -4931,6 +5034,37 @@ class InventoryController extends Controller
         }
     }
 
+    /**
+     * Catat siklus dokumen produksi ke log aktivitas sebagai satu ringkasan (tanpa menyalin item).
+     * Panggil sebelum DB::commit() agar ikut dibatalkan bila transaksi di-rollback.
+     */
+    protected function logProductionActivity(MposProductionH $production, string $action, string $statement): void
+    {
+        $production->refresh();
+        $productCount = $production->products()->count();
+        $materialCount = $production->materials()->count();
+
+        app(ActivityLogService::class)->logDocument(
+            request(),
+            'Produksi',
+            $action,
+            'MposProductionH',
+            (string) $production->cno_production,
+            $production->nid_outlet !== null ? (int) $production->nid_outlet : null,
+            "Produksi {$production->cno_production} {$statement}: {$productCount} produk jadi, {$materialCount} bahan",
+            [
+                'Status' => $production->cstatus,
+                'Jumlah produk jadi' => $productCount,
+                'Jumlah bahan' => $materialCount,
+                'Total qty hasil' => (float) $production->ntotal_product_qty,
+                'Total biaya bahan' => (float) $production->ntotal_material_cost,
+                'Biaya tambahan' => (float) $production->nadditional_cost,
+                'Total biaya produksi' => (float) $production->ntotal_production_cost,
+                'Catatan' => $production->cnote,
+            ],
+            (int) $production->nid
+        );
+    }
     /**
      * Batalkan Dokumen Produksi
      */
@@ -4946,6 +5080,8 @@ class InventoryController extends Controller
             'cstatus' => MposProductionH::STATUS_CANCELLED,
             'dupdated' => Carbon::now(),
         ]);
+
+        $this->logProductionActivity($production, MposActivityLog::ACTION_CANCEL, 'dibatalkan');
 
         return redirect()->back()->with('success', 'Dokumen Produksi berhasil dibatalkan.');
     }

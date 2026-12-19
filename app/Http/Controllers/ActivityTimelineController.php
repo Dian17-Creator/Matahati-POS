@@ -18,6 +18,8 @@ class ActivityTimelineController extends Controller
     private const ACTION_VERBS = [
         MposActivityLog::ACTION_CREATE => 'membuat',
         MposActivityLog::ACTION_UPDATE => 'mengubah',
+        MposActivityLog::ACTION_POST => 'memposting',
+        MposActivityLog::ACTION_CANCEL => 'membatalkan',
         MposActivityLog::ACTION_DELETE => 'menghapus',
         MposActivityLog::ACTION_VOID => 'membatalkan transaksi',
         MposActivityLog::ACTION_VOID_ITEM => 'membatalkan item',
@@ -139,8 +141,8 @@ class ActivityTimelineController extends Controller
     private function resolveTone(string $action): string
     {
         return match ($action) {
-            MposActivityLog::ACTION_CREATE => 'success',
-            MposActivityLog::ACTION_DELETE, MposActivityLog::ACTION_LOGIN_FAILED => 'danger',
+            MposActivityLog::ACTION_CREATE, MposActivityLog::ACTION_POST => 'success',
+            MposActivityLog::ACTION_DELETE, MposActivityLog::ACTION_CANCEL, MposActivityLog::ACTION_LOGIN_FAILED => 'danger',
             MposActivityLog::ACTION_LOGIN, MposActivityLog::ACTION_LOGOUT => 'info',
             default => 'warning',
         };
@@ -150,7 +152,8 @@ class ActivityTimelineController extends Controller
     {
         return match ($action) {
             MposActivityLog::ACTION_CREATE => 'bi-plus-lg',
-            MposActivityLog::ACTION_DELETE => 'bi-dash-lg',
+            MposActivityLog::ACTION_DELETE, MposActivityLog::ACTION_CANCEL => 'bi-dash-lg',
+            MposActivityLog::ACTION_POST => 'bi-check-lg',
             MposActivityLog::ACTION_LOGIN => 'bi-box-arrow-in-right',
             MposActivityLog::ACTION_LOGOUT => 'bi-box-arrow-right',
             MposActivityLog::ACTION_LOGIN_FAILED => 'bi-shield-exclamation',
