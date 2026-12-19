@@ -583,42 +583,94 @@ class ProductController extends Controller
             ]);
         }
 
-        $sold = [];
-        $refunded = [];
-        foreach ([['mpos_sales_h', 'mpos_sales_d'], ['mpos_sls_h', 'mpos_sls_d']] as [$header, $detail]) {
-            $sales = DB::table($detail)
-                ->join($header, "{$detail}.nid_transaction", '=', "{$header}.nid")
-                ->whereIn("{$detail}.nid_product", $productIds)
-                ->whereBetween("{$header}.dtransaction", [$startDateTime, $endDateTime])
-                ->where(function ($q) use ($header) {
-                    $q->whereIn("{$header}.cstatus", [\App\Models\MposSalesH::STATUS_PAID, \App\Models\MposSalesH::STATUS_COMPLETED])
-                        ->orWhere(function ($sub) use ($header) {
-                            $sub->whereNotIn("{$header}.cstatus", [
-                                \App\Models\MposSalesH::STATUS_CANCELLED,
-                                \App\Models\MposSalesH::STATUS_DRAFT,
-                                \App\Models\MposSalesH::STATUS_VOID,
-                                \App\Models\MposSalesH::STATUS_REFUND,
-                            ])->whereNotNull("{$header}.nid_payment");
-                        });
-                })
-                ->selectRaw("DATE({$header}.dtransaction) as day,
-                    SUM(GREATEST(0, {$detail}.nqty - {$detail}.nqty_void - {$detail}.nqty_refund)) as total_sales,
-                    SUM(GREATEST(0, {$detail}.nqty_refund)) as total_refund")
-                ->groupBy('day')
-                ->get();
-            foreach ($sales as $row) {
-                $sold[$row->day] = ($sold[$row->day] ?? 0.0) + (float) $row->total_sales;
-                $refunded[$row->day] = ($refunded[$row->day] ?? 0.0) + (float) $row->total_refund;
+        $trackSelf = $product->category && isset($product->category->ftrack_stock)
+            ? (bool) $product->category->ftrack_stock
+            : true;
+        $outletScope = MposProduct::whereIn('nid', $productIds)->pluck('nid_outlet')->unique()->values()->all();
+
+        $fetchSales = function (array $ids) use ($outletScope, $startDateTime, $endDateTime): \Illuminate\Support\Collection {
+            $result = collect();
+            foreach ([['mpos_sales_h', 'mpos_sales_d'], ['mpos_sls_h', 'mpos_sls_d']] as [$header, $detail]) {
+                $result = $result->concat(
+                    DB::table($detail)
+                        ->join($header, "{$detail}.nid_transaction", '=', "{$header}.nid")
+                        ->whereIn("{$detail}.nid_product", $ids)
+                        ->whereIn("{$header}.nid_outlet", $outletScope)
+                        ->whereBetween("{$header}.dtransaction", [$startDateTime, $endDateTime])
+                        ->where(function ($q) use ($header) {
+                            $q->whereIn("{$header}.cstatus", [\App\Models\MposSalesH::STATUS_PAID, \App\Models\MposSalesH::STATUS_COMPLETED])
+                                ->orWhere(function ($sub) use ($header) {
+                                    $sub->whereNotIn("{$header}.cstatus", [
+                                        \App\Models\MposSalesH::STATUS_CANCELLED,
+                                        \App\Models\MposSalesH::STATUS_DRAFT,
+                                        \App\Models\MposSalesH::STATUS_VOID,
+                                        \App\Models\MposSalesH::STATUS_REFUND,
+                                    ])->whereNotNull("{$header}.nid_payment");
+                                });
+                        })
+                        ->selectRaw("DATE({$header}.dtransaction) as day, {$detail}.nid_product,
+                            SUM(GREATEST(0, {$detail}.nqty - {$detail}.nqty_void - {$detail}.nqty_refund)) as total_sales,
+                            SUM(GREATEST(0, {$detail}.nqty_refund)) as total_refund")
+                        ->groupBy('day', "{$detail}.nid_product")
+                        ->get()
+                );
+            }
+
+            return $result;
+        };
+
+        if ($trackSelf) {
+            foreach ($fetchSales($productIds)->groupBy('day') as $day => $dayRows) {
+                $sold = (float) $dayRows->sum('total_sales');
+                $refunded = (float) $dayRows->sum('total_refund');
+                if ($sold > 0) {
+                    $rows->push(['date' => $day, 'type' => 'Penjualan', 'qty' => -$sold]);
+                }
+                if ($refunded > 0) {
+                    $rows->push(['date' => $day, 'type' => 'Retur Penjualan', 'qty' => $refunded]);
+                }
             }
         }
-        foreach ($sold as $day => $qty) {
-            if ($qty > 0) {
-                $rows->push(['date' => $day, 'type' => 'Penjualan', 'qty' => -$qty]);
+
+        // Produk menu yang tidak melacak stok mengurangi stok bahan lewat resep.
+        $sameNameIds = MposProduct::whereRaw('UPPER(TRIM(cname)) = ?', [mb_strtoupper(trim((string) $product->cname))])->pluck('nid');
+        $recipes = MposRecipe::with('product.category')
+            ->whereIn('nid_ingredient', $sameNameIds)
+            ->get()
+            ->filter(function ($recipe): bool {
+                $parent = $recipe->product;
+                if (!$parent) {
+                    return false;
+                }
+                $parentTracks = $parent->category && isset($parent->category->ftrack_stock)
+                    ? (bool) $parent->category->ftrack_stock
+                    : true;
+
+                return !$parentTracks;
+            })
+            ->groupBy('nid_product');
+
+        if ($recipes->isNotEmpty()) {
+            $recipeQtyByParent = $recipes->map(fn ($group): float => (float) $group->sum('nqty'));
+            $parentNames = $recipes->map(fn ($group): string => (string) $group->first()->product->cname);
+
+            $usedByDayAndName = [];
+            $returnedByDayAndName = [];
+            foreach ($fetchSales($recipes->keys()->map(fn ($id): int => (int) $id)->all()) as $row) {
+                $perUnit = $recipeQtyByParent->get($row->nid_product, 0.0);
+                $name = mb_strtoupper(trim($parentNames->get($row->nid_product, 'Resep')));
+                $key = $row->day . '|' . $name;
+                $usedByDayAndName[$key] = ($usedByDayAndName[$key] ?? 0.0) + (float) $row->total_sales * $perUnit;
+                $returnedByDayAndName[$key] = ($returnedByDayAndName[$key] ?? 0.0) + (float) $row->total_refund * $perUnit;
             }
-        }
-        foreach ($refunded as $day => $qty) {
-            if ($qty > 0) {
-                $rows->push(['date' => $day, 'type' => 'Retur Penjualan', 'qty' => $qty]);
+            foreach ($usedByDayAndName as $key => $used) {
+                [$day, $name] = explode('|', $key, 2);
+                if ($used > 0) {
+                    $rows->push(['date' => $day, 'type' => 'Pemakaian Resep - ' . $name, 'qty' => -$used]);
+                }
+                if (($returnedByDayAndName[$key] ?? 0.0) > 0) {
+                    $rows->push(['date' => $day, 'type' => 'Retur Resep - ' . $name, 'qty' => $returnedByDayAndName[$key]]);
+                }
             }
         }
 
