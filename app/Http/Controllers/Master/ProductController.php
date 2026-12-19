@@ -523,7 +523,106 @@ class ProductController extends Controller
 
         $satuans = MposProduct::SATUAN_LIST;
 
-        return view('products.show', compact('product', 'customerTypes', 'categories', 'ingredients', 'availableMaterials', 'outlets', 'existingRecipeData', 'materialsJson', 'satuans'));
+        $movementStartDate = $this->sanitizeMovementDate($request->query('movement_start'), Carbon::now()->subDays(29)->toDateString());
+        $movementEndDate = $this->sanitizeMovementDate($request->query('movement_end'), Carbon::now()->toDateString());
+        if ($movementStartDate > $movementEndDate) {
+            [$movementStartDate, $movementEndDate] = [$movementEndDate, $movementStartDate];
+        }
+        $stockMovements = $this->buildStockMovements($product, $movementStartDate, $movementEndDate);
+
+        return view('products.show', compact('product', 'customerTypes', 'categories', 'ingredients', 'availableMaterials', 'outlets', 'existingRecipeData', 'materialsJson', 'satuans', 'stockMovements', 'movementStartDate', 'movementEndDate'));
+    }
+
+    private function sanitizeMovementDate(?string $value, string $fallback): string
+    {
+        try {
+            return $value ? Carbon::createFromFormat('Y-m-d', $value)->toDateString() : $fallback;
+        } catch (\Throwable $e) {
+            return $fallback;
+        }
+    }
+
+    /**
+     * Daftar pergerakan stok produk (tanggal, tipe, qty bertanda).
+     * Mutasi stok per dokumen; penjualan dan retur dijumlahkan per hari.
+     * Jika stok digabung antar outlet, produk yang sama di departemen yang sama ikut dihitung.
+     *
+     * @return \Illuminate\Support\Collection<int, array{date: string, type: string, qty: float}>
+     */
+    private function buildStockMovements(MposProduct $product, string $startDate, string $endDate): \Illuminate\Support\Collection
+    {
+        $productIds = [(int) $product->nid];
+        $deptId = MposOutlet::where('nid', $product->nid_outlet)->value('nid_dept');
+        if ($deptId && $product->isSharingStock()) {
+            $outletIds = MposOutlet::where('nid_dept', $deptId)->pluck('nid');
+            $productIds = MposProduct::whereIn('nid_outlet', $outletIds)
+                ->whereRaw('UPPER(TRIM(cname)) = ?', [mb_strtoupper(trim((string) $product->cname))])
+                ->pluck('nid')
+                ->map(fn ($id): int => (int) $id)
+                ->all();
+        }
+
+        $startDateTime = $startDate . ' 00:00:00';
+        $endDateTime = $endDate . ' 23:59:59';
+        $rows = collect();
+
+        $mutations = DB::table('mpos_stock_mutations')
+            ->whereIn('nid_product', $productIds)
+            ->where('cstatus', \App\Models\MposStockMutation::STATUS_POSTED)
+            ->whereBetween('dmutation', [$startDateTime, $endDateTime])
+            ->selectRaw('DATE(dmutation) as day, cno_ref, ctype, creason, SUM(nqty) as total_qty')
+            ->groupBy('day', 'cno_ref', 'ctype', 'creason')
+            ->get();
+        foreach ($mutations as $row) {
+            $label = $row->ctype === 'IN' ? 'Stok Masuk' : 'Stok Keluar';
+            $reason = trim((string) $row->creason);
+            $rows->push([
+                'date' => $row->day,
+                'type' => $label . ($reason !== '' ? ' - ' . $reason : '') . ' #' . trim((string) $row->cno_ref),
+                'qty' => ($row->ctype === 'IN' ? 1 : -1) * (float) $row->total_qty,
+            ]);
+        }
+
+        $sold = [];
+        $refunded = [];
+        foreach ([['mpos_sales_h', 'mpos_sales_d'], ['mpos_sls_h', 'mpos_sls_d']] as [$header, $detail]) {
+            $sales = DB::table($detail)
+                ->join($header, "{$detail}.nid_transaction", '=', "{$header}.nid")
+                ->whereIn("{$detail}.nid_product", $productIds)
+                ->whereBetween("{$header}.dtransaction", [$startDateTime, $endDateTime])
+                ->where(function ($q) use ($header) {
+                    $q->whereIn("{$header}.cstatus", [\App\Models\MposSalesH::STATUS_PAID, \App\Models\MposSalesH::STATUS_COMPLETED])
+                        ->orWhere(function ($sub) use ($header) {
+                            $sub->whereNotIn("{$header}.cstatus", [
+                                \App\Models\MposSalesH::STATUS_CANCELLED,
+                                \App\Models\MposSalesH::STATUS_DRAFT,
+                                \App\Models\MposSalesH::STATUS_VOID,
+                                \App\Models\MposSalesH::STATUS_REFUND,
+                            ])->whereNotNull("{$header}.nid_payment");
+                        });
+                })
+                ->selectRaw("DATE({$header}.dtransaction) as day,
+                    SUM(GREATEST(0, {$detail}.nqty - {$detail}.nqty_void - {$detail}.nqty_refund)) as total_sales,
+                    SUM(GREATEST(0, {$detail}.nqty_refund)) as total_refund")
+                ->groupBy('day')
+                ->get();
+            foreach ($sales as $row) {
+                $sold[$row->day] = ($sold[$row->day] ?? 0.0) + (float) $row->total_sales;
+                $refunded[$row->day] = ($refunded[$row->day] ?? 0.0) + (float) $row->total_refund;
+            }
+        }
+        foreach ($sold as $day => $qty) {
+            if ($qty > 0) {
+                $rows->push(['date' => $day, 'type' => 'Penjualan', 'qty' => -$qty]);
+            }
+        }
+        foreach ($refunded as $day => $qty) {
+            if ($qty > 0) {
+                $rows->push(['date' => $day, 'type' => 'Retur Penjualan', 'qty' => $qty]);
+            }
+        }
+
+        return $rows->sortByDesc('date')->values();
     }
 
     public function store(Request $request)
