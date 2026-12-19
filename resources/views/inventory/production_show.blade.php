@@ -528,8 +528,7 @@
                                         <table class="table align-middle mb-0" style="font-size: 0.84rem;">
                                             <thead>
                                                 <tr class="text-secondary bg-light border-bottom" style="font-size: 0.76rem; font-weight: 600; letter-spacing: 0.3px;">
-                                                    <th class="px-3 py-2.5" style="width: 28%;">NAMA BAHAN BAKU</th>
-                                                    <th class="px-3 py-2.5 text-center" style="width: 10%;">TIPE</th>
+                                                    <th class="px-3 py-2.5" style="width: 38%;">NAMA BAHAN BAKU</th>
                                                     <th class="px-3 py-2.5 text-end" style="width: 14%;">HARGA SATUAN</th>
                                                     <th class="px-3 py-2.5 text-center" style="width: 15%;">QTY DIPOTONG</th>
                                                     <th class="px-3 py-2.5 text-center" style="width: 9%;">SATUAN</th>
@@ -551,11 +550,6 @@
                                                         @if($mat->cnote)
                                                         <span class="text-muted ms-1 small">({{ $mat->cnote }})</span>
                                                         @endif
-                                                    </td>
-                                                    <td class="px-3 py-2.5 text-center">
-                                                        <span class="badge bg-secondary-subtle text-secondary border px-1.5 py-1" style="font-size: 0.68rem;">
-                                                            {{ $mat->citem_type ?: 'PRODUK' }}
-                                                        </span>
                                                     </td>
                                                     <td class="px-3 py-2.5 text-end text-muted text-nowrap">
                                                         Rp {{ number_format($mat->ncost, $matCostDecimals, ',', '.') }}
@@ -630,11 +624,6 @@
                                                             </option>
                                                             @endforeach
                                                         </select>
-                                                    </td>
-                                                    <td class="px-3 py-2.5 text-center">
-                                                        <span class="badge bg-secondary-subtle text-secondary border px-1.5 py-1" style="font-size: 0.68rem;">
-                                                            BAHAN
-                                                        </span>
                                                     </td>
                                                     <td class="px-3 py-2.5 text-end text-muted text-nowrap" id="inlineMatPrice_{{ $pItem->nid }}">
                                                         -
