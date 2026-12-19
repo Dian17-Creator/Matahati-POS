@@ -782,7 +782,7 @@
 
 {{-- Modal Tambah Bahan Baku Manual --}}
 @if($canModifyData && $production->isDraft())
-<div class="modal fade" id="modalAddMaterial" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="modalAddMaterial" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow">
             <form action="{{ route('inventory.production.materials.store', $production->nid) }}" method="POST">

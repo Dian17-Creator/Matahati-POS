@@ -27,17 +27,18 @@ class SalesDetailEmailReportService
     /**
      * Kirim laporan penjualan harian. Satu email dikirim untuk setiap unit laporan:
      * satu outlet (mode per outlet) atau satu departemen yang menggabungkan outletnya.
+     * Jika $outletId diisi, hanya unit yang memuat outlet tersebut yang dikirim.
      *
      * @return array{sent: int, failed: int}
      */
-    public function sendDaily(?Carbon $date = null): array
+    public function sendDaily(?Carbon $date = null, ?int $outletId = null): array
     {
         $date ??= now()->subDay();
 
         $sent = 0;
         $failed = 0;
 
-        foreach ($this->resolveUnits() as $unit) {
+        foreach ($this->resolveUnits($outletId) as $unit) {
             try {
                 $this->sendUnit($unit, $date);
                 $sent++;
@@ -55,11 +56,11 @@ class SalesDetailEmailReportService
     /**
      * Susun unit laporan dari pengaturan. Pengaturan departemen (gabungan) dan pengaturan
      * per outlet berdiri sendiri: masing-masing punya penerima sendiri dan keduanya
-     * dikirim terpisah bila aktif.
+     * dikirim terpisah bila aktif. Jika $outletId diisi, hanya unit yang memuat outlet itu yang dikembalikan.
      *
      * @return array<int, array{title: string, outlets: Collection<int, MposOutlet>, recipients: array<int, string>}>
      */
-    private function resolveUnits(): array
+    private function resolveUnits(?int $outletId = null): array
     {
         $settings = MposReportEmailSetting::with(['outlet', 'department'])->get();
 
@@ -95,6 +96,13 @@ class SalesDetailEmailReportService
                 'outlets' => collect([$outlet]),
                 'recipients' => $recipients,
             ];
+        }
+
+        if ($outletId !== null) {
+            $units = array_values(array_filter(
+                $units,
+                fn (array $unit): bool => $unit['outlets']->contains(fn (MposOutlet $outlet): bool => (int) $outlet->nid === $outletId)
+            ));
         }
 
         return $units;

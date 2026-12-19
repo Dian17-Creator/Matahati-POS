@@ -508,7 +508,7 @@
 
         @if($canModifyData)
         <!-- ==================== MODAL TAMBAH STOK MASUK MANUAL ==================== -->
-        <div class="modal fade" id="createStockInModal" tabindex="-1" aria-labelledby="createStockInModalLabel" aria-hidden="true">
+        <div class="modal fade" id="createStockInModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false" aria-labelledby="createStockInModalLabel" aria-hidden="true">
             <div class="modal-dialog modal-xl modal-dialog-centered" style="max-width: 1040px;">
                 <div class="modal-content border-0 shadow">
                     <form action="{{ route('inventory.stock-in.store') }}" method="POST" id="createStockInForm">

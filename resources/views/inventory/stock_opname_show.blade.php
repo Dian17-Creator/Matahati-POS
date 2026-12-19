@@ -472,7 +472,7 @@
 
 {{-- ==================== MODAL TAMBAH PRODUK (GAMBAR 4 OLSERA) ==================== --}}
 @if($canModifyData && $opname->isDraft())
-<div class="modal fade" id="modalTambahProduk" tabindex="-1" aria-labelledby="modalTambahProdukLabel" aria-hidden="true">
+<div class="modal fade" id="modalTambahProduk" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false" aria-labelledby="modalTambahProdukLabel" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-scrollable">
         <div class="modal-content border-0 shadow">
             <form action="{{ route('inventory.stock-opname.items.store', $opname->nid) }}" method="POST" id="formAddProducts">

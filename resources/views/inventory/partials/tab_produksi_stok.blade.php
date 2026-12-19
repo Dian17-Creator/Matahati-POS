@@ -219,7 +219,7 @@
 
 @if($canModifyData)
 <!-- ==================== MODAL TAMBAH PRODUKSI STOK BARU (LENGKAP DENGAN PRODUK & BAHAN) ==================== -->
-<div class="modal fade" id="modalTambahProduksi" tabindex="-1" aria-labelledby="modalTambahProduksiLabel" aria-hidden="true">
+<div class="modal fade" id="modalTambahProduksi" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false" aria-labelledby="modalTambahProduksiLabel" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered" style="max-width: 1060px;">
         <div class="modal-content border-0 shadow">
             <form action="{{ route('inventory.production.store') }}" method="POST" id="formCreateProduction">

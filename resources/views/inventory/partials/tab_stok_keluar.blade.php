@@ -396,7 +396,7 @@
 </div>
 
 <!-- ==================== MODAL TAMBAH STOK KELUAR (MIRIP MODAL PEMBELIAN BARU) ==================== -->
-<div class="modal fade" id="createStockOutModal" tabindex="-1" aria-labelledby="createStockOutModalLabel" aria-hidden="true">
+<div class="modal fade" id="createStockOutModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false" aria-labelledby="createStockOutModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered" style="max-width: 1040px;">
         <div class="modal-content border-0 shadow">
             <form action="{{ route('inventory.stock-out.store') }}" method="POST" id="createStockOutForm">
