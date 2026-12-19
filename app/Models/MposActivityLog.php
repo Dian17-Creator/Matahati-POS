@@ -13,6 +13,10 @@ class MposActivityLog extends Model
 
     public const ACTION_DELETE = 'DELETE';
 
+    public const ACTION_POST = 'POST';
+
+    public const ACTION_CANCEL = 'CANCEL';
+
     public const ACTION_LOGIN = 'LOGIN';
 
     public const ACTION_LOGOUT = 'LOGOUT';

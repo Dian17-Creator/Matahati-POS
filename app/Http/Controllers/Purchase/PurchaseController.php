@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Purchase;
 
 use App\Http\Controllers\Controller;
+use App\Models\MposActivityLog;
 use App\Models\MposIngredients;
 use App\Models\MposOutlet;
 use App\Models\MposProduct;
@@ -10,6 +11,7 @@ use App\Models\MposPurchaseD;
 use App\Models\MposPurchaseH;
 use App\Models\MposStockMutation;
 use App\Models\MposSupplier;
+use App\Services\ActivityLogService;
 use App\Services\ProductCostService;
 use App\Traits\ResolvesOutletScope;
 use Carbon\Carbon;
@@ -341,6 +343,8 @@ class PurchaseController extends Controller
             $purchase->ntotal_amount = $totalAmount;
             $purchase->save();
 
+            $this->logPurchaseActivity($purchase, MposActivityLog::ACTION_CREATE, 'dibuat sebagai pesanan');
+
             DB::commit();
 
             $msg = $itemsCount > 0
@@ -650,6 +654,8 @@ class PurchaseController extends Controller
 
             $purchase->ntotal_amount = $totalAmount;
             $purchase->save();
+
+            $this->logPurchaseActivity($purchase, MposActivityLog::ACTION_CREATE, 'dibuat dari import PDF');
 
             DB::commit();
 
@@ -1082,6 +1088,8 @@ class PurchaseController extends Controller
                 ]);
             }
 
+            $this->logPurchaseActivity($purchase, MposActivityLog::ACTION_POST, 'diterima, stok bertambah');
+
             DB::commit();
 
             return redirect()->back()->with('success', 'Konfirmasi berhasil! Barang telah diterima dan stok Produk / Bahan Baku telah otomatis bertambah.');
@@ -1132,6 +1140,37 @@ class PurchaseController extends Controller
         ]);
     }
 
+    /**
+     * Catat siklus dokumen pembelian ke log aktivitas sebagai satu ringkasan (tanpa menyalin item).
+     * Panggil sebelum DB::commit() agar ikut dibatalkan bila transaksi di-rollback.
+     */
+    protected function logPurchaseActivity(MposPurchaseH $purchase, string $action, string $statement, ?string $reason = null): void
+    {
+        $purchase->loadMissing('supplier');
+        $itemCount = $purchase->details()->count();
+        $total = (float) $purchase->ntotal_amount;
+        $supplierName = $purchase->supplier?->cname;
+
+        app(ActivityLogService::class)->logDocument(
+            request(),
+            'Pembelian',
+            $action,
+            'MposPurchaseH',
+            (string) $purchase->cno_purchase,
+            $purchase->nid_outlet !== null ? (int) $purchase->nid_outlet : null,
+            "Pembelian {$purchase->cno_purchase} {$statement}: {$itemCount} item, total Rp " . number_format($total, 0, ',', '.'),
+            [
+                'Status' => $purchase->cstatus,
+                'Supplier' => $supplierName,
+                'Jumlah item' => $itemCount,
+                'Total nilai' => $total,
+                'Status pembayaran' => $purchase->cpayment_status,
+                'Alasan revisi' => $reason,
+                'Catatan' => $purchase->cnote,
+            ],
+            (int) $purchase->nid
+        );
+    }
     public function cancel(Request $request, string $id)
     {
         $purchase = MposPurchaseH::findOrFail($id);
@@ -1146,6 +1185,8 @@ class PurchaseController extends Controller
 
         $purchase->cstatus = MposPurchaseH::STATUS_CANCELLED;
         $purchase->save();
+
+        $this->logPurchaseActivity($purchase, MposActivityLog::ACTION_CANCEL, 'dibatalkan');
 
         return redirect()->back()->with('success', "Pesanan {$purchase->cno_purchase} berhasil dibatalkan.");
     }
@@ -1526,6 +1567,8 @@ class PurchaseController extends Controller
             $purchase->cedited_by = Auth::user()?->cname ?: (Auth::user()?->email ?: 'SPV');
             $purchase->cedit_reason = trim((string) $request->input('cedit_reason'));
             $purchase->save();
+
+            $this->logPurchaseActivity($purchase, MposActivityLog::ACTION_UPDATE, 'direvisi setelah diterima', $purchase->cedit_reason);
 
             DB::commit();
 
