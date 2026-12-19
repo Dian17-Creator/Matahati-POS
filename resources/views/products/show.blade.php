@@ -10,9 +10,9 @@
 <link href="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/css/tom-select.bootstrap5.min.css" rel="stylesheet">
 <style>
     .product-detail-wrapper {
-        max-width: 1080px;
+        max-width: none;
         margin: 0 auto;
-        padding: 0.25rem 3.5rem 1.5rem;
+        padding: 0.25rem 1rem 1.5rem;
     }
 
     @media (max-width: 991.98px) {
@@ -1184,6 +1184,52 @@ $isProfilTabActive = !$isHargaTabActive && !$isResepTabActive;
                             </div>
                         </div>
                     </form>
+                </div>
+            </div>
+
+            <!-- Rincian Pergerakan Stok -->
+            <div class="card product-detail-card mb-4">
+                <div class="card-header bg-white pt-3 pb-2 border-bottom">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <h5 class="mb-0">Rincian Pergerakan Stok</h5>
+                        <form method="GET" action="{{ route('products.show', $product->nid) }}" class="d-flex flex-wrap align-items-center gap-2">
+                            @if(request()->filled('nid_outlet'))
+                            <input type="hidden" name="nid_outlet" value="{{ request('nid_outlet') }}">
+                            @endif
+                            <input type="date" name="movement_start" class="form-control form-control-sm" style="width: auto;" value="{{ $movementStartDate }}">
+                            <span class="small text-muted">s/d</span>
+                            <input type="date" name="movement_end" class="form-control form-control-sm" style="width: auto;" value="{{ $movementEndDate }}">
+                            <button type="submit" class="btn btn-sm btn-outline-primary">Tampilkan</button>
+                        </form>
+                    </div>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Tanggal</th>
+                                    <th>Tipe</th>
+                                    <th class="text-end">Qty</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($stockMovements as $movement)
+                                <tr>
+                                    <td>{{ \Carbon\Carbon::parse($movement['date'])->format('d/m/Y') }}</td>
+                                    <td>{{ $movement['type'] }}</td>
+                                    <td class="text-end fw-semibold {{ $movement['qty'] < 0 ? 'text-danger' : 'text-success' }}">
+                                        {{ ($movement['qty'] > 0 ? '+' : '') . rtrim(rtrim(number_format($movement['qty'], 2, ',', '.'), '0'), ',') }} {{ $product->csatuan ?: 'PCS' }}
+                                    </td>
+                                </tr>
+                                @empty
+                                <tr>
+                                    <td colspan="3"class="text-center text-muted py-4">Tidak ada pergerakan stok pada periode ini.</td>
+                                </tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
 
