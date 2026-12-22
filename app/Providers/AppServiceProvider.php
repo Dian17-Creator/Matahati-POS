@@ -33,10 +33,12 @@ class AppServiceProvider extends ServiceProvider
         View::composer('*', function ($view) {
             $user = Auth::user();
             $isCashierReadOnly = (bool) ($user && method_exists($user, 'isCashierLevel') && $user->isCashierLevel());
+            $isReportOnlyUser = (bool) ($user && method_exists($user, 'isReportLevel') && $user->isReportLevel());
 
             $view->with([
                 'isCashierReadOnly' => $isCashierReadOnly,
-                'canModifyData' => ! $isCashierReadOnly,
+                'isReportOnlyUser' => $isReportOnlyUser,
+                'canModifyData' => ! $isCashierReadOnly && ! $isReportOnlyUser,
             ]);
         });
 
@@ -63,6 +65,11 @@ class AppServiceProvider extends ServiceProvider
 
                 $mposUser = MposUser::where('nid_user', $user->nid ?? $user->id)->first();
                 if ($mposUser && !$mposUser->fowner && ($mposUser->fcaptain || $mposUser->fcashier)) {
+                    $isSuperAdmin = false;
+                }
+
+                $isReportUser = method_exists($user, 'isReportLevel') && $user->isReportLevel();
+                if ($isReportUser) {
                     $isSuperAdmin = false;
                 }
 
@@ -104,7 +111,7 @@ class AppServiceProvider extends ServiceProvider
                 }
 
                 // Activity Timeline: Owner/Admin dan SPV saja (kasir dan captain tidak melihat ikon)
-                $isSpvUser = (bool) (($mposUser && $mposUser->fspv) || MposUserSpv::where('nid_user', $user->nid ?? $user->id)->exists());
+                $isSpvUser = ! $isReportUser && (bool) (($mposUser && $mposUser->fspv) || MposUserSpv::where('nid_user', $user->nid ?? $user->id)->exists());
                 $canViewActivityTimeline = $isSuperAdmin || $isSpvUser;
 
                 $view->with([

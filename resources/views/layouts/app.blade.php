@@ -760,6 +760,7 @@
                     $isSettingsActive = request()->routeIs(['settings.*', 'payments.*']);
                     @endphp
 
+                    @unless(!empty($isReportOnlyUser))
                     <a href="{{ route('dashboard') }}" class="nav-top-link {{ request()->routeIs('dashboard') ? 'active' : '' }}">
                         <span class="nav-icon">
                             <img src="{{ asset('images/ic_matahati_home.svg') }}" alt="Dashboard" class="nav-svg-icon">
@@ -855,6 +856,8 @@
                         </div>
                     </div>
 
+                    @endunless
+
                     <!-- Laporan & Pembukuan -->
                     <div class="nav-category d-flex align-items-center justify-content-between {{ $isReportsActive ? '' : 'collapsed' }} {{ $isReportsActive ? 'active-parent' : '' }}"
                         data-bs-toggle="collapse"
@@ -906,6 +909,7 @@
                     </div>
                     @endif
 
+                    @unless(!empty($isReportOnlyUser))
                     <hr class="sidebar-divider">
 
                     <!-- Pengaturan -->
@@ -939,6 +943,7 @@
                             </a>
                         </div>
                     </div>
+                    @endunless
                 </div>
 
                 <div class="text-center text-muted small py-3">Versi {{ trim((string) @file_get_contents(base_path('VERSION'))) ?: '-' }}</div>

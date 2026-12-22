@@ -22,11 +22,13 @@ use App\Services\LoyaltyRedemptionService;
 use App\Services\RecipeStockService;
 use App\Traits\ResolvesAuthenticatedMposUser;
 use App\Traits\ResolvesPosSalesModels;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -443,6 +445,7 @@ class TransactionController extends Controller
             'loyalty_redemptions.*.cnote' => 'nullable|string|max:500',
             'loyalty_redemptions.*.qty' =>'nullable|integer|min:1|max:' . LoyaltyRedemptionService::MAX_UNITS_PER_TRANSACTION,
             'loyalty_client_ref' => 'nullable|string|max:64',
+            'client_request_id' => 'nullable|string|max:64',
 
             'ccancel_note' => 'nullable|string|max:1000',
             'cstatus' => 'nullable|string|max:50',
@@ -478,6 +481,96 @@ class TransactionController extends Controller
             ], 403);
         }
 
+        $clientRequestKey = $this->clientRequestCacheKey($validated);
+        if ($clientRequestKey === null) {
+            return $this->createPosTransaction($request, $validated, $loggedInMposUser);
+        }
+
+        // Request dengan client_request_id yang sama diproses bergantian; yang kedua memakai hasil yang pertama.
+        try {
+            return Cache::lock($clientRequestKey . ':lock', 120)->block(15, function () use ($request, $validated, $loggedInMposUser, $clientRequestKey) {
+                return $this->replayClientRequest($clientRequestKey)
+                    ?? $this->createPosTransaction($request, $validated, $loggedInMposUser);
+            });
+        } catch (LockTimeoutException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Transaksi sebelumnya masih diproses. Tunggu sebentar lalu tekan Bayar lagi.',
+            ], 409);
+        }
+    }
+
+    /**
+     * Kunci cache idempotensi; null bila aplikasi (versi lama) tidak mengirim client_request_id.
+     */
+    protected function clientRequestCacheKey(array $validated): ?string
+    {
+        $clientRequestId = $validated['client_request_id'] ?? null;
+
+        return empty($clientRequestId)
+            ? null
+            : 'pos:client-request:' . (int) $validated['nid_outlet'] . ':' . $clientRequestId;
+    }
+
+    /**
+     * Respons transaksi yang sudah dibuat oleh client_request_id ini, atau null bila belum ada.
+     */
+    protected function replayClientRequest(string $cacheKey): ?JsonResponse
+    {
+        $record = Cache::get($cacheKey);
+        if (! $record) {
+            return null;
+        }
+
+        [$headerModelClass] = $this->modelClassesForCategory($record['category']);
+        $transaction = $headerModelClass::where('nid', $record['nid'])->first();
+
+        return $transaction ? $this->replayedTransactionResponse($transaction) : null;
+    }
+
+    /**
+     * Dipanggil setelah commit. Kegagalan menulis cache tidak boleh menggagalkan transaksi yang sudah tersimpan.
+     */
+    protected function rememberClientRequest(array $validated, MposSalesH|MposSalesoffH $transaction, string $category): void
+    {
+        $cacheKey = $this->clientRequestCacheKey($validated);
+        if ($cacheKey === null) {
+            return;
+        }
+
+        try {
+            Cache::put($cacheKey, ['nid' => $transaction->nid, 'category' => $category], now()->addDay());
+        } catch (\Throwable $e) {
+            Log::error('Gagal menyimpan client_request_id ke cache: ' . $e->getMessage(), [
+                'exception' => $e,
+                'cnotransaction' => $transaction->cnotransaction,
+            ]);
+        }
+    }
+
+    protected function replayedTransactionResponse(MposSalesH|MposSalesoffH $transaction): JsonResponse
+    {
+        $loyaltyService = app(LoyaltyRedemptionService::class);
+        $transaction->load(['details.product.comboItems.product', 'payment', 'paymentDual', 'outlet', 'posUser.user']);
+        $transaction->setAttribute('ctransaction_category', $this->categoryForTransaction($transaction));
+
+        $redemptions = $loyaltyService->summaryFor($transaction);
+        if (! empty($redemptions)) {
+            $transaction->setAttribute('loyalty_redemptions', $redemptions);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Transaksi berhasil dibuat',
+            'data' => [
+                'transaction' => $transaction,
+                'details' => $transaction->details,
+            ],
+        ], 200);
+    }
+
+    protected function createPosTransaction(Request $request, array $validated, MposUser $loggedInMposUser): JsonResponse
+    {
         $loyaltyRequests = array_values($validated['loyalty_redemptions'] ?? []);
         $loyaltyClientRef = $validated['loyalty_client_ref'] ?? null;
         $loyaltyService = app(LoyaltyRedemptionService::class);
@@ -486,18 +579,7 @@ class TransactionController extends Controller
         if ($loyaltyRequests !== [] && $loyaltyClientRef !== null && $loyaltyClientRef !== '') {
             $replayed = $loyaltyService->findTransactionByClientRef($loyaltyClientRef);
             if ($replayed) {
-                $replayed->load(['details.product.comboItems.product', 'payment', 'paymentDual', 'outlet', 'posUser.user']);
-                $replayed->setAttribute('ctransaction_category', $this->categoryForTransaction($replayed));
-                $replayed->setAttribute('loyalty_redemptions', $loyaltyService->summaryFor($replayed));
-
-                return response()->json([
-                    'success' => true,
-                    'message' => 'Transaksi berhasil dibuat',
-                    'data' => [
-                        'transaction' => $replayed,
-                        'details' => $replayed->details,
-                    ],
-                ], 200);
+                return $this->replayedTransactionResponse($replayed);
             }
         }
 
@@ -1056,6 +1138,8 @@ class TransactionController extends Controller
             }
 
             DB::commit();
+
+            $this->rememberClientRequest($validated, $salesH, $category);
 
             // Trigger generate invoice PDF saat transaksi dibuat/dibayar
             try {

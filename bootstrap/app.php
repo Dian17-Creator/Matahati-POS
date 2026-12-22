@@ -16,6 +16,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'owner' => \App\Http\Middleware\EnsureOwnerLevel::class,
             'prevent.cashier.write' => \App\Http\Middleware\PreventCashierWrite::class,
+            'restrict.report.user' => \App\Http\Middleware\RestrictReportUser::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

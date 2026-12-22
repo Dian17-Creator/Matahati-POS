@@ -14,6 +14,9 @@ class Muser extends Authenticatable
     public $timestamps = false;
 
     private ?bool $cachedIsCashierLevel = null;
+
+    private ?bool $cachedIsReportLevel = null;
+
     protected $fillable = [
         'cemail',
         'cmailaddress',
@@ -110,8 +113,33 @@ class Muser extends Authenticatable
         return $this->hasMany(MposUserSpv::class, 'nid_user', 'nid');
     }
 
+    /**
+     * Determine whether this user is strictly at the Report level in POS
+     * (has freport = 1 and no other POS role such as Owner, SPV, Captain, or Cashier).
+     * Report users may only open the report menu in the web back-office.
+     */
+    public function isReportLevel(): bool
+    {
+        if ($this->cachedIsReportLevel !== null) {
+            return $this->cachedIsReportLevel;
+        }
+
+        $posRoles = $this->posUsers()->get(['fowner', 'fspv', 'fcaptain', 'fcashier', 'freport']);
+
+        $hasReportRole = $posRoles->contains(fn (MposUser $row): bool => (bool) $row->freport);
+        $hasOtherRole = $posRoles->contains(
+            fn (MposUser $row): bool => (bool) ($row->fowner || $row->fspv || $row->fcaptain || $row->fcashier)
+        );
+
+        return $this->cachedIsReportLevel = $hasReportRole && ! $hasOtherRole;
+    }
+
     public function isSpv()
     {
+        if ($this->isReportLevel()) {
+            return false;
+        }
+
         if ($this->posUser && (bool) $this->posUser->fspv) {
             return true;
         }
@@ -130,8 +158,8 @@ class Muser extends Authenticatable
             return true;
         }
 
-        // 2. If user is assigned as SPV, Captain, or Cashier in POS without owner, they are below owner level
-        if ($this->isSpv()) {
+        // 2. If user is assigned as SPV, Captain, Cashier, or Report in POS without owner, they are below owner level
+        if ($this->isReportLevel() || $this->isSpv()) {
             return false;
         }
 
@@ -203,6 +231,10 @@ class Muser extends Authenticatable
 
         if ($posUser && $posUser->fcashier) {
             return 'Kasir';
+        }
+
+        if ($posUser && $posUser->freport) {
+            return 'Laporan';
         }
 
         if ($this->isSpv()) {
