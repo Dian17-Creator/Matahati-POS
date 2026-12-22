@@ -85,7 +85,6 @@
                class="report-nav-item {{ $activeReport === 'sales_overview' ? 'active' : '' }}"
                data-keyword="laporan keseluruhan penjualan">
                 <div class="d-flex align-items-center">
-                    <i class="bi bi-clipboard-data me-2 report-nav-icon"></i>
                     <span>Laporan Keseluruhan Penjualan</span>
                 </div>
             </a>
@@ -95,7 +94,6 @@
                class="report-nav-item {{ $activeReport === 'sales_detail' ? 'active' : '' }}"
                data-keyword="rincian penjualan">
                 <div class="d-flex align-items-center">
-                    <i class="bi bi-file-earmark-text me-2 report-nav-icon"></i>
                     <span>Rincian Penjualan</span>
                 </div>
             </a>
@@ -105,7 +103,6 @@
                class="report-nav-item {{ $activeReport === 'sales_item' ? 'active' : '' }}"
                data-keyword="item penjualan">
                 <div class="d-flex align-items-center">
-                    <i class="bi bi-box me-2 report-nav-icon"></i>
                     <span>Item Penjualan</span>
                 </div>
             </a>
@@ -115,7 +112,6 @@
                class="report-nav-item {{ $activeReport === 'product_qty' ? 'active' : '' }}"
                data-keyword="qty produk terjual">
                 <div class="d-flex align-items-center">
-                    <i class="bi bi-bar-chart-line me-2 report-nav-icon"></i>
                     <span>Qty Produk Terjual</span>
                 </div>
             </a>
@@ -125,7 +121,6 @@
                class="report-nav-item {{ $activeReport === 'stock_in' ? 'active' : '' }}"
                data-keyword="stok masuk">
                 <div class="d-flex align-items-center">
-                    <i class="bi bi-box-arrow-in-down me-2 report-nav-icon"></i>
                     <span>Stok Masuk</span>
                 </div>
             </a>
@@ -135,7 +130,6 @@
                class="report-nav-item {{ $activeReport === 'purchase_item' ? 'active' : '' }}"
                data-keyword="item pembelian berdasarkan tanggal">
                 <div class="d-flex align-items-center">
-                    <i class="bi bi-cart-check me-2 report-nav-icon"></i>
                     <span>Item Pembelian berdasarkan Tanggal</span>
                 </div>
             </a>
@@ -145,7 +139,6 @@
                class="report-nav-item {{ $activeReport === 'customer_product' ? 'active' : '' }}"
                data-keyword="laporan pelanggan">
                 <div class="d-flex align-items-center">
-                    <i class="bi bi-person-lines-fill me-2 report-nav-icon"></i>
                     <span>Laporan Pelanggan</span>
                 </div>
             </a>
