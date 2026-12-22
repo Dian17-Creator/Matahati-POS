@@ -52,13 +52,16 @@
         align-items: center;
         background: none;
         border: 0;
-        border-bottom: 1px solid #e2e8f0;
         padding: 14px 4px;
-        margin-bottom: 12px;
+        margin-bottom: 4px;
         font-size: 0.9rem;
         font-weight: 500;
         color: #334155;
     }
+    .overview-box { border-radius: 0 !important; }
+    .overview-box .table-bordered > :not(caption) > * > * { border-width: 0 0 1px 0; border-color: #eef1f5; }
+    .overview-box .table-bordered > :not(caption) > * > * + * { border-width: 0 0 1px 1px; }
+    .overview-box .table-bordered > thead > tr > * { border-color: #e6eaf0; }
     .overview-toggle i { transition: transform 0.2s ease; }
     .overview-toggle[aria-expanded="true"] i { transform: rotate(180deg); }
     @media print {
@@ -167,7 +170,7 @@
                         <span>Ringkasan Diskon</span><i class="bi bi-chevron-down"></i>
                     </button>
                     <div class="collapse show" id="secDiscount">
-                        <div class="border rounded-3 overflow-hidden mb-4">
+                        <div class="border overflow-hidden overview-box mb-4">
                             <div class="px-3 py-2 bg-light small text-secondary fw-semibold">Ringkasan</div>
                             <div class="px-3 py-2 small">
                                 <div>Qty Pesanan: <strong>{{ $rupiah($discount['total_qty']) }}</strong></div>
@@ -207,7 +210,7 @@
                         <span>Pesanan Dibatalkan</span><i class="bi bi-chevron-down"></i>
                     </button>
                     <div class="collapse show" id="secCancelled">
-                        <div class="border rounded-3 overflow-hidden mb-4">
+                        <div class="border overflow-hidden overview-box mb-4">
                             <div class="px-3 py-2 bg-light small text-secondary fw-semibold">Ringkasan</div>
                             <div class="table-responsive">
                                 <table class="table table-bordered align-middle mb-0 text-nowrap">
@@ -239,7 +242,7 @@
                         <span>Ringkasan Metode Pembayaran</span><i class="bi bi-chevron-down"></i>
                     </button>
                     <div class="collapse show" id="secPayment">
-                        <div class="border rounded-3 overflow-hidden mb-2">
+                        <div class="border overflow-hidden overview-box mb-2">
                             <div class="px-3 py-2 bg-light small text-secondary fw-semibold">Ringkasan</div>
                             <div class="px-3 py-2 small">
                                 <div>Jumlah (IDR): <strong>IDR {{ $rupiah($payment['total_amount']) }}</strong></div>
