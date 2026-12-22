@@ -55,7 +55,7 @@ class ActivityTimelineController extends Controller
                 'icon' => $this->resolveIcon($log->caction),
                 'time' => $log->dcreated_at->format('d M Y H:i:s'),
                 'time_human' => $log->dcreated_at->locale('id')->diffForHumans(),
-                'has_details' => $log->details_count > 0,
+                'has_details' => $log->details_count > 0 && $log->caction !== MposActivityLog::ACTION_DELETE,
             ];
         })->values();
 

@@ -58,6 +58,15 @@
         font-weight: 500;
         color: #334155;
     }
+    .sync-date-btn {
+        color: #94a3b8 !important;
+        transition: color 0.2s ease;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .sync-date-btn:hover { color: #0ea5e9 !important; }
     .overview-box { border-radius: 0 !important; }
     .overview-box .table-bordered > :not(caption) > * > * { border-width: 0 0 1px 0; border-color: #eef1f5; }
     .overview-box .table-bordered > :not(caption) > * > * + * { border-width: 0 0 1px 1px; }
@@ -118,18 +127,21 @@
                 <div class="px-4 py-3 bg-light d-print-none d-flex align-items-center flex-wrap" style="border-bottom: 2px solid #f1f5f9; gap: 8px; position: relative; z-index: 30;">
                     <span class="fw-bold me-1 text-secondary" style="font-size: 0.85rem;">FILTER :</span>
 
+                    <!-- Cakupan outlet: gabungan department / per outlet -->
+                    @include('reports.partials.outlet_scope_filter', ['routeName' => 'reports.sales-overview'])
+
                     <!-- Periode -->
                     <div class="dropdown d-inline-block">
-                        <button type="button" class="filter-chip filter-chip-date dropdown-toggle border-0" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                        <button type="button" class="filter-chip filter-chip-date dropdown-toggle border-0" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Ubah Periode Tanggal">
                             <i class="bi bi-calendar"></i> {{ $periodLabel }}
                             <i class="bi bi-chevron-down ms-1" style="font-size: 0.65rem; opacity: 0.75;"></i>
                         </button>
-                        <div class="dropdown-menu filter-dropdown-menu shadow border-0 p-2" style="min-width: 320px;">
+                        <div class="dropdown-menu filter-dropdown-menu shadow border-0 p-2" style="min-width: 350px;">
                             @php
                                 $quickRanges = [
                                     'Hari Ini' => [today(), today()],
                                     'Kemarin' => [today()->subDay(), today()->subDay()],
-                                    '7 Hari Terakhir' => [today()->subDays(6), today()],
+                                    '7 Hari Lalu' => [today()->subDays(6), today()],
                                     'Bulan Ini' => [now()->startOfMonth(), now()->endOfMonth()],
                                     'Bulan Lalu' => [now()->subMonth()->startOfMonth(), now()->subMonth()->endOfMonth()],
                                 ];
@@ -140,28 +152,32 @@
                             @endforeach
 
                             <hr class="dropdown-divider my-2">
+                            <div class="px-2 py-1 text-muted small fw-semibold">Custom Tanggal</div>
                             <form action="{{ route('reports.sales-overview') }}" method="GET" class="px-1">
                                 @foreach($queryWithout(['start_date', 'end_date']) as $key => $value)
                                     @if(is_scalar($value) && $value !== '')
                                     <input type="hidden" name="{{ $key }}" value="{{ $value }}">
                                     @endif
                                 @endforeach
-                                <div class="d-flex align-items-center gap-2 mb-2">
-                                    <div class="flex-grow-1">
-                                        <label class="form-label small text-muted mb-1 fw-semibold">Dari</label>
-                                        <input type="date" name="start_date" class="form-control form-control-sm" value="{{ $startDate }}" required>
+                                <div class="d-flex align-items-center gap-2 flex-nowrap mb-2">
+                                    <div class="flex-grow-1" style="min-width: 0;">
+                                        <label class="form-label small text-muted mb-1 fw-semibold" style="font-size: 0.75rem;">Dari</label>
+                                        <input type="date" name="start_date" class="form-control form-control-sm px-2 text-center" style="font-size: 0.82rem;" value="{{ $startDate }}" required>
                                     </div>
-                                    <div class="flex-grow-1">
-                                        <label class="form-label small text-muted mb-1 fw-semibold">Sampai</label>
-                                        <input type="date" name="end_date" class="form-control form-control-sm" value="{{ $endDate }}" required>
+                                    <div class="d-flex align-items-center flex-shrink-0" style="padding-top: 25px;">
+                                        <button type="button" class="btn btn-link p-1 border-0 sync-date-btn dropdown-sync-date-btn" title="Samakan Tanggal">
+                                            <i class="bi bi-arrow-left-right fs-6"></i>
+                                        </button>
+                                    </div>
+                                    <div class="flex-grow-1" style="min-width: 0;">
+                                        <label class="form-label small text-muted mb-1 fw-semibold" style="font-size: 0.75rem;">Sampai</label>
+                                        <input type="date" name="end_date" class="form-control form-control-sm px-2 text-center" style="font-size: 0.82rem;" value="{{ $endDate }}" required>
                                     </div>
                                 </div>
-                                <button type="submit" class="btn btn-sm w-100 text-white fw-semibold" style="background-color: #0ea5e9; border-color: #0ea5e9;">Terapkan Tanggal</button>
+                                <button type="submit" class="btn btn-sm w-100 py-1 mt-1 mb-2 text-white fw-semibold" style="background-color: #0ea5e9; border-color: #0ea5e9;">Terapkan Tanggal</button>
                             </form>
                         </div>
                     </div>
-
-                    @include('reports.partials.outlet_scope_filter', ['routeName' => 'reports.sales-overview'])
                 </div>
 
                 <div id="reportResults" class="p-3">
@@ -279,6 +295,21 @@
 @push('scripts')
 <script>
     document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('.dropdown-sync-date-btn').forEach(function (btn) {
+            btn.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                const form = this.closest('form');
+                const startInput = form.querySelector('input[name="start_date"]');
+                const endInput = form.querySelector('input[name="end_date"]');
+                if (startInput.value) {
+                    endInput.value = startInput.value;
+                } else if (endInput.value) {
+                    startInput.value = endInput.value;
+                }
+            });
+        });
+
         if (new URLSearchParams(window.location.search).has('print')) {
             document.querySelectorAll('#reportResults .collapse').forEach(function (el) { el.classList.add('show'); });
             window.print();

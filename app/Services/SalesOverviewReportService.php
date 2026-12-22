@@ -86,11 +86,24 @@ class SalesOverviewReportService extends SalesDetailReportService
     {
         $queries = [];
         foreach ($this->resolveSources($outletIds, $category) as [$headerTable, , , $sourceOutletIds]) {
+            $reversals = DB::table($headerTable)
+                ->select('nid_parent_transaction', DB::raw('SUM(ABS(ngrandtotal)) as reversal_amount'))
+                ->whereNotNull('nid_parent_transaction')
+                ->groupBy('nid_parent_transaction');
+
+            // Transaksi induk yang statusnya masih PAID tapi sudah dibatalkan penuh lewat transaksi anak
+            // (void/refund) juga dihitung, sama seperti filter VOID di Rincian Penjualan.
             $query = DB::table($headerTable)
+                ->leftJoinSub($reversals, 'rev', function ($join) use ($headerTable) {
+                    $join->on("{$headerTable}.nid", '=', 'rev.nid_parent_transaction');
+                })
                 ->where("{$headerTable}.dtransaction", '>=', $startDate)
                 ->where("{$headerTable}.dtransaction", '<=', $endDateParsed)
                 ->whereNull("{$headerTable}.nid_parent_transaction")
-                ->whereIn("{$headerTable}.cstatus", self::CANCELLED_STATUSES);
+                ->where(function ($q) use ($headerTable) {
+                    $q->whereIn("{$headerTable}.cstatus", self::CANCELLED_STATUSES)
+                        ->orWhereRaw("COALESCE(rev.reversal_amount, 0) >= {$headerTable}.ngrandtotal AND {$headerTable}.ngrandtotal > 0");
+                });
 
             $this->applyOutletFilter($query, $headerTable, $sourceOutletIds);
 
