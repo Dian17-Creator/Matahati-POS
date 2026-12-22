@@ -166,10 +166,10 @@
 
                 <div id="reportResults" class="p-3">
                     <!-- Ringkasan Diskon -->
-                    <button class="overview-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#secDiscount" aria-expanded="true">
+                    <button class="overview-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#secDiscount" aria-expanded="false">
                         <span>Ringkasan Diskon</span><i class="bi bi-chevron-down"></i>
                     </button>
-                    <div class="collapse show" id="secDiscount">
+                    <div class="collapse" id="secDiscount">
                         <div class="border overflow-hidden overview-box mb-4">
                             <div class="px-3 py-2 bg-light small text-secondary fw-semibold">Ringkasan</div>
                             <div class="px-3 py-2 small">
@@ -206,10 +206,10 @@
                     </div>
 
                     <!-- Pesanan Dibatalkan -->
-                    <button class="overview-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#secCancelled" aria-expanded="true">
+                    <button class="overview-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#secCancelled" aria-expanded="false">
                         <span>Pesanan Dibatalkan</span><i class="bi bi-chevron-down"></i>
                     </button>
-                    <div class="collapse show" id="secCancelled">
+                    <div class="collapse" id="secCancelled">
                         <div class="border overflow-hidden overview-box mb-4">
                             <div class="px-3 py-2 bg-light small text-secondary fw-semibold">Ringkasan</div>
                             <div class="table-responsive">
@@ -238,10 +238,10 @@
                     </div>
 
                     <!-- Ringkasan Metode Pembayaran -->
-                    <button class="overview-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#secPayment" aria-expanded="true">
+                    <button class="overview-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#secPayment" aria-expanded="false">
                         <span>Ringkasan Metode Pembayaran</span><i class="bi bi-chevron-down"></i>
                     </button>
-                    <div class="collapse show" id="secPayment">
+                    <div class="collapse" id="secPayment">
                         <div class="border overflow-hidden overview-box mb-2">
                             <div class="px-3 py-2 bg-light small text-secondary fw-semibold">Ringkasan</div>
                             <div class="px-3 py-2 small">
@@ -280,6 +280,7 @@
 <script>
     document.addEventListener('DOMContentLoaded', function () {
         if (new URLSearchParams(window.location.search).has('print')) {
+            document.querySelectorAll('#reportResults .collapse').forEach(function (el) { el.classList.add('show'); });
             window.print();
         }
     });
