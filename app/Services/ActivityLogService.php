@@ -191,23 +191,6 @@ class ActivityLogService
     public function logModelDeleted(Model $model): MposActivityLog
     {
         $settings = $this->modelSettings($model);
-        $ignored = $this->ignoredFields($settings);
-        $masked = $settings['masked'] ?? [];
-        $labels = $settings['labels'] ?? [];
-
-        $details = [];
-        foreach ($model->getAttributes() as $field => $value) {
-            if ($value === null || in_array($field, $ignored, true) || $field === $model->getKeyName()) {
-                continue;
-            }
-
-            $details[] = $this->fieldDetail(
-                $field,
-                $labels[$field] ?? $field,
-                in_array($field, $masked, true) ? '***' : $this->formatLogValue($value),
-                null
-            );
-        }
 
         $module = $settings['module'];
         $label = $this->resolveModelLabel($model, $settings);
@@ -220,7 +203,7 @@ class ActivityLogService
             'centity_label' => $label,
             'nid_outlet' => $this->resolveModelOutletId($model),
             'cdescription' => "{$module} \"{$label}\" dihapus",
-        ], array_slice($details, 0, (int) config('activity_log.max_detail_fields', 60)));
+        ]);
     }
 
     /**
