@@ -268,6 +268,9 @@ Route::middleware(['auth', 'prevent.cashier.write'])->group(function () {
         Route::get('customer-product/products', [\App\Http\Controllers\Report\CustomerProductReportController::class, 'getProductsByCategory'])->name('customer-product.products');
         Route::get('customer-product/export', [\App\Http\Controllers\Report\CustomerProductReportController::class, 'exportExcel'])->name('customer-product.export');
         
+        Route::get('sales-overview', [\App\Http\Controllers\Report\SalesOverviewReportController::class, 'index'])->name('sales-overview');
+        Route::get('sales-overview/export', [\App\Http\Controllers\Report\SalesOverviewReportController::class, 'exportExcel'])->name('sales-overview.export');
+
         Route::get('sales-detail', [\App\Http\Controllers\Report\SalesDetailReportController::class, 'index'])->name('sales-detail');
         Route::get('sales-detail/export', [\App\Http\Controllers\Report\SalesDetailReportController::class, 'exportExcel'])->name('sales-detail.export');
         Route::post('sales-detail/import', [\App\Http\Controllers\Report\SalesDetailReportController::class, 'import'])->name('sales-detail.import');

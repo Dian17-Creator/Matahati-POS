@@ -35,7 +35,7 @@ class SalesDetailReportService
      * @param  int|string|array<int, int>|null  $outletId
      * @return array<int, array{0: string, 1: string, 2: string, 3: int|string|array<int, int>|null}>
      */
-    private function resolveSources($outletId, string $category): array
+    protected function resolveSources($outletId, string $category): array
     {
         if (is_array($outletId)) {
             $onlineIds = [];
@@ -82,7 +82,7 @@ class SalesDetailReportService
      *
      * @param  int|string|array<int, int>|null  $outletId
      */
-    private function applyOutletFilter($query, string $headerTable, $outletId): void
+    protected function applyOutletFilter($query, string $headerTable, $outletId): void
     {
         if (is_array($outletId)) {
             $ids = $this->allowedOutletIds === null

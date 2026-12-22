@@ -1,7 +1,9 @@
 @php
     $activeReport = $activeReport ?? 'sales_detail';
     $activeReportLabel = 'Rincian Penjualan';
-    if ($activeReport === 'sales_item') {
+    if ($activeReport === 'sales_overview') {
+        $activeReportLabel = 'Laporan Keseluruhan Penjualan';
+    } elseif ($activeReport === 'sales_item') {
         $activeReportLabel = 'Item Penjualan';
     } elseif ($activeReport === 'purchase_item') {
         $activeReportLabel = 'Item Pembelian berdasarkan Tanggal';
@@ -35,7 +37,12 @@
 
             <!-- Dropdown Options Menu -->
             <div class="report-search-menu shadow border d-none" id="reportSearchMenu">
-                <a class="report-search-option {{ $activeReport === 'sales_detail' ? 'active' : '' }}" 
+                <a class="report-search-option {{ $activeReport === 'sales_overview' ? 'active' : '' }}"
+                   href="{{ route('reports.sales-overview') }}"
+                   data-keyword="laporan keseluruhan penjualan">
+                    Laporan Keseluruhan Penjualan
+                </a>
+                <a class="report-search-option {{ $activeReport === 'sales_detail' ? 'active' : '' }}"
                    href="{{ route('reports.sales-detail') }}" 
                    data-keyword="rincian penjualan">
                     Rincian Penjualan
@@ -73,6 +80,16 @@
 
         <!-- Vertical Report List (3 Laporan) -->
         <div class="report-nav-list d-flex flex-column gap-1" id="reportNavList">
+            <!-- Laporan Keseluruhan Penjualan -->
+            <a href="{{ route('reports.sales-overview') }}"
+               class="report-nav-item {{ $activeReport === 'sales_overview' ? 'active' : '' }}"
+               data-keyword="laporan keseluruhan penjualan">
+                <div class="d-flex align-items-center">
+                    <i class="bi bi-clipboard-data me-2 report-nav-icon"></i>
+                    <span>Laporan Keseluruhan Penjualan</span>
+                </div>
+            </a>
+
             <!-- 1. Rincian Penjualan -->
             <a href="{{ route('reports.sales-detail') }}" 
                class="report-nav-item {{ $activeReport === 'sales_detail' ? 'active' : '' }}"
