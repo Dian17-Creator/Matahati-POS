@@ -64,6 +64,10 @@ trait ResolvesOutletScope
             return false;
         }
 
+        if ($this->isReportUser()) {
+            return false;
+        }
+
         if (method_exists($user, 'isSpv') && $user->isSpv()) {
             return true;
         }
@@ -88,6 +92,16 @@ trait ResolvesOutletScope
     {
         $mposUser = $this->getAuthenticatedMposUser();
         return (bool) ($mposUser && (int) $mposUser->fcaptain === 1);
+    }
+
+    /**
+     * Check if the authenticated user is a Report user (freport = 1 in mpos_user, no other POS role).
+     */
+    public function isReportUser(): bool
+    {
+        $user = $this->getAuthenticatedUser();
+
+        return (bool) ($user && method_exists($user, 'isReportLevel') && $user->isReportLevel());
     }
 
     /**
@@ -119,6 +133,10 @@ trait ResolvesOutletScope
             if ((int) $mposUser->fcaptain === 1 || (int) $mposUser->fcashier === 1 || (int) $mposUser->fspv === 1) {
                 return false;
             }
+        }
+
+        if ($this->isReportUser()) {
+            return false;
         }
 
         if ($this->isSpvUser()) {

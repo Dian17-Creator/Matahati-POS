@@ -45,6 +45,7 @@ class PosUserController extends Controller
                     $primary->fspv = $userRows->contains(fn(MposUser $r) => (bool) $r->fspv) ? 1 : 0;
                     $primary->fcaptain = $userRows->contains(fn(MposUser $r) => (bool) $r->fcaptain) ? 1 : 0;
                     $primary->fcashier = $userRows->contains(fn(MposUser $r) => (bool) $r->fcashier) ? 1 : 0;
+                    $primary->freport = $userRows->contains(fn(MposUser $r) => (bool) $r->freport) ? 1 : 0;
 
                     return $primary;
                 })
@@ -75,6 +76,12 @@ class PosUserController extends Controller
                 'title' => 'CASHIER',
                 'description' => 'Dapat mengakses aplikasi POS untuk transaksi penjualan, buka/tutup shift, dan melihat riwayat transaksi.',
                 'items' => $mergeRoleItems('fcashier'),
+            ],
+            [
+                'key' => 'freport',
+                'title' => 'LAPORAN',
+                'description' => 'Staff laporan hanya dapat mengakses menu laporan (penjualan, produk, maupun laporan sisa stok produk) pada outlet yang ditugaskan. Biasanya untuk Pemegang Saham/Investor.',
+                'items' => $mergeRoleItems('freport'),
             ],
         ];
 
@@ -107,7 +114,8 @@ class PosUserController extends Controller
                 'role_spv' => (bool) $posUser->fspv,
                 'role_cashier' => (bool) $posUser->fcashier,
                 'role_captain' => (bool) $posUser->fcaptain,
-                'role' => $posUser->fowner ? 'Owner' : ($posUser->fspv ? 'Supervisor' : ($posUser->fcaptain ? 'Captain' : ($posUser->fcashier ? 'Cashier' : 'Cashier'))),
+                'role_report' => (bool) $posUser->freport,
+                'role' => $posUser->fowner ? 'Owner' : ($posUser->fspv ? 'Supervisor' : ($posUser->fcaptain ? 'Captain' : ($posUser->fcashier ? 'Cashier' : ($posUser->freport ? 'Report' : 'Cashier')))),
             ];
         });
 
@@ -122,7 +130,14 @@ class PosUserController extends Controller
         $isSpv = $request->has('fspv');
         $isCashier = $request->has('fcashier');
         $isCaptain = $request->has('fcaptain');
-        $isMultiOutlet = $isSpv || $isCashier || $isCaptain;
+        $isReport = $request->has('freport');
+        $isMultiOutlet = $isSpv || $isCashier || $isCaptain || $isReport;
+
+        if ($isReport && ($request->has('fowner') || $isSpv || $isCashier || $isCaptain)) {
+            return redirect()->back()
+                ->withErrors(['nid_user' => 'Level Laporan tidak dapat digabung dengan level lain (Owner/SPV/Captain/Kasir).'])
+                ->withInput();
+        }
 
         if ($isMultiOutlet) {
             $request->validate([
@@ -135,7 +150,10 @@ class PosUserController extends Controller
             ]);
 
             $existingMultiUser = MposUser::where('nid_user', $request->nid_user)
-                ->where(function ($q) use ($isSpv, $isCashier, $isCaptain) {
+                ->where(function ($q) use ($isSpv, $isCashier, $isCaptain, $isReport) {
+                    if ($isReport) {
+                        $q->orWhere('freport', 1);
+                    }
                     if ($isSpv) {
                         $q->orWhere('fspv', 1);
                     }
@@ -173,7 +191,7 @@ class PosUserController extends Controller
                 ->withInput();
         }
 
-        DB::transaction(function () use ($request, $isSpv, $isCashier, $isMultiOutlet, $primaryOutletId) {
+        DB::transaction(function () use ($request, $isSpv, $isCashier, $isReport, $isMultiOutlet, $primaryOutletId) {
             $data = [
                 'nid_user' => $request->nid_user,
                 'nid_outlet' => $primaryOutletId,
@@ -181,6 +199,7 @@ class PosUserController extends Controller
                 'fspv' => $isSpv ? 1 : 0,
                 'fcashier' => $isCashier ? 1 : 0,
                 'fcaptain' => $request->has('fcaptain') ? 1 : 0,
+                'freport' => $isReport ? 1 : 0,
             ];
 
             $posUser = MposUser::create($data);
@@ -205,7 +224,14 @@ class PosUserController extends Controller
         $isSpv = $request->has('fspv');
         $isCashier = $request->has('fcashier');
         $isCaptain = $request->has('fcaptain');
-        $isMultiOutlet = $isSpv || $isCashier || $isCaptain;
+        $isReport = $request->has('freport');
+        $isMultiOutlet = $isSpv || $isCashier || $isCaptain || $isReport;
+
+        if ($isReport && ($request->has('fowner') || $isSpv || $isCashier || $isCaptain)) {
+            return redirect()->back()
+                ->withErrors(['nid_user' => 'Level Laporan tidak dapat digabung dengan level lain (Owner/SPV/Captain/Kasir).'])
+                ->withInput();
+        }
 
         if ($isMultiOutlet) {
             $request->validate([
@@ -240,7 +266,7 @@ class PosUserController extends Controller
             }
         }
 
-        DB::transaction(function () use ($request, $posUser, $isSpv, $isCashier, $isMultiOutlet, $primaryOutletId) {
+        DB::transaction(function () use ($request, $posUser, $isSpv, $isCashier, $isReport, $isMultiOutlet, $primaryOutletId) {
             $oldNidUser = $posUser->nid_user;
 
             $data = [
@@ -250,6 +276,7 @@ class PosUserController extends Controller
                 'fspv' => $isSpv ? 1 : 0,
                 'fcashier' => $isCashier ? 1 : 0,
                 'fcaptain' => $request->has('fcaptain') ? 1 : 0,
+                'freport' => $isReport ? 1 : 0,
             ];
 
             $posUser->update($data);

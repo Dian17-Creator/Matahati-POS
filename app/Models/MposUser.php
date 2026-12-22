@@ -24,6 +24,7 @@ class MposUser extends Model
         'fspv',
         'fcashier',
         'fcaptain',
+        'freport',
     ];
 
     protected function casts(): array
@@ -33,6 +34,7 @@ class MposUser extends Model
             'fspv' => 'boolean',
             'fcashier' => 'boolean',
             'fcaptain' => 'boolean',
+            'freport' => 'boolean',
         ];
     }
 

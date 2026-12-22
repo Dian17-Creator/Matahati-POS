@@ -209,7 +209,7 @@
 
                     if (isset($pu->merged_outlet_names) && $pu->merged_outlet_names->isNotEmpty()) {
                         $outletText = $pu->merged_outlet_names->implode(', ');
-                    } elseif (($pu->fspv || $pu->fcashier || $pu->fcaptain) && $pu->spvOutlets->isNotEmpty()) {
+                    } elseif (($pu->fspv || $pu->fcashier || $pu->fcaptain || $pu->freport) && $pu->spvOutlets->isNotEmpty()) {
                         $outletNames = $pu->spvOutlets
                             ->map(fn ($so) => $so->outlet?->cname)
                             ->filter()
@@ -224,6 +224,7 @@
                         'SUPERVISOR' => (bool) $pu->fspv,
                         'CAPTAIN' => (bool) $pu->fcaptain,
                         'CASHIER' => (bool) $pu->fcashier,
+                        'LAPORAN' => (bool) $pu->freport,
                     ])->filter()->keys()->reject(fn ($r) => $r === $group['title'])->values();
                 @endphp
 
@@ -331,10 +332,15 @@
                                 <label class="form-check-label" for="fcaptain_{{ $pu->nid }}">CAPTAIN (Kapten)</label>
                                 <div class="text-muted small">Mendukung akses multi-outlet captain.</div>
                             </div>
-                            <div class="form-check form-switch mb-0">
+                            <div class="form-check form-switch mb-2">
                                 <input class="form-check-input fcashier-switch multi-outlet-switch" type="checkbox" role="switch" id="fcashier_{{ $pu->nid }}" name="fcashier" value="1" data-modal="{{ $pu->nid }}" {{ (old('modal_id') == $pu->nid ? old('fcashier') : $pu->fcashier) ? 'checked' : '' }}>
                                 <label class="form-check-label" for="fcashier_{{ $pu->nid }}">CASHIER (Kasir)</label>
                                 <div class="text-muted small">Mendukung akses multi-outlet kasir.</div>
+                            </div>
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input freport-switch multi-outlet-switch" type="checkbox" role="switch" id="freport_{{ $pu->nid }}" name="freport" value="1" data-modal="{{ $pu->nid }}" {{ (old('modal_id') == $pu->nid ? old('freport') : $pu->freport) ? 'checked' : '' }}>
+                                <label class="form-check-label" for="freport_{{ $pu->nid }}">LAPORAN (Staff Laporan)</label>
+                                <div class="text-muted small">Hanya dapat mengakses menu laporan. Tidak dapat digabung dengan level lain.</div>
                             </div>
                         </div>
 
@@ -343,7 +349,8 @@
                             $isSpv = old('modal_id') == $pu->nid ? (bool) old('fspv') : (bool) $pu->fspv;
                             $isCashier = old('modal_id') == $pu->nid ? (bool) old('fcashier') : (bool) $pu->fcashier;
                             $isCaptain = old('modal_id') == $pu->nid ? (bool) old('fcaptain') : (bool) $pu->fcaptain;
-                            $isMultiOutlet = $isSpv || $isCashier || $isCaptain;
+                            $isReport = old('modal_id') == $pu->nid ? (bool) old('freport') : (bool) $pu->freport;
+                            $isMultiOutlet = $isSpv || $isCashier || $isCaptain || $isReport;
                             $userSpvOutletIds = old('modal_id') == $pu->nid && is_array(old('outlet_ids'))
                                 ? old('outlet_ids')
                                 : ($pu->merged_outlet_ids ?? $pu->spvOutlets->pluck('nid_outlet')->toArray());
@@ -466,7 +473,8 @@
                                 $isCreateSpv = old('modal_id') == 'create' && old('fspv');
                                 $isCreateCashier = old('modal_id') == 'create' && old('fcashier');
                                 $isCreateCaptain = old('modal_id') == 'create' && old('fcaptain');
-                                $isCreateMultiOutlet = $isCreateSpv || $isCreateCashier || $isCreateCaptain;
+                                $isCreateReport = old('modal_id') == 'create' && old('freport');
+                                $isCreateMultiOutlet = $isCreateSpv || $isCreateCashier || $isCreateCaptain || $isCreateReport;
                                 $createOutletIds = (old('modal_id') == 'create' && is_array(old('outlet_ids'))) ? old('outlet_ids') : [];
                             @endphp
                             <input class="form-check-input create-role-switch fspv-switch multi-outlet-switch" type="checkbox" role="switch" id="fspv" name="fspv" value="1" data-modal="create" {{ $isCreateSpv ? 'checked' : '' }}>
@@ -480,10 +488,15 @@
                             <label class="form-check-label" for="fcaptain">CAPTAIN (Kapten)</label>
                             <div class="text-muted small">Mendukung akses multi-outlet captain.</div>
                         </div>
-                        <div class="form-check form-switch mb-0">
+                        <div class="form-check form-switch mb-2">
                             <input class="form-check-input create-role-switch fcashier-switch multi-outlet-switch" type="checkbox" role="switch" id="fcashier" name="fcashier" value="1" data-modal="create" {{ $isCreateCashier ? 'checked' : '' }}>
                             <label class="form-check-label" for="fcashier">CASHIER (Kasir)</label>
                             <div class="text-muted small">Mendukung akses multi-outlet kasir.</div>
+                        </div>
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input create-role-switch freport-switch multi-outlet-switch" type="checkbox" role="switch" id="freport" name="freport" value="1" data-modal="create" {{ $isCreateReport ? 'checked' : '' }}>
+                            <label class="form-check-label" for="freport">LAPORAN (Staff Laporan)</label>
+                            <div class="text-muted small">Hanya dapat mengakses menu laporan. Tidak dapat digabung dengan level lain.</div>
                         </div>
                     </div>
 
