@@ -7,6 +7,7 @@ use App\Models\MposBusiness;
 use App\Models\MposOutlet;
 use App\Models\Mdepartment;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class OutletController extends Controller
 {
@@ -28,12 +29,21 @@ class OutletController extends Controller
             'ctransaction_type' => 'required|string|in:ONLINE,OFFLINE',
         ]);
 
-        MposOutlet::create([
-            'cname' => $validated['cname'],
-            'nid_dept' => $validated['nid_dept'] ?? null,
-            'nid_business' => $validated['nid_business'] ?? null,
-            'ctransaction_type' => strtoupper($validated['ctransaction_type']),
-        ]);
+        $transactionType = strtoupper($validated['ctransaction_type']);
+
+        try {
+            DB::transaction(function () use ($validated, $transactionType) {
+                MposOutlet::create([
+                    'cname' => $validated['cname'],
+                    'nid_dept' => $validated['nid_dept'] ?? null,
+                    'nid_business' => $validated['nid_business'] ?? null,
+                    'ctransaction_type' => $transactionType,
+                    'ccode_trx' => MposOutlet::generateUniqueTransactionCode($transactionType),
+                ]);
+            });
+        } catch (\RuntimeException $e) {
+            return redirect()->route('outlets.index')->with('error', $e->getMessage());
+        }
 
         return redirect()->route('outlets.index')
             ->with('success', 'Outlet berhasil ditambahkan.');
