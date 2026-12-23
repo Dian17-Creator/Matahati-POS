@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\MposActivityLog;
+use App\Models\MposOutlet;
 use App\Models\MposPassKeySetting;
 use App\Models\MposProduct;
 use App\Models\MposSalesD;
@@ -1227,10 +1228,10 @@ class TransactionController extends Controller
     protected function generateTransactionNumber(int $outletId, ?int $queue = null, string $category = MposTaxSetting::CATEGORY_ONLINE): array
     {
         [$headerModelClass] = $this->modelClassesForCategory($category);
-        $isOffline = strtoupper($category) === MposTaxSetting::CATEGORY_OFFLINE;
-        $prefix = $isOffline
-            ? ($outletId . 'BD0')
-            : ('90' . str_pad((string) $outletId, 2, '0', STR_PAD_LEFT));
+        $prefix = strtoupper((string) MposOutlet::whereKey($outletId)->value('ccode_trx'));
+        if (strlen($prefix) !== 3) {
+            throw new \RuntimeException('Kode transaksi outlet belum diatur. Hubungi admin untuk melengkapi data outlet.');
+        }
         $datePart = now()->format('ymd');
         $fullPrefix = $prefix . $datePart;
 

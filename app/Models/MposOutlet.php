@@ -32,7 +32,51 @@ class MposOutlet extends Model
         'nid_business',
         'cname',
         'ctransaction_type',
+        'ccode_trx',
     ];
+
+    /**
+     * Karakter untuk kode transaksi OFFLINE (tanpa 0/O dan 1/I agar mudah dibaca).
+     */
+    private const OFFLINE_CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+    private const OFFLINE_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+    private const CODE_GENERATION_MAX_ATTEMPTS = 50;
+
+    /**
+     * Buat kode transaksi 3 karakter yang unik di seluruh outlet.
+     * ONLINE: 3 digit angka (100-999). OFFLINE: huruf+angka, minimal 1 huruf.
+     * Panggil di dalam DB transaction agar pengecekan unik konsisten.
+     */
+    public static function generateUniqueTransactionCode(string $transactionType): string
+    {
+        $isOffline = strtoupper($transactionType) === self::TRANSACTION_TYPE_OFFLINE;
+
+        for ($attempt = 0; $attempt < self::CODE_GENERATION_MAX_ATTEMPTS; $attempt++) {
+            $code = $isOffline ? self::randomOfflineCode() : (string) random_int(100, 999);
+
+            if (! static::where('ccode_trx', $code)->lockForUpdate()->exists()) {
+                return $code;
+            }
+        }
+
+        throw new \RuntimeException('Gagal membuat kode transaksi outlet yang unik. Coba lagi.');
+    }
+
+    private static function randomOfflineCode(): string
+    {
+        $chars = [];
+        for ($i = 0; $i < 3; $i++) {
+            $chars[] = self::OFFLINE_CODE_CHARS[random_int(0, strlen(self::OFFLINE_CODE_CHARS) - 1)];
+        }
+
+        if (! preg_match('/[A-Z]/', implode('', $chars))) {
+            $chars[random_int(0, 2)] = self::OFFLINE_CODE_LETTERS[random_int(0, strlen(self::OFFLINE_CODE_LETTERS) - 1)];
+        }
+
+        return implode('', $chars);
+    }
 
     public function resolvedTransactionType(): string
     {
