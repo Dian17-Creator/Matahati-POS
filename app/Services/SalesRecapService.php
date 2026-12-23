@@ -34,6 +34,7 @@ class SalesRecapService
      *     total_transactions: int,
      *     omset: array{qr: float, edc: float, cash: float, other: float},
      *     grand_total: float,
+     *     total_shipping: float,
      *     text: string
      * }
      */
@@ -72,6 +73,8 @@ class SalesRecapService
             'total_transactions' => $transactions->count(),
             'omset' => $omset,
             'grand_total' => $grandTotal,
+            // Sudah termasuk dalam omset dan grand_total, hanya sebagai keterangan.
+            'total_shipping' => (float) $transactions->sum('nshipping_cost'),
         ];
 
         $data['text'] = $this->formatText($data);
@@ -248,6 +251,10 @@ class SalesRecapService
 
         $lines[] = '';
         $lines[] = 'Grand Total : '.$this->rupiah($data['grand_total']);
+
+        if ($data['total_shipping'] > 0) {
+            $lines[] = 'Termasuk Ongkos Kirim : '.$this->rupiah($data['total_shipping']);
+        }
 
         return implode("\n", $lines);
     }
