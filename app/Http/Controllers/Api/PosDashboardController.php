@@ -113,74 +113,56 @@ class PosDashboardController extends Controller
             ];
         }
         // 4. Top Sales by Product Group
-        $topProductGroupsQuery = DB::table($detailTable)
-            ->join($headerTable, "{$detailTable}.nid_transaction", '=', "{$headerTable}.nid")
-            ->join('mpos_product', "{$detailTable}.nid_product", '=', 'mpos_product.nid')
-            ->join('mpos_grp_product', 'mpos_product.nid_category', '=', 'mpos_grp_product.nid')
-            ->where(function ($q) use ($headerTable) {
-                $q->whereIn("{$headerTable}.cstatus", [
+        // Hanya transaksi asli. Qty void/refund per item dikurangkan di baris aslinya, dan transaksi yang
+        // di-void/refund penuh dikeluarkan. Transaksi reversal tidak dijumlahkan karena tanggalnya adalah
+        // tanggal pembatalan, sehingga tanggal penjualan asli akan tetap terhitung penuh.
+        $netQtyExpr = "({$detailTable}.nqty - COALESCE({$detailTable}.nqty_void, 0) - COALESCE({$detailTable}.nqty_refund, 0))";
+        $netTotalExpr = "({$detailTable}.nsubtotal - (COALESCE({$detailTable}.nqty_void, 0) + COALESCE({$detailTable}.nqty_refund, 0)) * {$detailTable}.nprice)";
+
+        $soldItemsQuery = function () use ($headerTable, $detailTable, $dateFrom, $dateTo, $nidOutlet) {
+            $query = DB::table($detailTable)
+                ->join($headerTable, "{$detailTable}.nid_transaction", '=', "{$headerTable}.nid")
+                ->join('mpos_product', "{$detailTable}.nid_product", '=', 'mpos_product.nid')
+                ->join('mpos_grp_product', 'mpos_product.nid_category', '=', 'mpos_grp_product.nid')
+                ->whereNull("{$headerTable}.nid_parent_transaction")
+                ->whereIn("{$headerTable}.cstatus", [
                     MposSalesH::STATUS_PAID,
                     MposSalesH::STATUS_COMPLETED,
                 ])
-                ->orWhereExists(function ($parent) use ($headerTable) {
-                    // Reversal hanya dihitung bila transaksi aslinya ikut terhitung (PAID/COMPLETED).
-                    $parent->select(DB::raw(1))
-                        ->from("{$headerTable} as parent_trx")
-                        ->whereColumn('parent_trx.nid', "{$headerTable}.nid_parent_transaction")
-                        ->whereIn('parent_trx.cstatus', [
-                            MposSalesH::STATUS_PAID,
-                            MposSalesH::STATUS_COMPLETED,
-                        ]);
-                });
-            })
-            ->whereDate(DB::raw("COALESCE({$headerTable}.dpayment_date, {$headerTable}.dtransaction)"), '>=', $dateFrom)
-            ->whereDate(DB::raw("COALESCE({$headerTable}.dpayment_date, {$headerTable}.dtransaction)"), '<=', $dateTo);
+                ->whereNotExists(function ($reversal) use ($headerTable) {
+                    // Void/refund penuh membuat reversal tanpa mengubah status maupun qty transaksi asli.
+                    $reversal->select(DB::raw(1))
+                        ->from("{$headerTable} as rev_trx")
+                        ->whereColumn('rev_trx.nid_parent_transaction', "{$headerTable}.nid")
+                        ->where(function ($q) {
+                            $q->where('rev_trx.cnotransaction', 'like', '%-VOID')
+                                ->orWhere('rev_trx.cnotransaction', 'like', '%-REFUND');
+                        });
+                })
+                ->whereDate(DB::raw("COALESCE({$headerTable}.dpayment_date, {$headerTable}.dtransaction)"), '>=', $dateFrom)
+                ->whereDate(DB::raw("COALESCE({$headerTable}.dpayment_date, {$headerTable}.dtransaction)"), '<=', $dateTo);
 
-        if ($nidOutlet) {
-            $topProductGroupsQuery->where("{$headerTable}.nid_outlet", $nidOutlet);
-        }
+            if ($nidOutlet) {
+                $query->where("{$headerTable}.nid_outlet", $nidOutlet);
+            }
 
-        $topProductGroups = $topProductGroupsQuery
+            return $query;
+        };
+
+        $topProductGroups = $soldItemsQuery()
             ->selectRaw('MIN(mpos_grp_product.nid) as nid')
             ->selectRaw('UPPER(TRIM(mpos_grp_product.cname)) as name')
-            ->selectRaw("SUM({$detailTable}.nqty) as qty")
-            ->selectRaw("SUM({$detailTable}.nsubtotal) as total")
+            ->selectRaw("SUM({$netQtyExpr}) as qty")
+            ->selectRaw("SUM({$netTotalExpr}) as total")
             ->groupBy(DB::raw('UPPER(TRIM(mpos_grp_product.cname))'))
             ->havingRaw('qty > 0')
             ->orderBy('total', 'desc')
             ->limit(10)
             ->get()
-            ->map(function ($item) use ($detailTable, $headerTable, $dateFrom, $dateTo, $nidOutlet) {
-                $itemsQuery = DB::table($detailTable)
-                    ->join($headerTable, "{$detailTable}.nid_transaction", '=', "{$headerTable}.nid")
-                    ->join('mpos_product', "{$detailTable}.nid_product", '=', 'mpos_product.nid')
-                    ->join('mpos_grp_product', 'mpos_product.nid_category', '=', 'mpos_grp_product.nid')
+            ->map(function ($item) use ($detailTable, $soldItemsQuery, $netQtyExpr, $netTotalExpr) {
+                $groupItems = $soldItemsQuery()
                     ->whereRaw('UPPER(TRIM(mpos_grp_product.cname)) = ?', [strtoupper(trim($item->name))])
-                    ->where(function ($q) use ($headerTable) {
-                        $q->whereIn("{$headerTable}.cstatus", [
-                            MposSalesH::STATUS_PAID,
-                            MposSalesH::STATUS_COMPLETED,
-                        ])
-                        ->orWhereExists(function ($parent) use ($headerTable) {
-                    // Reversal hanya dihitung bila transaksi aslinya ikut terhitung (PAID/COMPLETED).
-                    $parent->select(DB::raw(1))
-                        ->from("{$headerTable} as parent_trx")
-                        ->whereColumn('parent_trx.nid', "{$headerTable}.nid_parent_transaction")
-                        ->whereIn('parent_trx.cstatus', [
-                            MposSalesH::STATUS_PAID,
-                            MposSalesH::STATUS_COMPLETED,
-                        ]);
-                });
-                    })
-                    ->whereDate(DB::raw("COALESCE({$headerTable}.dpayment_date, {$headerTable}.dtransaction)"), '>=', $dateFrom)
-                    ->whereDate(DB::raw("COALESCE({$headerTable}.dpayment_date, {$headerTable}.dtransaction)"), '<=', $dateTo);
-
-                if ($nidOutlet) {
-                    $itemsQuery->where("{$headerTable}.nid_outlet", $nidOutlet);
-                }
-
-                $groupItems = $itemsQuery
-                    ->selectRaw("mpos_product.nid, COALESCE(NULLIF(TRIM({$detailTable}.cname), ''), mpos_product.cname) as name, SUM({$detailTable}.nqty) as qty, SUM({$detailTable}.nsubtotal) as total")
+                    ->selectRaw("mpos_product.nid, COALESCE(NULLIF(TRIM({$detailTable}.cname), ''), mpos_product.cname) as name, SUM({$netQtyExpr}) as qty, SUM({$netTotalExpr}) as total")
                     ->groupBy('mpos_product.nid', DB::raw("{$detailTable}.cname"), 'mpos_product.cname')
                     ->havingRaw('qty > 0')
                     ->orderBy('qty', 'desc')
