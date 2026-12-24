@@ -359,7 +359,7 @@ class CustomerController extends Controller
         $summaryRow = (clone $validSalesBaseQuery)
             ->selectRaw('COUNT(*) as total_transactions')
             ->selectRaw('COALESCE(SUM(ngrandtotal), 0) as total_nominal')
-            ->selectRaw("COALESCE(SUM(CASE WHEN nremaining_amount > 0 THEN nremaining_amount WHEN cstatus = 'PENDING' THEN GREATEST(0, ngrandtotal - COALESCE(npaid, 0)) ELSE 0 END), 0) as total_debt")
+            ->selectRaw("COALESCE(SUM(CASE WHEN nremaining_amount > 0 THEN nremaining_amount ELSE 0 END), 0) as total_debt")
             ->first();
 
         $totalTransactions = (int) ($summaryRow->total_transactions ?? 0);

@@ -83,10 +83,10 @@ class ShippingCostTest extends TestCase
         ]);
     }
 
-    public function test_update_shipping_recalculates_grand_total_for_pending_transaction(): void
+    public function test_update_shipping_recalculates_grand_total_for_draft_transaction(): void
     {
         $customer = $this->createCustomer();
-        $trx = $this->createTransaction(MposSalesH::STATUS_PENDING, $customer->nid, 10000);
+        $trx = $this->createTransaction(MposSalesH::STATUS_DRAFT, $customer->nid, 10000);
 
         $response = $this->actingAs($this->user)->putJson("/api/pos/transactions/{$trx->nid}/shipping", [
             'nshipping_cost' => 15000,
@@ -134,7 +134,7 @@ class ShippingCostTest extends TestCase
 
     public function test_update_shipping_requires_customer_on_transaction(): void
     {
-        $trx = $this->createTransaction(MposSalesH::STATUS_PENDING, null);
+        $trx = $this->createTransaction(MposSalesH::STATUS_DRAFT, null);
 
         $this->actingAs($this->user)->putJson("/api/pos/transactions/{$trx->nid}/shipping", [
             'nshipping_cost' => 12000,

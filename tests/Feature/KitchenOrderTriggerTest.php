@@ -261,6 +261,61 @@ class KitchenOrderTriggerTest extends TestCase
         $this->assertSame(2, $order['items'][0]['nqty']);
     }
 
+    public function test_item_can_be_served_partially_without_marking_all_served(): void
+    {
+        $draft = $this->makeOrder(MposSalesH::STATUS_DRAFT, [1 => ['qty' => 2, 'sent' => 2]]);
+        $detail = MposSalesD::where('nid_transaction', $draft->nid)->first();
+
+        $this->service->toggleItemServed(self::CATEGORY, $draft->nid, $detail->nid, false, 9, 1);
+
+        $detail->refresh();
+        $this->assertSame(1, (int) $detail->nqty_served);
+        $this->assertNull($detail->dserved_at);
+
+        // Sisa 1 porsi masih tampil di tab aktif, dengan total terkirim dan tersaji terbaca klien.
+        $order = collect($this->list()['active'])->firstWhere('nid', $draft->nid);
+        $this->assertSame(1, $order['items'][0]['nqty']);
+        $this->assertFalse($order['items'][0]['fserved']);
+        $this->assertSame(2, $order['items'][0]['nqty_sent']);
+        $this->assertSame(1, $order['items'][0]['nqty_served']);
+
+        // Porsi kedua disajikan: item tersaji penuh.
+        $this->service->toggleItemServed(self::CATEGORY, $draft->nid, $detail->nid, true, 9, 2);
+        $detail->refresh();
+        $this->assertSame(2, (int) $detail->nqty_served);
+        $this->assertNotNull($detail->dserved_at);
+        $this->assertSame([], $this->activeItemNames($draft));
+    }
+
+    public function test_served_quantity_is_clamped_to_sent_quantity(): void
+    {
+        $draft = $this->makeOrder(MposSalesH::STATUS_DRAFT, [1 => ['qty' => 2, 'sent' => 2]]);
+        $detail = MposSalesD::where('nid_transaction', $draft->nid)->first();
+
+        $this->service->toggleItemServed(self::CATEGORY, $draft->nid, $detail->nid, true, 9, 99);
+
+        $this->assertSame(2, (int) $detail->fresh()->nqty_served);
+    }
+
+    public function test_paid_order_completes_only_after_every_portion_is_served(): void
+    {
+        $paid = $this->makeOrder(MposSalesH::STATUS_PAID, [1 => ['qty' => 2, 'sent' => 2]]);
+        $detail = MposSalesD::where('nid_transaction', $paid->nid)->first();
+
+        $first = $this->service->toggleItemServed(self::CATEGORY, $paid->nid, $detail->nid, false, 9, 1);
+        $this->assertFalse($first['completed']);
+        $this->assertSame(MposSalesH::STATUS_PAID, $paid->fresh()->cstatus);
+
+        $second = $this->service->toggleItemServed(self::CATEGORY, $paid->nid, $detail->nid, true, 9, 2);
+        $this->assertTrue($second['completed']);
+        $this->assertSame(MposSalesH::STATUS_COMPLETED, $paid->fresh()->cstatus);
+
+        // Membatalkan satu porsi membuka kembali pesanan.
+        $reopened = $this->service->toggleItemServed(self::CATEGORY, $paid->nid, $detail->nid, false, 9, 1);
+        $this->assertFalse($reopened['completed']);
+        $this->assertSame(MposSalesH::STATUS_PAID, $paid->fresh()->cstatus);
+    }
+
     public function test_resolve_sent_qty_prefers_field_and_falls_back_to_note_marker(): void
     {
         $this->assertSame(2, $this->service->resolveSentQty(['nqty_sent' => 2], 3));
