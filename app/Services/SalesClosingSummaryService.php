@@ -152,8 +152,8 @@ class SalesClosingSummaryService
             ->leftJoin('mpos_product', "{$detailTable}.nid_product", '=', 'mpos_product.nid')
             ->leftJoin('mpos_grp_product', 'mpos_product.nid_category', '=', 'mpos_grp_product.nid')
             ->whereIn("{$headerTable}.nid_outlet", $outletIds)
-            ->where("{$headerTable}.dtransaction", '>=', $start)
-            ->where("{$headerTable}.dtransaction", '<=', $end)
+            ->whereRaw(MposSalesH::reportDateExpression($headerTable) . ' >= ?', [$start])
+            ->whereRaw(MposSalesH::reportDateExpression($headerTable) . ' <= ?', [$end])
             ->whereNull("{$headerTable}.nid_parent_transaction")
             ->where(function ($q) use ($headerTable): void {
                 $q->whereIn("{$headerTable}.cstatus", [

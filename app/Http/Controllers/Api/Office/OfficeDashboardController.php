@@ -121,8 +121,8 @@ class OfficeDashboardController extends Controller
 
         // 5. Metric 2 & 3: Pesanan & Pendapatan
         $salesBaseQuery = DB::table('mpos_sales_h')
-            ->where('dtransaction', '>=', $startDate)
-            ->where('dtransaction', '<=', $endDateParsed)
+            ->whereRaw(MposSalesH::reportDateExpression('mpos_sales_h') . ' >= ?', [$startDate])
+            ->whereRaw(MposSalesH::reportDateExpression('mpos_sales_h') . ' <= ?', [$endDateParsed])
             ->whereNull('mpos_sales_h.nid_parent_transaction')
             ->where(function ($q) {
                 $q->whereIn('cstatus', [
@@ -202,8 +202,8 @@ class OfficeDashboardController extends Controller
 
         // 7. Metric 5: Pengembalian / Pembatalan
         $refundVoidQuery = DB::table('mpos_sales_h')
-            ->where('dtransaction', '>=', $startDate)
-            ->where('dtransaction', '<=', $endDateParsed)
+            ->whereRaw(MposSalesH::reportDateExpression('mpos_sales_h') . ' >= ?', [$startDate])
+            ->whereRaw(MposSalesH::reportDateExpression('mpos_sales_h') . ' <= ?', [$endDateParsed])
             ->whereNull('mpos_sales_h.nid_parent_transaction')
             ->whereIn('cstatus', [MposSalesH::STATUS_REFUND, MposSalesH::STATUS_VOID, MposSalesH::STATUS_CANCELLED]);
 
@@ -225,8 +225,8 @@ class OfficeDashboardController extends Controller
             ->join('mpos_sales_h', 'mpos_sales_d.nid_transaction', '=', 'mpos_sales_h.nid')
             ->leftJoin('mpos_product', 'mpos_sales_d.nid_product', '=', 'mpos_product.nid')
             ->leftJoin('mpos_grp_product', 'mpos_product.nid_category', '=', 'mpos_grp_product.nid')
-            ->where('mpos_sales_h.dtransaction', '>=', $startDate)
-            ->where('mpos_sales_h.dtransaction', '<=', $endDateParsed)
+            ->whereRaw(MposSalesH::reportDateExpression('mpos_sales_h') . ' >= ?', [$startDate])
+            ->whereRaw(MposSalesH::reportDateExpression('mpos_sales_h') . ' <= ?', [$endDateParsed])
             ->where(function ($q) {
                 $q->whereIn('mpos_sales_h.cstatus', [
                     MposSalesH::STATUS_PAID,

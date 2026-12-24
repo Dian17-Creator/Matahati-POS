@@ -121,8 +121,8 @@ class SalesItemReportService
                     ])->whereNotNull("{$headerTable}.nid_payment");
                 });
             })
-            ->where("{$headerTable}.dtransaction", '>=', $startDate)
-            ->where("{$headerTable}.dtransaction", '<=', $endDateParsed)
+            ->whereRaw(MposSalesH::reportDateExpression($headerTable) . ' >= ?', [$startDate])
+            ->whereRaw(MposSalesH::reportDateExpression($headerTable) . ' <= ?', [$endDateParsed])
             ->whereRaw("({$detailTable}.nqty - {$detailTable}.nqty_void - {$detailTable}.nqty_refund) > 0")
             ->whereNotExists(function ($sub) use ($headerTable) {
                 $sub->select(DB::raw(1))
