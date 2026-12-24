@@ -84,7 +84,10 @@ class KitchenOrderController extends Controller
 
     /**
      * POST /api/pos/kitchen-orders/{id}/items/{detailId}/check
-     * Body: { "fserved": true|false, "ctransaction_category": "ONLINE"|"OFFLINE" }
+     * Body: { "fserved": true|false, "nqty_served": int (opsional), "ctransaction_category": "ONLINE"|"OFFLINE" }
+     *
+     * nqty_served mengatur jumlah tersaji secara bertahap (0..qty terkirim); tanpa itu, fserved
+     * menyajikan / membatalkan seluruh qty terkirim item.
      */
     public function toggleItemServed(Request $request, string $id, string $detailId): JsonResponse
     {
@@ -94,6 +97,7 @@ class KitchenOrderController extends Controller
                 'id' => 'required|integer|min:1',
                 'detail_id' => 'required|integer|min:1',
                 'fserved' => 'required|boolean',
+                'nqty_served' => 'nullable|integer|min:0',
                 'ctransaction_category' => 'required|string',
             ]
         );
@@ -125,7 +129,8 @@ class KitchenOrderController extends Controller
                 (int) $id,
                 (int) $detailId,
                 $request->boolean('fserved'),
-                $servedById !== null ? (int) $servedById : null
+                $servedById !== null ? (int) $servedById : null,
+                $request->filled('nqty_served') ? (int) $request->input('nqty_served') : null
             );
 
             return response()->json([

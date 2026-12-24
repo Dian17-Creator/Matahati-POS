@@ -311,7 +311,6 @@
 
                                 $statusBadge = match ($statusUpper) {
                                     'PAID', 'COMPLETED' => ['bg-success-subtle text-success border border-success-subtle', 'Selesai'],
-                                    'PENDING' => ['bg-warning-subtle text-warning-emphasis border border-warning-subtle', 'Pending'],
                                     'DRAFT' => ['bg-secondary-subtle text-secondary border border-secondary-subtle', 'Draft'],
                                     'CANCELLED' => ['bg-danger-subtle text-danger border border-danger-subtle', 'Dibatalkan'],
                                     'VOID' => ['bg-danger-subtle text-danger border border-danger-subtle', 'Void'],

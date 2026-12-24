@@ -946,7 +946,7 @@ class TransactionController extends Controller
                 $status = MposSalesH::STATUS_DRAFT;
             } elseif (($validated['cordertype'] ?? '') === MposSalesH::ORDER_TYPE_RESERVATION && $ngrandtotal == 0) {
                 $nchange = 0;
-                $status = MposSalesH::STATUS_PENDING;
+                $status = MposSalesH::STATUS_DRAFT;
             } elseif ($reqStatus === MposSalesH::STATUS_PAID || $reqStatus === MposSalesH::STATUS_COMPLETED) {
                 $status = $reqStatus;
                 if ($npaid < $ngrandtotal) {
@@ -966,7 +966,7 @@ class TransactionController extends Controller
                     $status = MposSalesH::STATUS_PAID;
                 } else {
                     $nchange = 0;
-                    $status = MposSalesH::STATUS_PENDING;
+                    $status = MposSalesH::STATUS_DRAFT;
                 }
             }
 
@@ -2065,7 +2065,7 @@ class TransactionController extends Controller
                 ], 404);
             }
 
-            if (! in_array($transaction->cstatus, [MposSalesH::STATUS_DRAFT, MposSalesH::STATUS_PENDING], true)) {
+            if ($transaction->cstatus !== MposSalesH::STATUS_DRAFT) {
                 DB::rollBack();
 
                 return response()->json([
@@ -2151,10 +2151,10 @@ class TransactionController extends Controller
             $grandTotal = (float) $transaction->ngrandtotal;
 
             $newRemaining = max(0, $grandTotal - $newPaid);
-            $status = ($newRemaining <= 0) ? MposSalesH::STATUS_PAID : MposSalesH::STATUS_PENDING;
+            $status = ($newRemaining <= 0) ? MposSalesH::STATUS_PAID : MposSalesH::STATUS_DRAFT;
             $change = max(0, $newPaid - $grandTotal);
 
-            // Potong stok produk & bahan baku saat transaksi PENDING/DRAFT berubah menjadi PAID
+            // Potong stok produk & bahan baku saat transaksi DRAFT berubah menjadi PAID
             if ($status === MposSalesH::STATUS_PAID && !$wasAlreadyPaid) {
                 $requestedQtys = [];
                 foreach ($transaction->details as $detail) {

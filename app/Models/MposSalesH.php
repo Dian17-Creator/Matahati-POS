@@ -65,8 +65,6 @@ class MposSalesH extends Model
     // Statuses
     public const STATUS_DRAFT = 'DRAFT';
 
-    public const STATUS_PENDING = 'PENDING';
-
     public const STATUS_PAID = 'PAID';
 
     public const STATUS_CANCELLED = 'CANCELLED';
@@ -79,7 +77,6 @@ class MposSalesH extends Model
 
     public const STATUSES = [
         self::STATUS_DRAFT,
-        self::STATUS_PENDING,
         self::STATUS_PAID,
         self::STATUS_CANCELLED,
         self::STATUS_VOID,

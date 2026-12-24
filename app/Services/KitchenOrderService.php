@@ -37,10 +37,9 @@ class KitchenOrderService
 
     private const DATE_FORMAT = 'Y-m-d H:i:s';
 
-    /** Status yang ditampilkan di tab pesanan aktif. DRAFT/PENDING tampil bila sudah ada item yang dikirim ke dapur. */
+    /** Status yang ditampilkan di tab pesanan aktif. DRAFT tampil bila sudah ada item yang dikirim ke dapur. */
     private const ACTIVE_STATUSES = [
         MposSalesH::STATUS_DRAFT,
-        MposSalesH::STATUS_PENDING,
         MposSalesH::STATUS_PAID,
     ];
 
@@ -151,7 +150,7 @@ class KitchenOrderService
     }
 
     /**
-     * Daftar pesanan aktif (DRAFT/PENDING/PAID yang masih ada item belum tersaji, terlama di atas)
+     * Daftar pesanan aktif (DRAFT/PAID yang masih ada item belum tersaji, terlama di atas)
      * dan riwayat (COMPLETED, terbaru di atas) pada satu hari.
      *
      * @return array{active: array<int, array<string, mixed>>, completed: array<int, array<string, mixed>>}
@@ -215,18 +214,19 @@ class KitchenOrderService
 
     /**
      * Centang / batalkan centang satu item.
-     * - Mencentang menandai seluruh qty terkirim item itu tersaji; membatalkan membuka kembali seluruhnya.
+     * - Tanpa $servedQty: mencentang menandai seluruh qty terkirim item itu tersaji; membatalkan membuka kembali seluruhnya.
+     * - Dengan $servedQty: jumlah tersaji diatur ke nilai itu (dibatasi 0..nqty_sent), sehingga item bisa disajikan bertahap.
      * - Pesanan PAID otomatis menjadi COMPLETED saat semua item tersaji.
      * - Membatalkan centang pada pesanan COMPLETED yang diselesaikan lewat dapur membuka kembali pesanan (PAID).
-     * - Pesanan DRAFT/PENDING tidak pernah berubah status oleh dapur.
+     * - Pesanan DRAFT tidak pernah berubah status oleh dapur.
      *
      * @return array{order: array<string, mixed>|null, completed: bool}
      */
-    public function toggleItemServed(string $category, int $transactionId, int $detailId, bool $served, ?int $servedById): array
+    public function toggleItemServed(string $category, int $transactionId, int $detailId, bool $served, ?int $servedById, ?int $servedQty = null): array
     {
         [$headerClass, $detailClass] = $this->modelClassesForCategory($category);
 
-        return DB::transaction(function () use ($headerClass, $detailClass, $category, $transactionId, $detailId, $served, $servedById): array {
+        return DB::transaction(function () use ($headerClass, $detailClass, $category, $transactionId, $detailId, $served, $servedById, $servedQty): array {
             /** @var MposSalesH|MposSalesoffH|null $order */
             $order = $headerClass::query()->whereKey($transactionId)->lockForUpdate()->first();
             if (! $order) {
@@ -236,10 +236,6 @@ class KitchenOrderService
             $wasCompleted = $order->cstatus === MposSalesH::STATUS_COMPLETED;
             if (! $wasCompleted && ! in_array($order->cstatus, self::ACTIVE_STATUSES, true)) {
                 abort(409, "Pesanan tidak dapat diproses karena status saat ini: {$order->cstatus}.");
-            }
-
-            if ($wasCompleted && ! $served && $order->dcompleted_at === null) {
-                abort(409, 'Pesanan ini diselesaikan di luar halaman dapur sehingga tidak dapat dibuka kembali.');
             }
 
             // Pesanan lama tanpa data kirim: jadikan eksplisit agar perhitungan di bawah konsisten.
@@ -261,21 +257,32 @@ class KitchenOrderService
             }
 
             $sent = min((int) $detail->nqty_sent, $effective);
-            if ($served) {
-                if ($sent <= 0) {
-                    abort(422, 'Item ini belum dikirim ke dapur.');
-                }
+            $wantsServed = $servedQty !== null ? $servedQty > 0 : $served;
+            if ($wantsServed && $sent <= 0) {
+                abort(422, 'Item ini belum dikirim ke dapur.');
+            }
 
-                $detail->nqty_served = $sent;
+            $targetServed = $servedQty !== null
+                ? max(0, min($servedQty, $sent))
+                : ($served ? $sent : 0);
+            $fullyServed = $sent > 0 && $targetServed >= $sent;
+
+            if ($wasCompleted && ! $fullyServed && $order->dcompleted_at === null) {
+                abort(409, 'Pesanan ini diselesaikan di luar halaman dapur sehingga tidak dapat dibuka kembali.');
+            }
+
+            $detail->nqty_served = $targetServed;
+            if ($fullyServed) {
                 $detail->dserved_at ??= now();
                 $detail->nid_served_by = $servedById;
-                $detail->save();
+            } elseif ($targetServed > 0) {
+                $detail->dserved_at = null;
+                $detail->nid_served_by = $servedById;
             } else {
-                $detail->nqty_served = 0;
                 $detail->dserved_at = null;
                 $detail->nid_served_by = null;
-                $detail->save();
             }
+            $detail->save();
 
             $order->load(self::DETAIL_RELATIONS);
             $allItemsServed = $order->details
@@ -286,7 +293,7 @@ class KitchenOrderService
                 $order->cstatus = MposSalesH::STATUS_COMPLETED;
                 $order->dcompleted_at = now();
                 $order->save();
-            } elseif ($wasCompleted && ! $served) {
+            } elseif ($wasCompleted && ! $fullyServed) {
                 $order->cstatus = MposSalesH::STATUS_PAID;
                 $order->dcompleted_at = null;
                 $order->save();
@@ -418,6 +425,8 @@ class KitchenOrderService
                     'cname' => (string) $detail->cname,
                     'nqty' => $historyView ? ($served > 0 ? $served : $sent) : ($fserved ? $sent : $pending),
                     'cnote' => $this->cleanNote($detail->cnote),
+                    'nqty_sent' => $sent,
+                    'nqty_served' => $served,
                     'fserved' => $fserved,
                     'dserved_at' => $fserved ? $detail->dserved_at?->format(self::DATE_FORMAT) : null,
                     'nid_served_by' => $fserved ? $detail->nid_served_by : null,
