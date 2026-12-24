@@ -200,8 +200,8 @@ class DashboardController extends Controller
         $fullRefundVoidAmount = 0.0;
         foreach ($sources as [$headerTable, $detailTable]) {
             $refundVoidQuery = DB::table($headerTable)
-                ->where('dtransaction', '>=', $startDate)
-                ->where('dtransaction', '<=', $endDateParsed)
+                ->whereRaw(MposSalesH::reportDateExpression($headerTable) . ' >= ?', [$startDate])
+                ->whereRaw(MposSalesH::reportDateExpression($headerTable) . ' <= ?', [$endDateParsed])
                 ->whereNull("{$headerTable}.nid_parent_transaction")
                 ->whereIn('cstatus', [MposSalesH::STATUS_REFUND, MposSalesH::STATUS_VOID, MposSalesH::STATUS_CANCELLED]);
 
@@ -339,8 +339,8 @@ class DashboardController extends Controller
         bool $isSuperAdmin
     ) {
         $query = DB::table($headerTable)
-            ->where('dtransaction', '>=', $startDate)
-            ->where('dtransaction', '<=', $endDateParsed)
+            ->whereRaw(MposSalesH::reportDateExpression($headerTable) . ' >= ?', [$startDate])
+            ->whereRaw(MposSalesH::reportDateExpression($headerTable) . ' <= ?', [$endDateParsed])
             ->whereNull("{$headerTable}.nid_parent_transaction")
             ->where(function ($q) {
                 $q->whereIn('cstatus', [
@@ -381,8 +381,8 @@ class DashboardController extends Controller
             ->join($headerTable, "{$detailTable}.nid_transaction", '=', "{$headerTable}.nid")
             ->leftJoin('mpos_product', "{$detailTable}.nid_product", '=', 'mpos_product.nid')
             ->leftJoin('mpos_grp_product', 'mpos_product.nid_category', '=', 'mpos_grp_product.nid')
-            ->where("{$headerTable}.dtransaction", '>=', $startDate)
-            ->where("{$headerTable}.dtransaction", '<=', $endDateParsed)
+            ->whereRaw(MposSalesH::reportDateExpression($headerTable) . ' >= ?', [$startDate])
+            ->whereRaw(MposSalesH::reportDateExpression($headerTable) . ' <= ?', [$endDateParsed])
             ->where(function ($q) use ($headerTable) {
                 $q->whereIn("{$headerTable}.cstatus", [
                     MposSalesH::STATUS_PAID,

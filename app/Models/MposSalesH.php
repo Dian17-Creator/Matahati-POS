@@ -62,6 +62,17 @@ class MposSalesH extends Model
         return $normalized === self::ORDER_TYPE_ONLINE || self::isFoodDeliveryOrderType($normalized);
     }
 
+    /**
+     * Ekspresi SQL tanggal acuan laporan: tanggal bayar, atau tanggal transaksi bila belum dibayar.
+     * Dipakai bersama untuk tabel online (mpos_sales_h) dan offline (mpos_sls_h).
+     */
+    public static function reportDateExpression(?string $table = null): string
+    {
+        $prefix = $table ? "{$table}." : '';
+
+        return "COALESCE({$prefix}dpayment_date, {$prefix}dtransaction)";
+    }
+
     // Statuses
     public const STATUS_DRAFT = 'DRAFT';
 

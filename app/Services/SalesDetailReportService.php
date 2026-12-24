@@ -152,8 +152,8 @@ class SalesDetailReportService
             ->leftJoin('mpos_user', "{$headerTable}.nid_user", '=', 'mpos_user.nid')
             ->leftJoin('muser', 'mpos_user.nid_user', '=', 'muser.nid')
             ->leftJoin('mpos_cust', "{$headerTable}.nid_customer", '=', 'mpos_cust.nid')
-            ->where("{$headerTable}.dtransaction", '>=', $startDate)
-            ->where("{$headerTable}.dtransaction", '<=', $endDateParsed)
+            ->whereRaw(MposSalesH::reportDateExpression($headerTable) . ' >= ?', [$startDate])
+            ->whereRaw(MposSalesH::reportDateExpression($headerTable) . ' <= ?', [$endDateParsed])
             ->whereNull("{$headerTable}.nid_parent_transaction");
 
         $this->applyOutletFilter($query, $headerTable, $outletId);
@@ -303,8 +303,8 @@ class SalesDetailReportService
         $paymentId = ''
     ) {
         $summaryQuery = DB::table($headerTable)
-            ->where("{$headerTable}.dtransaction", '>=', $startDate)
-            ->where("{$headerTable}.dtransaction", '<=', $endDateParsed)
+            ->whereRaw(MposSalesH::reportDateExpression($headerTable) . ' >= ?', [$startDate])
+            ->whereRaw(MposSalesH::reportDateExpression($headerTable) . ' <= ?', [$endDateParsed])
             ->whereNull("{$headerTable}.nid_parent_transaction");
 
         $this->applyOutletFilter($summaryQuery, $headerTable, $outletId);

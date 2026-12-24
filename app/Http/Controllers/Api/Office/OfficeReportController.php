@@ -88,8 +88,8 @@ class OfficeReportController extends Controller
 
         // 2. Summary Query
         $summaryQuery = DB::table('mpos_sales_h')
-            ->where('mpos_sales_h.dtransaction', '>=', $startDate)
-            ->where('mpos_sales_h.dtransaction', '<=', $endDateParsed)
+            ->whereRaw(MposSalesH::reportDateExpression('mpos_sales_h') . ' >= ?', [$startDate])
+            ->whereRaw(MposSalesH::reportDateExpression('mpos_sales_h') . ' <= ?', [$endDateParsed])
             ->whereNull('mpos_sales_h.nid_parent_transaction')
             ->leftJoinSub($itemDeductions, 'items', 'mpos_sales_h.nid', '=', 'items.nid_transaction')
             ->leftJoinSub($reversals, 'rev', 'mpos_sales_h.nid', '=', 'rev.nid_parent_transaction')
@@ -160,8 +160,8 @@ class OfficeReportController extends Controller
             ->leftJoin('mpos_user', 'mpos_sales_h.nid_user', '=', 'mpos_user.nid')
             ->leftJoin('muser', 'mpos_user.nid_user', '=', 'muser.nid')
             ->leftJoin('mpos_cust', 'mpos_sales_h.nid_customer', '=', 'mpos_cust.nid')
-            ->where('mpos_sales_h.dtransaction', '>=', $startDate)
-            ->where('mpos_sales_h.dtransaction', '<=', $endDateParsed)
+            ->whereRaw(MposSalesH::reportDateExpression('mpos_sales_h') . ' >= ?', [$startDate])
+            ->whereRaw(MposSalesH::reportDateExpression('mpos_sales_h') . ' <= ?', [$endDateParsed])
             ->whereNull('mpos_sales_h.nid_parent_transaction');
 
         if (!empty($outletId)) {
@@ -254,8 +254,8 @@ class OfficeReportController extends Controller
                     ])->whereNotNull('mpos_sales_h.nid_payment');
                 });
             })
-            ->where('mpos_sales_h.dtransaction', '>=', $startDate)
-            ->where('mpos_sales_h.dtransaction', '<=', $endDateParsed)
+            ->whereRaw(MposSalesH::reportDateExpression('mpos_sales_h') . ' >= ?', [$startDate])
+            ->whereRaw(MposSalesH::reportDateExpression('mpos_sales_h') . ' <= ?', [$endDateParsed])
             ->whereRaw('(mpos_sales_d.nqty - mpos_sales_d.nqty_void - mpos_sales_d.nqty_refund) > 0');
 
         if (!empty($outletId)) {
@@ -372,8 +372,8 @@ class OfficeReportController extends Controller
                 });
             })
             ->whereRaw('(mpos_sales_d.nqty - mpos_sales_d.nqty_void - mpos_sales_d.nqty_refund) > 0')
-            ->where('mpos_sales_h.dtransaction', '>=', $startDate)
-            ->where('mpos_sales_h.dtransaction', '<=', $endDateParsed);
+            ->whereRaw(MposSalesH::reportDateExpression('mpos_sales_h') . ' >= ?', [$startDate])
+            ->whereRaw(MposSalesH::reportDateExpression('mpos_sales_h') . ' <= ?', [$endDateParsed]);
 
         if (!empty($outletId)) {
             $baseQuery->where('mpos_sales_h.nid_outlet', $outletId);
@@ -541,8 +541,8 @@ class OfficeReportController extends Controller
             ->leftJoin('mpos_cust', 'mpos_sales_h.nid_customer', '=', 'mpos_cust.nid')
             ->leftJoinSub($itemDeductions, 'items', 'mpos_sales_h.nid', '=', 'items.nid_transaction')
             ->leftJoinSub($reversals, 'rev', 'mpos_sales_h.nid', '=', 'rev.nid_parent_transaction')
-            ->where('mpos_sales_h.dtransaction', '>=', $startDate)
-            ->where('mpos_sales_h.dtransaction', '<=', $endDateParsed)
+            ->whereRaw(MposSalesH::reportDateExpression('mpos_sales_h') . ' >= ?', [$startDate])
+            ->whereRaw(MposSalesH::reportDateExpression('mpos_sales_h') . ' <= ?', [$endDateParsed])
             ->whereNull('mpos_sales_h.nid_parent_transaction');
 
         if (!empty($outletId)) {
@@ -583,8 +583,8 @@ class OfficeReportController extends Controller
         $transactions = $query->get();
 
         $summaryQuery = DB::table('mpos_sales_h')
-            ->where('mpos_sales_h.dtransaction', '>=', $startDate)
-            ->where('mpos_sales_h.dtransaction', '<=', $endDateParsed)
+            ->whereRaw(MposSalesH::reportDateExpression('mpos_sales_h') . ' >= ?', [$startDate])
+            ->whereRaw(MposSalesH::reportDateExpression('mpos_sales_h') . ' <= ?', [$endDateParsed])
             ->whereNull('mpos_sales_h.nid_parent_transaction');
 
         if (!empty($outletId)) {
@@ -632,8 +632,8 @@ class OfficeReportController extends Controller
                     ])->whereNotNull('mpos_sales_h.nid_payment');
                 });
             })
-            ->where('mpos_sales_h.dtransaction', '>=', $startDate)
-            ->where('mpos_sales_h.dtransaction', '<=', $endDateParsed)
+            ->whereRaw(MposSalesH::reportDateExpression('mpos_sales_h') . ' >= ?', [$startDate])
+            ->whereRaw(MposSalesH::reportDateExpression('mpos_sales_h') . ' <= ?', [$endDateParsed])
             ->whereRaw('(mpos_sales_d.nqty - mpos_sales_d.nqty_void - mpos_sales_d.nqty_refund) > 0');
 
         if (!empty($outletId)) {
@@ -691,8 +691,8 @@ class OfficeReportController extends Controller
                 });
             })
             ->whereRaw('(mpos_sales_d.nqty - mpos_sales_d.nqty_void - mpos_sales_d.nqty_refund) > 0')
-            ->where('mpos_sales_h.dtransaction', '>=', $startDate)
-            ->where('mpos_sales_h.dtransaction', '<=', $endDateParsed);
+            ->whereRaw(MposSalesH::reportDateExpression('mpos_sales_h') . ' >= ?', [$startDate])
+            ->whereRaw(MposSalesH::reportDateExpression('mpos_sales_h') . ' <= ?', [$endDateParsed]);
 
         if (!empty($outletId)) {
             $baseQuery->where('mpos_sales_h.nid_outlet', $outletId);

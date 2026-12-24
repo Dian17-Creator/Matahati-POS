@@ -34,8 +34,8 @@ class SalesOverviewReportService extends SalesDetailReportService
         foreach ($this->resolveSources($outletIds, $category) as [$headerTable, , , $sourceOutletIds]) {
             $query = DB::table($headerTable)
                 ->join('mpos_voucher', 'mpos_voucher.nid', '=', "{$headerTable}.nid_voucher")
-                ->where("{$headerTable}.dtransaction", '>=', $startDate)
-                ->where("{$headerTable}.dtransaction", '<=', $endDateParsed)
+                ->whereRaw(MposSalesH::reportDateExpression($headerTable) . ' >= ?', [$startDate])
+                ->whereRaw(MposSalesH::reportDateExpression($headerTable) . ' <= ?', [$endDateParsed])
                 ->whereNull("{$headerTable}.nid_parent_transaction")
                 ->whereIn("{$headerTable}.cstatus", [MposSalesH::STATUS_PAID, MposSalesH::STATUS_COMPLETED])
                 ->where("{$headerTable}.ndiscount", '>', 0);
@@ -97,8 +97,8 @@ class SalesOverviewReportService extends SalesDetailReportService
                 ->leftJoinSub($reversals, 'rev', function ($join) use ($headerTable) {
                     $join->on("{$headerTable}.nid", '=', 'rev.nid_parent_transaction');
                 })
-                ->where("{$headerTable}.dtransaction", '>=', $startDate)
-                ->where("{$headerTable}.dtransaction", '<=', $endDateParsed)
+                ->whereRaw(MposSalesH::reportDateExpression($headerTable) . ' >= ?', [$startDate])
+                ->whereRaw(MposSalesH::reportDateExpression($headerTable) . ' <= ?', [$endDateParsed])
                 ->whereNull("{$headerTable}.nid_parent_transaction")
                 ->where(function ($q) use ($headerTable) {
                     $q->whereIn("{$headerTable}.cstatus", self::CANCELLED_STATUSES)
