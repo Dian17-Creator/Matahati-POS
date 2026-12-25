@@ -951,7 +951,7 @@ $isProfilTabActive = !$isHargaTabActive && !$isResepTabActive;
                                                 </button>
                                                 <ul class="dropdown-menu w-100 p-2 shadow-sm" style="max-height: 250px; overflow-y: auto;">
                                                     @php
-                                                    $selectedOutletIds = $productOutlets->pluck('nid_outlet')->toArray();
+                                                    $selectedOutletIds = $product->sellingOutletIds();
                                                     @endphp
                                                     @foreach($outlets as $outlet)
                                                     <li>
@@ -1053,7 +1053,7 @@ $isProfilTabActive = !$isHargaTabActive && !$isResepTabActive;
                         <input type="hidden" name="cstatus" value="{{ $product->cstatus }}">
 
                         @php
-                        $productOutlets = \App\Models\MposProduct::where('cname', $product->cname)->pluck('nid_outlet');
+                        $productOutlets = $product->sellingOutletIds();
                         @endphp
                         @foreach($productOutlets as $oid)
                         <input type="hidden" name="outlet_ids[]" value="{{ $oid }}">

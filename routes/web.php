@@ -103,6 +103,8 @@ Route::middleware(['auth', 'prevent.cashier.write', 'restrict.report.user'])->gr
     Route::resource('customer-types', CustomerTypeController::class)->except(['create', 'show', 'edit']);
     Route::post('products/import', [ProductController::class, 'import'])->name('products.import');
     Route::get('products/export', [ProductController::class, 'export'])->name('products.export');
+    Route::get('products/copy-source', [ProductController::class, 'copySource'])->name('products.copy-source');
+    Route::post('products/copy', [ProductController::class, 'copy'])->name('products.copy');
     Route::resource('products', ProductController::class)->except(['show']);
     Route::get('products/{product}/detail', [ProductController::class, 'show'])->name('products.show');
     Route::post('products/{product}/prices', [ProductPriceController::class, 'store'])->name('products.prices.store');

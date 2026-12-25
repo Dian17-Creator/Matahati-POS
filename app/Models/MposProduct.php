@@ -132,6 +132,22 @@ class MposProduct extends Model
         return static::$satuanColumnExists;
     }
 
+    /**
+     * Outlet yang dicentang di form edit. Untuk produk aktif, salinan yang sudah dinonaktifkan
+     * tidak ikut dicentang agar tidak aktif lagi saat disimpan.
+     *
+     * @return array<int, int>
+     */
+    public function sellingOutletIds(): array
+    {
+        return static::where('cname', $this->cname)
+            ->when($this->cstatus !== 'INACTIVE', fn (Builder $query) => $query->where(
+                fn (Builder $status) => $status->whereNull('cstatus')->orWhere('cstatus', '!=', 'INACTIVE')
+            ))
+            ->pluck('nid_outlet')
+            ->all();
+    }
+
     protected function casts(): array
     {
         return [
