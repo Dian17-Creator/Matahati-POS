@@ -94,7 +94,7 @@ class ProductController extends Controller
         ]);
 
         try {
-            $importer = new \App\Imports\ProductsImport($request->outlet_id);
+            $importer = new \App\Imports\ProductsImport($request->outlet_id, createMissing: $request->boolean('create_missing'));
             \Maatwebsite\Excel\Facades\Excel::import($importer, $request->file('file'));
 
             return redirect()->back()->with('import_results', $importer->results);

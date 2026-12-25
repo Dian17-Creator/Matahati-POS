@@ -20,6 +20,11 @@ class ProductsImport implements ToCollection
 {
     protected $outletId;
 
+    /** @var array<string, mixed> Baris yang sedang diproses, dipakai saat membuat produk baru. */
+    protected array $currentRow = [];
+
+    protected bool $createdProduct = false;
+
     /** @var array<string, ?string> */
     protected array $downloadedPhotoCache = [];
 
@@ -42,7 +47,7 @@ class ProductsImport implements ToCollection
     /**
      * @param  array<int, int|string>  $targetOutletIds  Outlet lain yang ikut di-update dengan isi file yang sama.
      */
-    public function __construct($outletId, protected array $targetOutletIds = [], protected bool $syncBuyPrice = true)
+    public function __construct($outletId, protected array $targetOutletIds = [], protected bool $syncBuyPrice = true, protected bool $createMissing = false)
     {
         $this->outletId = $outletId;
         $this->targetOutletIds = array_values(array_unique(array_map('intval', $targetOutletIds)));
@@ -120,7 +125,11 @@ class ProductsImport implements ToCollection
             $buyPrice = $this->readPriceCell($rowArray, ['harga_beli', 'buy_price', 'buyprice']);
             $sellPrice = $this->readPriceCell($rowArray, ['harga_pos', 'pos_sell_price', 'harga_jual_include_pajak', 'harga_jual']);
 
-            if ($loyaltyPoint === null && $buyPrice === null && $sellPrice === null && empty($priceTiers)) {
+            $this->currentRow = $rowArray;
+
+            $isNewProduct = $this->createMissing && ! $this->nameExists((int) $this->outletId, $cname);
+
+            if (! $isNewProduct && $loyaltyPoint === null && $buyPrice === null && $sellPrice === null && empty($priceTiers)) {
                 continue;
             }
 
@@ -134,6 +143,7 @@ class ProductsImport implements ToCollection
 
             foreach ($outletIds as $targetOutletId) {
                 $isPrimary = $targetOutletId === $primaryOutletId;
+                $this->createdProduct = false;
                 $error = $this->applyRowToOutlet(
                     $targetOutletId,
                     $cname,
@@ -150,7 +160,7 @@ class ProductsImport implements ToCollection
                     $this->results['failed']++;
                     $this->results['errors'][] = "{$label}: {$error}";
                 } elseif ($isPrimary) {
-                    $this->results['updated']++;
+                    $this->results[$this->createdProduct ? 'success' : 'updated']++;
                 } else {
                     $this->results['synced']++;
                 }
@@ -178,9 +188,19 @@ class ProductsImport implements ToCollection
         }
         $existing = $existingQuery->first();
 
+        $newProduct = null;
+
         if (!$existing) {
-            return 'Produk tidak ditemukan di outlet ini (import hanya meng-update produk yang sudah ada).';
+            if (! $this->createMissing) {
+                return 'Produk tidak ditemukan di outlet ini (import hanya meng-update produk yang sudah ada).';
+            }
+
+            $newProduct = $this->newProductAttributes($outletId, $cname, $satuan);
+            if (is_string($newProduct)) {
+                return $newProduct;
+            }
         }
+
 
         $resolvedTiers = [];
         foreach ($priceTiers as $tier) {
@@ -198,7 +218,12 @@ class ProductsImport implements ToCollection
         }
 
         try {
-            DB::transaction(function () use ($existing, $loyaltyPoint, $buyPrice, $sellPrice, $resolvedTiers): void {
+            DB::transaction(function () use ($existing, $newProduct, $loyaltyPoint, $buyPrice, $sellPrice, $resolvedTiers): void {
+                if ($newProduct !== null) {
+                    $existing = MposProduct::create($newProduct);
+                    $this->createdProduct = true;
+                }
+
                 $productUpdates = [];
                 if ($loyaltyPoint !== null) {
                     $productUpdates['nloyalty_point'] = $loyaltyPoint;
@@ -234,6 +259,68 @@ class ProductsImport implements ToCollection
         }
 
         return null;
+    }
+
+    protected function nameExists(int $outletId, string $cname): bool
+    {
+        return MposProduct::where('nid_outlet', $outletId)
+            ->whereRaw('LOWER(TRIM(cname)) = ?', [mb_strtolower(trim($cname))])
+            ->exists();
+    }
+
+    /**
+     * Data produk baru dari baris Excel dengan stok 0. Kategori harus sudah ada di outlet tujuan.
+     *
+     * @return array<string, mixed>|string pesan error bila produk tidak boleh dibuat
+     */
+    protected function newProductAttributes(int $outletId, string $cname, ?string $satuan): array|string
+    {
+        if ($this->nameExists($outletId, $cname)) {
+            return 'Nama produk sudah ada dengan satuan berbeda, tidak dibuat agar tidak dobel.';
+        }
+
+        $row = $this->currentRow;
+
+        if (strtolower(trim((string) ($row['kombo'] ?? ''))) === 'ya') {
+            return 'Paket kombo tidak bisa dibuat lewat import.';
+        }
+
+        $categoryName = trim((string) ($row['kategori'] ?? $row['category'] ?? ''));
+        $category = MposGrpProduct::where('nid_outlet', $outletId)
+            ->whereRaw('LOWER(TRIM(cname)) = ?', [mb_strtolower($categoryName)])
+            ->first();
+
+        if (! $category) {
+            return "Kategori '{$categoryName}' belum ada di outlet ini.";
+        }
+
+        $attributes = [
+            'cname' => trim($cname),
+            'nid_category' => $category->nid,
+            'nid_outlet' => $outletId,
+            'nprice' => 0,
+            'nprice_online' => $this->readPriceCell($row, ['harga_online']) ?? 0,
+            'nprice_buy' => 0,
+            'nqty' => 0,
+            'cstatus' => strtoupper(trim((string) ($row['status'] ?? ''))) === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
+            'fcombo' => 0,
+            'ftrack_stock' => (int) ($category->ftrack_stock ?? true),
+        ];
+
+        if (MposProduct::hasSatuanColumn()) {
+            $attributes['csatuan'] = $satuan ?: 'PCS';
+        }
+
+        if (MposProduct::hasProductTypeColumn()) {
+            $type = Str::slug((string) ($row['tipe_produk'] ?? ''), '_');
+            $attributes['cproduct_type'] = match ($type) {
+                'setengah_jadi' => 'SETENGAH_JADI',
+                'bahan_baku' => 'BAHAN_BAKU',
+                default => 'PRODUK',
+            };
+        }
+
+        return $attributes;
     }
 
     protected function outletName(int $outletId): string

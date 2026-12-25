@@ -600,6 +600,11 @@
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
                     </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="create_missing" value="1" id="importCreateMissing">
+                        <label class="form-check-label" for="importCreateMissing">Buat produk yang belum ada</label>
+                        <div class="form-text">Stok produk baru 0, dan kategorinya harus sudah ada di outlet ini. Format kolom sama dengan hasil Export Excel.</div>
+                    </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
