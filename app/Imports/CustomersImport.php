@@ -20,6 +20,14 @@ class CustomersImport implements ToCollection, WithHeadingRow
     /** @var array<int, int> */
     protected array $businessIds = [];
 
+    /** @var array<int, int> Outlet import beserta outlet lain dalam bisnis yang sama. */
+    protected array $sharedOutletIds = [];
+
+    public int $importedCount = 0;
+
+    /** @var array<int, array{row: int, name: string, phone: string, reason: string}> */
+    public array $rejectedRows = [];
+
     public function __construct($outletId)
     {
         $this->outletId = $outletId;
@@ -28,6 +36,7 @@ class CustomersImport implements ToCollection, WithHeadingRow
             ->pluck('nid_business')
             ->map(fn ($businessId): int => (int) $businessId)
             ->all();
+        $this->sharedOutletIds = MposOutlet::idsSharingBusiness([(int) $outletId]);
         // Cache customer types for quick lookup (case-insensitive mapping)
         $this->customerTypes = MposCustType::whereIn('nid', function($q) {
             $q->select(DB::raw('MIN(nid)'))
@@ -40,9 +49,24 @@ class CustomersImport implements ToCollection, WithHeadingRow
 
     public function collection(Collection $rows): void
     {
-        foreach ($rows as $row) {
+        foreach ($rows as $index => $row) {
             // Check if essential fields are present
             if (!isset($row['name']) || trim($row['name']) === '') {
+                continue;
+            }
+
+            $phone = isset($row['phone']) ? (string) $row['phone'] : null;
+            $phoneOwner = MposCust::findByPhoneInOutlets($phone, $this->sharedOutletIds);
+
+            if ($phoneOwner) {
+                // Baris 1 file adalah judul kolom. Nomor kembar di dalam file ikut tertangkap di sini.
+                $this->rejectedRows[] = [
+                    'row' => $index + 2,
+                    'name' => (string) $row['name'],
+                    'phone' => (string) $phone,
+                    'reason' => "Nomor HP sudah terdaftar atas nama {$phoneOwner->cname}",
+                ];
+
                 continue;
             }
 
@@ -87,7 +111,7 @@ class CustomersImport implements ToCollection, WithHeadingRow
             $dlast_transaction = $this->parseDate($row['last_transaction_date'] ?? null, true);
 
             $customer = MposCust::updateOrCreate([
-                'cphone' => MposCust::formatPhoneForStorage(isset($row['phone']) ? (string) $row['phone'] : null),
+                'cphone' => MposCust::formatPhoneForStorage($phone),
                 'cname' => $row['name'],
                 'nid_outlet' => $this->outletId,
             ], [
@@ -107,6 +131,7 @@ class CustomersImport implements ToCollection, WithHeadingRow
             ]);
 
             $customer->businesses()->syncWithoutDetaching($this->businessIds);
+            $this->importedCount++;
 
             if (isset($row['loyalty_points']) && is_numeric($row['loyalty_points'])) {
                 app(LoyaltyPointService::class)->setOpeningBalance($customer, (float) $row['loyalty_points']);

@@ -18,6 +18,17 @@
 @endpush
 
 @section('content')
+@if(session('import_rejected'))
+<div class="alert alert-warning alert-dismissible fade show" role="alert">
+    <strong>{{ count(session('import_rejected')) }} baris ditolak saat import:</strong>
+    <ul class="mb-0 mt-2" style="max-height: 200px; overflow-y: auto;">
+        @foreach(session('import_rejected') as $rejected)
+        <li>Baris {{ $rejected['row'] }}: {{ $rejected['name'] }} ({{ $rejected['phone'] }}) - {{ $rejected['reason'] }}</li>
+        @endforeach
+    </ul>
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+</div>
+@endif
 <div class="card olsera-panel-card">
     <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
         <div class="d-flex align-items-center">

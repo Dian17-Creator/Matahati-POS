@@ -115,7 +115,7 @@ class CustomerController extends Controller
         // Nomor HP yang sudah terdaftar di bisnis outlet ini dipakai ulang agar tidak terbentuk duplikat.
         // Respons tetap sukses karena app kasir menganggap error sebagai kegagalan membuat pelanggan.
         $existingCustomer = $outletId !== null
-            ? $this->findCustomerByPhoneInOutlet($data['cphone'] ?? null, $outletId)
+            ? MposCust::findByPhoneInOutlets($data['cphone'] ?? null, [$outletId])
             : null;
 
         if ($existingCustomer) {
@@ -503,30 +503,6 @@ class CustomerController extends Controller
     }
 
     /**
-     * Cari customer dengan nomor HP yang sama (format 08.., 62.., +62.. dianggap sama)
-     * di antara customer yang terlihat di outlet tersebut.
-     */
-    private function findCustomerByPhoneInOutlet(?string $phone, int $outletId): ?MposCust
-    {
-        $normalized = MposCust::normalizePhone($phone);
-
-        if ($normalized === null) {
-            return null;
-        }
-
-        $variants = [$normalized, '+'.$normalized];
-        if (str_starts_with($normalized, '62')) {
-            $local = substr($normalized, 2);
-            array_push($variants, '0'.$local, $local);
-        }
-
-        return MposCust::whereIn('cphone', $variants)
-            ->visibleInOutlets([$outletId])
-            ->orderBy('nid')
-            ->first();
-    }
-
-    /**
      * ID bisnis dari outlet-outlet yang dipilih (outlet tanpa bisnis diabaikan).
      *
      * @param array<int, int> $outletIds
@@ -551,8 +527,19 @@ class CustomerController extends Controller
         ]);
 
         try {
-            Excel::import(new CustomersImport($request->outlet_id), $request->file('file'));
-            return back()->with('success', 'Data pelanggan berhasil diimport.');
+            $import = new CustomersImport($request->outlet_id);
+            Excel::import($import, $request->file('file'));
+
+            $response = back()->with('import_rejected', $import->rejectedRows);
+
+            if ($import->importedCount === 0) {
+                return $response->with('error', $import->rejectedRows === []
+                    ? 'Tidak ada data yang diimport. Pastikan judul kolom file memakai "name" dan "phone".'
+                    : 'Tidak ada data yang diimport, semua baris ditolak.');
+            }
+
+            return $response->with('success', "{$import->importedCount} data pelanggan berhasil diimport, "
+                .count($import->rejectedRows).' baris ditolak.');
         } catch (\Exception $e) {
             return back()->with('error', 'Terjadi kesalahan saat import: ' . $e->getMessage());
         }
@@ -590,6 +577,14 @@ class CustomerController extends Controller
 
         $outletIds = array_map('intval', $request->outlet_ids);
         $businessIds = $this->resolveBusinessIds($outletIds);
+
+        $phoneOwner = MposCust::findByPhoneInOutlets($request->cphone, MposOutlet::idsSharingBusiness($outletIds));
+
+        if ($phoneOwner) {
+            return back()
+                ->withErrors(['cphone' => "Nomor HP sudah terdaftar atas nama {$phoneOwner->cname}."])
+                ->withInput();
+        }
 
         DB::beginTransaction();
         try {

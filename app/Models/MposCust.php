@@ -101,6 +101,32 @@ class MposCust extends Model
         return $length >= 10 && $length <= 15 ? $normalized : null;
     }
 
+    /**
+     * Cari customer dengan nomor HP yang sama (format 08.., 62.., +62.. dianggap sama)
+     * di antara customer yang terlihat di outlet-outlet tersebut.
+     *
+     * @param  array<int, int>  $outletIds
+     */
+    public static function findByPhoneInOutlets(?string $phone, array $outletIds): ?self
+    {
+        $normalized = static::normalizePhone($phone);
+
+        if ($normalized === null) {
+            return null;
+        }
+
+        $variants = [$normalized, '+'.$normalized];
+        if (str_starts_with($normalized, '62')) {
+            $local = substr($normalized, 2);
+            array_push($variants, '0'.$local, $local);
+        }
+
+        return static::whereIn('cphone', $variants)
+            ->visibleInOutlets($outletIds)
+            ->orderBy('nid')
+            ->first();
+    }
+
     public function type()
     {
         return $this->belongsTo(
