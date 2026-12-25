@@ -10,7 +10,9 @@ use App\Models\MposOutlet;
 use App\Models\MposSalesH;
 use App\Services\LoyaltyPointService;
 use App\Traits\ResolvesOutletScope;
+use Carbon\Exceptions\InvalidFormatException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -70,6 +72,8 @@ class CustomerController extends Controller
 
     public function apiStore(Request $request)
     {
+        $this->sanitizeApiCustomerInput($request);
+
         $validator = Validator::make($request->all(), [
             'nid_type' => 'nullable|exists:mpos_cust_type,nid',
             'factive' => 'nullable|boolean',
@@ -145,6 +149,8 @@ class CustomerController extends Controller
                 'message' => 'Customer tidak ditemukan'
             ], 404);
         }
+
+        $this->sanitizeApiCustomerInput($request);
 
         $validator = Validator::make($request->all(), [
             'nid_type' => 'nullable|exists:mpos_cust_type,nid',
@@ -473,6 +479,27 @@ class CustomerController extends Controller
         return $query->select(DB::raw('MIN(nid) as nid'))
             ->groupBy('cname', 'cphone')
             ->pluck('nid');
+    }
+
+    /**
+     * Rapikan input dari aplikasi kasir sebelum divalidasi:
+     * - tanggal lahir diubah ke Y-m-d agar diterima MySQL; "01 Jan 1900" (nilai bawaan aplikasi) dianggap kosong;
+     * - ID tipe pelanggan yang tidak dikenal diabaikan agar pelanggan tetap tersimpan.
+     */
+    private function sanitizeApiCustomerInput(Request $request): void
+    {
+        if ($request->filled('dbirth') && is_string($request->input('dbirth'))) {
+            try {
+                $birthDate = Carbon::parse($request->input('dbirth'))->format('Y-m-d');
+                $request->merge(['dbirth' => $birthDate === '1900-01-01' ? null : $birthDate]);
+            } catch (InvalidFormatException) {
+                // Biarkan apa adanya supaya ditolak oleh rule "date".
+            }
+        }
+
+        if ($request->filled('nid_type') && ! MposCustType::whereKey($request->input('nid_type'))->exists()) {
+            $request->offsetUnset('nid_type');
+        }
     }
 
     /**
