@@ -12,6 +12,9 @@ use App\Models\MposOutlet;
 use App\Models\MposCustType;
 use App\Services\ProductCostService;
 use App\Traits\ResolvesOutletScope;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
@@ -1052,25 +1055,238 @@ class ProductController extends Controller
                 }
             }
 
-            // Hapus produk di outlet yang tidak dicentang (unchecked)
+            // Hapus produk di outlet yang tidak dicentang (unchecked).
+            // Outlet di luar hak akses user tidak tampil di form, jadi tidak boleh disentuh.
             $unselectedOutlets = MposProduct::where('cname', $originalCname)
+                ->whereIn('nid_outlet', $this->getUserAllowedOutletIds())
                 ->whereNotIn('nid_outlet', $request->outlet_ids)
                 ->get();
 
+            $deactivatedCount = 0;
             foreach ($unselectedOutlets as $unselected) {
-                // Hapus resep
-                MposRecipe::where('nid_product', $unselected->nid)->delete();
-                // Hapus produk
-                $unselected->delete();
+                if (!$this->deleteOrDeactivateProduct($unselected)) {
+                    $deactivatedCount++;
+                }
             }
 
             DB::commit();
+            $message = 'Produk berhasil diperbarui.';
+            if ($deactivatedCount > 0) {
+                $message .= " Di {$deactivatedCount} outlet produk sudah dipakai transaksi, jadi dinonaktifkan, bukan dihapus.";
+            }
+
             return redirect()->back()
-                ->with('success', 'Produk berhasil diperbarui.');
+                ->with('success', $message);
         } catch (\Exception $e) {
             DB::rollBack();
             return back()->with('error', 'Terjadi kesalahan: ' . $e->getMessage())->withInput();
         }
+    }
+
+    /**
+     * Daftar produk (tanpa paket kombo) pada outlet asal untuk modal Salin Produk.
+     */
+    public function copySource(Request $request): JsonResponse
+    {
+        $outletId = (int) $request->input('outlet_id');
+        abort_unless(in_array($outletId, $this->getUserAllowedOutletIds(), true), 403);
+
+        $products = MposProduct::with('category')
+            ->where('nid_outlet', $outletId)
+            ->where('fcombo', 0)
+            ->where('cstatus', 'ACTIVE')
+            ->orderBy('cname')
+            ->get()
+            ->map(fn (MposProduct $product): array => [
+                'nid' => $product->nid,
+                'cname' => $product->cname,
+                'category' => $product->category?->cname ?? '-',
+            ]);
+
+        return response()->json($products);
+    }
+
+    /**
+     * Salin produk ke outlet lain dengan stok 0. Kategori tidak dibuat otomatis:
+     * produk yang kategorinya belum ada di outlet tujuan dilewati.
+     */
+    public function copy(Request $request): RedirectResponse
+    {
+        $request->merge([
+            'product_ids' => array_filter(explode(',', (string) $request->input('product_ids'))),
+        ]);
+
+        $validated = $request->validate([
+            'source_outlet_id' => 'required|integer|exists:mpos_outlet,nid',
+            'target_outlet_ids' => 'required|array|min:1',
+            'target_outlet_ids.*' => 'required|integer|exists:mpos_outlet,nid',
+            'product_ids' => 'required|array|min:1',
+            'product_ids.*' => 'required|integer',
+            'overwrite_existing' => 'nullable|boolean',
+        ], [
+            'target_outlet_ids.required' => 'Pilih minimal 1 outlet tujuan.',
+            'product_ids.required' => 'Pilih minimal 1 produk yang akan disalin.',
+        ]);
+
+        $sourceOutletId = (int) $validated['source_outlet_id'];
+        $targetOutletIds = array_values(array_diff(array_unique(array_map('intval', $validated['target_outlet_ids'])), [$sourceOutletId]));
+
+        if (empty($targetOutletIds)) {
+            return back()->with('error', 'Outlet tujuan harus berbeda dengan outlet asal.');
+        }
+
+        if (array_diff([$sourceOutletId, ...$targetOutletIds], $this->getUserAllowedOutletIds())) {
+            return back()->with('error', 'Anda tidak memiliki akses ke salah satu outlet yang dipilih.');
+        }
+
+        $sources = MposProduct::with(['category', 'recipes.ingredientProduct.category'])
+            ->where('nid_outlet', $sourceOutletId)
+            ->where('fcombo', 0)
+            ->whereIn('nid', $validated['product_ids'])
+            ->get()
+            ->unique(fn (MposProduct $product): string => $this->normalizeName($product->cname));
+
+        $overwriteExisting = $request->boolean('overwrite_existing');
+        $copiedCount = 0;
+        $updatedCount = 0;
+        $skippedCount = 0;
+        $missingCategories = [];
+        $missingIngredients = [];
+
+        @set_time_limit(300);
+        DB::beginTransaction();
+        try {
+            foreach ($targetOutletIds as $targetOutletId) {
+                $categories = MposGrpProduct::where('nid_outlet', $targetOutletId)->get()
+                    ->keyBy(fn (MposGrpProduct $category): string => $this->normalizeName($category->cname));
+                $existingProducts = MposProduct::where('nid_outlet', $targetOutletId)->get()
+                    ->keyBy(fn (MposProduct $product): string => $this->normalizeName($product->cname));
+
+                $recipeTargets = [];
+
+                foreach ($sources as $source) {
+                    $existing = $existingProducts->get($this->normalizeName($source->cname));
+
+                    if ($existing && (! $overwriteExisting || $existing->fcombo)) {
+                        $skippedCount++;
+
+                        continue;
+                    }
+
+                    $category = $categories->get($this->normalizeName($source->category?->cname));
+                    if (! $category) {
+                        $missingCategories[$source->category?->cname ?? '(tanpa kategori)'] = true;
+                        $skippedCount++;
+
+                        continue;
+                    }
+
+                    // Stok dan harga beli rata-rata bersifat per outlet, jadi tidak ikut menimpa produk lama.
+                    $data = \Illuminate\Support\Arr::except($source->getAttributes(), ['nid', 'nid_outlet', 'nid_category', 'nqty', 'dcreated', 'updated_at', 'updated_by']);
+                    $data['nid_category'] = $category->nid;
+                    $data['updated_by'] = Auth::id() ?? 1;
+                    $data['updated_at'] = Carbon::now();
+
+                    if ($existing) {
+                        unset($data['nprice_buy']);
+                        $existing->update($data);
+                        $target = $existing;
+                        $updatedCount++;
+                    } else {
+                        $target = MposProduct::create($data + [
+                            'nid_outlet' => $targetOutletId,
+                            'nqty' => 0,
+                            'dcreated' => Carbon::now(),
+                        ]);
+                        $copiedCount++;
+                    }
+
+                    $existingProducts->put($this->normalizeName($source->cname), $target);
+                    $recipeTargets[] = [$source, $target];
+                }
+
+                // Resep disalin setelah semua produk, supaya bahan yang ikut dipilih sudah ada di tujuan.
+                foreach ($recipeTargets as [$source, $target]) {
+                    $missingIngredients += $this->copyRecipes($source, $target, $categories, $existingProducts);
+                }
+            }
+
+            DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+
+            return back()->with('error', 'Gagal menyalin produk: ' . $e->getMessage());
+        }
+
+        $message = "Salin produk selesai: {$copiedCount} disalin, {$updatedCount} diperbarui, {$skippedCount} dilewati.";
+        if ($missingCategories) {
+            $message .= ' Kategori berikut belum ada di outlet tujuan: ' . implode(', ', array_keys($missingCategories)) . '.';
+        }
+        if ($missingIngredients) {
+            $message .= ' Bahan resep berikut tidak ikut tersalin karena kategorinya belum ada: ' . implode(', ', array_keys($missingIngredients)) . '.';
+        }
+
+        return redirect()->route('products.index')
+            ->with($copiedCount + $updatedCount > 0 ? 'success' : 'error', $message);
+    }
+
+    private function normalizeName(?string $name): string
+    {
+        return mb_strtolower(trim((string) $name));
+    }
+
+    /**
+     * Ganti resep produk tujuan dengan resep produk asal. Bahan baku adalah produk, jadi dicocokkan
+     * berdasarkan nama di outlet tujuan dan dibuat dengan stok 0 jika belum ada.
+     *
+     * @param \Illuminate\Support\Collection<string, MposGrpProduct> $categories
+     * @param \Illuminate\Support\Collection<string, MposProduct> $targetProducts
+     * @return array<string, true> nama bahan yang tidak bisa disalin
+     */
+    private function copyRecipes(MposProduct $source, MposProduct $target, $categories, $targetProducts): array
+    {
+        $missing = [];
+
+        if ($source->recipes->isEmpty()) {
+            return $missing;
+        }
+
+        MposRecipe::where('nid_product', $target->nid)->delete();
+
+        foreach ($source->recipes as $recipe) {
+            $sourceIngredient = $recipe->ingredientProduct;
+            if (! $sourceIngredient) {
+                continue;
+            }
+
+            $name = $this->normalizeName($sourceIngredient->cname);
+            $ingredient = $targetProducts->get($name);
+
+            if (! $ingredient) {
+                $category = $categories->get($this->normalizeName($sourceIngredient->category?->cname));
+                if (! $category) {
+                    $missing[$sourceIngredient->cname] = true;
+
+                    continue;
+                }
+
+                $ingredient = $sourceIngredient->replicate();
+                $ingredient->fill([
+                    'nid_outlet' => $target->nid_outlet,
+                    'nid_category' => $category->nid,
+                    'nqty' => 0,
+                    'dcreated' => Carbon::now(),
+                ])->save();
+                $targetProducts->put($name, $ingredient);
+            }
+
+            MposRecipe::updateOrCreate(
+                ['nid_product' => $target->nid, 'nid_ingredient' => $ingredient->nid],
+                ['nqty' => $recipe->nqty]
+            );
+        }
+
+        return $missing;
     }
 
     public function destroy(string $id)
@@ -1079,23 +1295,53 @@ class ProductController extends Controller
         try {
             $product = MposProduct::findOrFail($id);
 
-            if ($product->cphotos && file_exists(public_path($product->cphotos))) {
-                // Check if other products use this photo before unlink
-                $usageCount = MposProduct::where('cphotos', $product->cphotos)->where('nid', '!=', $product->nid)->count();
-                if ($usageCount === 0) {
-                    unlink(public_path($product->cphotos));
-                }
-            }
-
-            MposRecipe::where('nid_product', $id)->delete();
-            $product->delete();
+            $deleted = $this->deleteOrDeactivateProduct($product);
 
             DB::commit();
+
+            // Foto dihapus hanya jika produk benar-benar terhapus dan tidak dipakai produk lain
+            if ($deleted && $product->cphotos && file_exists(public_path($product->cphotos))
+                && !MposProduct::where('cphotos', $product->cphotos)->exists()) {
+                unlink(public_path($product->cphotos));
+            }
+
             return redirect()->back()
-                ->with('success', 'Produk berhasil dihapus.');
+                ->with('success', $deleted
+                    ? 'Produk berhasil dihapus.'
+                    : 'Produk sudah dipakai transaksi sehingga tidak bisa dihapus. Statusnya diubah menjadi INACTIVE.');
         } catch (\Exception $e) {
             DB::rollBack();
             return back()->with('error', 'Terjadi kesalahan: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Hapus produk beserta resepnya. Jika masih dirujuk data lain (mis. transaksi penjualan),
+     * produk dan resepnya dipertahankan dan statusnya diubah menjadi INACTIVE.
+     *
+     * @return bool true jika terhapus, false jika hanya dinonaktifkan
+     */
+    private function deleteOrDeactivateProduct(MposProduct $product): bool
+    {
+        try {
+            DB::transaction(function () use ($product): void {
+                MposRecipe::where('nid_product', $product->nid)->delete();
+                $product->delete();
+            });
+
+            return true;
+        } catch (QueryException $e) {
+            if ((string) $e->getCode() !== '23000') {
+                throw $e;
+            }
+
+            $product->update([
+                'cstatus' => 'INACTIVE',
+                'updated_by' => Auth::id() ?? 1,
+                'updated_at' => Carbon::now(),
+            ]);
+
+            return false;
         }
     }
 }

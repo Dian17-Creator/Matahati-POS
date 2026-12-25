@@ -66,6 +66,11 @@
             <button type="button" class="btn btn-outline-danger btn-sm me-2" data-bs-toggle="modal" data-bs-target="#importModal">
                 <i class="bi bi-file-earmark-excel"></i> Import Data
             </button>
+            @if($outlets->count() > 1)
+            <button type="button" class="btn btn-outline-primary btn-sm me-2" data-bs-toggle="modal" data-bs-target="#copyProductModal">
+                <i class="bi bi-copy me-1"></i> Salin Produk
+            </button>
+            @endif
             <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createModal">
                 <i class="bi bi-plus-lg"></i> Tambah Baru
             </button>
@@ -247,7 +252,7 @@
                                         </button>
                                         <ul class="dropdown-menu w-100 p-2 shadow" style="max-height: 250px; overflow-y: auto;">
                                             @php
-                                                $productOutletIds = \App\Models\MposProduct::where('cname', $product->cname)->pluck('nid_outlet')->toArray();
+                                                $productOutletIds = $product->sellingOutletIds();
                                             @endphp
                                             @foreach($outlets as $outlet)
                                                 @php
@@ -606,6 +611,9 @@
 </div>
 @endif
 
+@if($canModifyData && $outlets->count() > 1)
+@include('products.partials.copy_modal')
+@endif
 @endsection
 
 @push('scripts')
