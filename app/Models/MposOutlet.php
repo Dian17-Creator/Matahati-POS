@@ -102,6 +102,25 @@ class MposOutlet extends Model
     }
 
 
+    /**
+     * ID outlet yang diberikan beserta outlet lain dalam bisnis yang sama.
+     *
+     * @param  array<int, int>  $outletIds
+     * @return array<int, int>
+     */
+    public static function idsSharingBusiness(array $outletIds): array
+    {
+        $businessIds = static::whereIn('nid', $outletIds)->whereNotNull('nid_business')->pluck('nid_business');
+
+        return static::whereIn('nid_business', $businessIds)
+            ->pluck('nid')
+            ->merge($outletIds)
+            ->map(fn ($outletId): int => (int) $outletId)
+            ->unique()
+            ->values()
+            ->all();
+    }
+
     public function posUsers()
     {
         return $this->hasMany(
