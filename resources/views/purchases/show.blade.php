@@ -480,21 +480,45 @@
                     </tr>
                     @endforelse
                 </tbody>
-                @if($purchase->details->isNotEmpty())
+                @php
+                    $isShippingEditable = $canModifyData && $purchase->cstatus === 'PENDING';
+                    $footerColspan = $isShippingEditable ? 5 : 4;
+                @endphp
                 <tfoot class="bg-light">
                     <tr>
-                        <td colspan="{{ $canModifyData && $purchase->cstatus === 'PENDING' ? 5 : 4 }}" class="text-end fw-bold py-3">
-                            GRAND TOTAL PEMBELIAN:
+                        <td colspan="{{ $footerColspan }}" class="text-end text-muted py-2">Subtotal:</td>
+                        <td class="text-end fw-semibold text-dark py-2">
+                            Rp {{ rtrim(rtrim(number_format((float) $purchase->details->sum('nsubtotal'), 2, ',', '.'), '0'), ',') }}
+                        </td>
+                        @if($isShippingEditable)
+                        <td></td>
+                        @endif
+                    </tr>
+                    <tr>
+                        <td colspan="{{ $footerColspan }}" class="text-end text-muted py-2">Biaya Pengiriman:</td>
+                        <td class="text-end fw-semibold text-dark py-2">
+                            Rp {{ rtrim(rtrim(number_format((float) $purchase->nshipping_cost, 2, ',', '.'), '0'), ',') }}
+                        </td>
+                        @if($isShippingEditable)
+                        <td class="text-center py-2">
+                            <button type="button" class="btn btn-outline-primary btn-sm p-1" data-bs-toggle="modal" data-bs-target="#shippingModal" title="Ubah Biaya Pengiriman">
+                                <i class="bi bi-pencil-square"></i>
+                            </button>
+                        </td>
+                        @endif
+                    </tr>
+                    <tr>
+                        <td colspan="{{ $footerColspan }}" class="text-end fw-bold py-3">
+                            TOTAL DITAGIHKAN:
                         </td>
                         <td class="text-end fw-bold fs-5 text-primary py-3">
                             Rp {{ rtrim(rtrim(number_format((float) $purchase->ntotal_amount, 2, ',', '.'), '0'), ',') }}
                         </td>
-                        @if($canModifyData && $purchase->cstatus === 'PENDING')
+                        @if($isShippingEditable)
                         <td></td>
                         @endif
                     </tr>
                 </tfoot>
-                @endif
             </table>
         </div>
     </div>
@@ -566,6 +590,33 @@
                     <button type="submit" class="btn btn-success btn-sm px-3">
                         <i class="bi bi-check-lg me-1"></i> Ya, Konfirmasi Terima Barang
                     </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Biaya Pengiriman -->
+<div class="modal fade" id="shippingModal" tabindex="-1" aria-labelledby="shippingModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form action="{{ route('purchases.update-shipping', $purchase->nid) }}" method="POST">
+                @csrf
+                @method('PATCH')
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold" id="shippingModalLabel"><i class="bi bi-truck me-1"></i> Biaya Pengiriman</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label fw-semibold small" for="shippingCostInput">Masukkan Biaya Pengiriman</label>
+                    <div class="input-group">
+                        <span class="input-group-text">Rp</span>
+                        <input type="number" name="nshipping_cost" id="shippingCostInput" class="form-control text-end" value="{{ (float) $purchase->nshipping_cost }}" min="0" step="any" required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-success btn-sm px-3">Simpan</button>
                 </div>
             </form>
         </div>
@@ -782,6 +833,13 @@
                                 @endforeach
                             </tbody>
                             <tfoot class="table-light">
+                                <tr>
+                                    <td colspan="5" class="text-end align-middle">Biaya Pengiriman (Rp):</td>
+                                    <td>
+                                        <input type="number" name="nshipping_cost" id="editReceivedShippingCost" class="form-control form-control-sm text-end" min="0" step="any" value="{{ old('nshipping_cost', (float) $purchase->nshipping_cost) }}">
+                                    </td>
+                                    <td></td>
+                                </tr>
                                 <tr>
                                     <td colspan="5" class="text-end fw-bold">GRAND TOTAL REVISI:</td>
                                     <td class="text-end fw-bold text-primary" id="editReceivedGrandTotal">
@@ -1077,6 +1135,7 @@
         const editNewItemQty = document.getElementById('editNewItemQty');
         const editNewItemCost = document.getElementById('editNewItemCost');
         const btnAddEditItemRow = document.getElementById('btnAddEditItemRow');
+        const editShippingInput = document.getElementById('editReceivedShippingCost');
 
         function formatRupiah(num) {
             return 'Rp ' + new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(num || 0);
@@ -1097,8 +1156,11 @@
                 const subCell = row.querySelector('.edit-row-subtotal');
                 if (subCell) subCell.innerText = formatRupiah(sub);
             });
+            grand += parseFloat(editShippingInput?.value || 0);
             editGrandTotalEl.innerText = formatRupiah(grand);
         }
+
+        editShippingInput?.addEventListener('input', recalcEditReceivedTotals);
 
         if (editItemsBody) {
             editItemsBody.addEventListener('input', function(e) {

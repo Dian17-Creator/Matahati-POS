@@ -359,9 +359,19 @@
                 <td colspan="3" class="text-right fw-bold">TOTAL PEMBELIAN:</td>
                 <td class="text-center fw-bold">{{ number_format($purchase->details->sum('nqty'), 0, ',', '.') }}</td>
                 <td class="text-right fw-bold" style="color: #85182a; font-size: 12px;">
-                    Rp {{ number_format((float) ($purchase->ntotal_amount ?? 0), 0, ',', '.') }}
+                    Rp {{ number_format((float) $purchase->details->sum('nsubtotal'), 0, ',', '.') }}
                 </td>
             </tr>
+            @if((float) $purchase->nshipping_cost > 0)
+            <tr class="total-row">
+                <td colspan="4" class="text-right fw-bold">BIAYA PENGIRIMAN:</td>
+                <td class="text-right fw-bold">Rp {{ number_format((float) $purchase->nshipping_cost, 0, ',', '.') }}</td>
+            </tr>
+            <tr class="total-row">
+                <td colspan="4" class="text-right fw-bold">TOTAL DITAGIHKAN:</td>
+                <td class="text-right fw-bold">Rp {{ number_format((float) $purchase->ntotal_amount, 0, ',', '.') }}</td>
+            </tr>
+            @endif
         </tfoot>
     </table>
 

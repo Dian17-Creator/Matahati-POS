@@ -266,9 +266,19 @@
                     <td colspan="3" class="text-end fw-bold py-2">TOTAL ITEM & KUANTITAS:</td>
                     <td class="text-center fw-bold py-2">{{ number_format($purchase->details->sum('nqty'), 0, ',', '.') }}</td>
                     <td class="text-end fw-bold py-2 fs-6 text-danger" style="color: #b63352 !important;">
-                        Rp {{ rtrim(rtrim(number_format((float) ($purchase->ntotal_amount ?? 0), 2, ',', '.'), '0'), ',') }}
+                        Rp {{ rtrim(rtrim(number_format((float) $purchase->details->sum('nsubtotal'), 2, ',', '.'), '0'), ',') }}
                     </td>
                 </tr>
+                @if((float) $purchase->nshipping_cost > 0)
+                <tr>
+                    <td colspan="4" class="text-end fw-bold py-2">BIAYA PENGIRIMAN:</td>
+                    <td class="text-end fw-semibold py-2">Rp {{ rtrim(rtrim(number_format((float) $purchase->nshipping_cost, 2, ',', '.'), '0'), ',') }}</td>
+                </tr>
+                <tr>
+                    <td colspan="4" class="text-end fw-bold py-2">TOTAL DITAGIHKAN:</td>
+                    <td class="text-end fw-bold py-2 fs-6">Rp {{ rtrim(rtrim(number_format((float) $purchase->ntotal_amount, 2, ',', '.'), '0'), ',') }}</td>
+                </tr>
+                @endif
             </tfoot>
         </table>
 

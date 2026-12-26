@@ -218,6 +218,7 @@ Route::middleware(['auth', 'prevent.cashier.write', 'restrict.report.user'])->gr
 
         Route::get('/{id}', [PurchaseController::class, 'show'])->name('show');
         Route::put('/{id}/received', [PurchaseController::class, 'updateReceived'])->name('update-received');
+        Route::patch('/{id}/shipping', [PurchaseController::class, 'updateShipping'])->name('update-shipping');
         Route::post('/{id}/items', [PurchaseController::class, 'addItem'])->name('add-item');
         Route::delete('/{id}/items/{detailId}', [PurchaseController::class, 'removeItem'])->name('remove-item');
         Route::post('/{id}/receive', [PurchaseController::class, 'receive'])->name('receive');

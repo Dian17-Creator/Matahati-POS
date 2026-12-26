@@ -262,7 +262,7 @@ class OfficePurchaseController extends Controller
             $currentStock = '-';
 
             if ($detail->isIngredient() && $detail->ingredient) {
-                $ing = $detail.ingredient;
+                $ing = $detail->ingredient;
                 $productName = $ing->cname;
                 $categoryUnit = 'Bahan Baku • Satuan: ' . ($ing->csatuan ?: 'PCS');
                 $currentStock = (int) $ing->nstock . ' ' . ($ing->csatuan ?: 'PCS');
@@ -313,6 +313,10 @@ class OfficePurchaseController extends Controller
                 'note' => $purchase->cnote ?: '-',
                 'due_date' => $dueDateData,
                 'items_count' => count($detailItems),
+                'subtotal_amount' => (float) $purchase->details->sum('nsubtotal'),
+                'subtotal_amount_formatted' => 'Rp ' . number_format((float) $purchase->details->sum('nsubtotal'), 0, ',', '.'),
+                'shipping_cost' => (float) $purchase->nshipping_cost,
+                'shipping_cost_formatted' => 'Rp ' . number_format((float) $purchase->nshipping_cost, 0, ',', '.'),
                 'total_amount' => (float) $purchase->ntotal_amount,
                 'total_amount_formatted' => 'Rp ' . number_format((float) $purchase->ntotal_amount, 0, ',', '.'),
                 'items' => $detailItems,

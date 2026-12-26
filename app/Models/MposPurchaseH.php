@@ -47,6 +47,7 @@ class MposPurchaseH extends Model
         'creceived_by',
         'cno_reference',
         'ntotal_amount',
+        'nshipping_cost',
         'cnote',
         'dcreated',
         'dedited_at',
@@ -65,6 +66,7 @@ class MposPurchaseH extends Model
             'dcreated' => 'datetime',
             'dedited_at' => 'datetime',
             'ntotal_amount' => 'decimal:2',
+            'nshipping_cost' => 'decimal:2',
         ];
     }
 
@@ -129,6 +131,14 @@ class MposPurchaseH extends Model
             'nid_purchase_ref',
             'nid'
         )->where('cdoc_type', self::DOC_TYPE_RETURN);
+    }
+
+    /**
+     * Total tagihan = subtotal seluruh item + biaya pengiriman. Tidak menyimpan ke database.
+     */
+    public function recalculateTotalAmount(): void
+    {
+        $this->ntotal_amount = (float) $this->details()->sum('nsubtotal') + (float) $this->nshipping_cost;
     }
 
     public function scopeOnlyPurchases(Builder $query): Builder

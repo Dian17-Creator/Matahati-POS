@@ -230,6 +230,7 @@ class PurchaseController extends Controller
             'ddue_date' => 'nullable|date',
             'cno_reference' => 'nullable|string|max:100',
             'cnote' => 'nullable|string',
+            'nshipping_cost' => 'nullable|numeric|min:0|max:999999999999',
             'items' => 'nullable|array',
             'items.*.citem_type' => 'nullable|string|in:PRODUCT,INGREDIENT,PRODUK,SETENGAH_JADI,BAHAN_BAKU',
             'items.*.item_id' => 'nullable|integer',
@@ -346,7 +347,8 @@ class PurchaseController extends Controller
                 }
             }
 
-            $purchase->ntotal_amount = $totalAmount;
+            $purchase->nshipping_cost = (float) $request->input('nshipping_cost', 0);
+            $purchase->ntotal_amount = $totalAmount + (float) $purchase->nshipping_cost;
             $purchase->save();
 
             $this->logPurchaseActivity($purchase, MposActivityLog::ACTION_CREATE, 'dibuat sebagai pesanan');
@@ -917,7 +919,7 @@ class PurchaseController extends Controller
                 ]);
             }
 
-            $purchase->ntotal_amount = (float) MposPurchaseD::where('nid_purchase', $purchase->nid)->sum('nsubtotal');
+            $purchase->recalculateTotalAmount();
             $purchase->save();
         });
 
@@ -944,11 +946,46 @@ class PurchaseController extends Controller
 
         $item->delete();
 
-        // Recalculate total amount
-        $purchase->ntotal_amount = (float) MposPurchaseD::where('nid_purchase', $purchase->nid)->sum('nsubtotal');
+        $purchase->recalculateTotalAmount();
         $purchase->save();
 
         return redirect()->back()->with('success', 'Item berhasil dihapus dari pesanan.');
+    }
+
+    /**
+     * Ubah biaya pengiriman PO yang masih PENDING. Ongkir hanya menambah tagihan, tidak masuk harga pokok.
+     * Setelah diterima, perubahan dilakukan lewat updateReceived().
+     */
+    public function updateShipping(Request $request, string $id)
+    {
+        $purchase = MposPurchaseH::findOrFail($id);
+
+        if ($purchase->isReturn()) {
+            return redirect()->back()->with('error', 'Operasi ini hanya berlaku untuk Pembelian (PO).');
+        }
+
+        if ($purchase->cstatus !== MposPurchaseH::STATUS_PENDING) {
+            return redirect()->back()->with('error', 'Biaya pengiriman tidak dapat diubah karena pesanan sudah diproses atau dibatalkan.');
+        }
+
+        $validator = Validator::make($request->all(), [
+            'nshipping_cost' => 'required|numeric|min:0|max:999999999999',
+        ], [
+            'nshipping_cost.required' => 'Biaya pengiriman wajib diisi.',
+            'nshipping_cost.min' => 'Biaya pengiriman tidak boleh negatif.',
+        ]);
+
+        if ($validator->fails()) {
+            return redirect()->back()->withErrors($validator)->withInput()->with('error', $validator->errors()->first());
+        }
+
+        $purchase->nshipping_cost = (float) $request->input('nshipping_cost');
+        $purchase->recalculateTotalAmount();
+        $purchase->save();
+
+        $this->logPurchaseActivity($purchase, MposActivityLog::ACTION_UPDATE, 'diubah biaya pengirimannya');
+
+        return redirect()->back()->with('success', 'Biaya pengiriman berhasil diperbarui.');
     }
 
     /**
@@ -1169,6 +1206,7 @@ class PurchaseController extends Controller
                 'Status' => $purchase->cstatus,
                 'Supplier' => $supplierName,
                 'Jumlah item' => $itemCount,
+                'Biaya pengiriman' => (float) $purchase->nshipping_cost,
                 'Total nilai' => $total,
                 'Status pembayaran' => $purchase->cpayment_status,
                 'Alasan revisi' => $reason,
@@ -1356,6 +1394,7 @@ class PurchaseController extends Controller
             'ddue_date' => 'nullable|date',
             'cno_reference' => 'nullable|string|max:100',
             'cnote' => 'nullable|string|max:1000',
+            'nshipping_cost' => 'nullable|numeric|min:0|max:999999999999',
             'items' => 'required|array|min:1',
             'items.*.citem_type' => 'required|string|in:PRODUCT,INGREDIENT,PRODUK,SETENGAH_JADI,BAHAN_BAKU',
             'items.*.nid_product' => 'nullable|integer',
@@ -1567,7 +1606,10 @@ class PurchaseController extends Controller
             $purchase->ddue_date = $request->input('ddue_date') ? Carbon::parse($request->input('ddue_date')) : null;
             $purchase->cno_reference = $request->input('cno_reference') ?: $stockInRef;
             $purchase->cnote = $request->input('cnote');
-            $purchase->ntotal_amount = $totalAmount;
+            if ($request->has('nshipping_cost')) {
+                $purchase->nshipping_cost = (float) $request->input('nshipping_cost', 0);
+            }
+            $purchase->ntotal_amount = $totalAmount + (float) $purchase->nshipping_cost;
             $purchase->dedited_at = Carbon::now();
             $purchase->nid_edited_by = Auth::id();
             $purchase->cedited_by = Auth::user()?->cname ?: (Auth::user()?->email ?: 'SPV');
