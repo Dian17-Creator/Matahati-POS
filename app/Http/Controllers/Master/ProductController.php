@@ -460,7 +460,7 @@ class ProductController extends Controller
         $activeOutletId = $this->resolveOutletIdFromRequest($request, 'nid_outlet') ?: $product->nid_outlet;
         $allowedOutletIds = $this->getUserAllowedOutletIds();
 
-        // Ambil bahan baku dari master mpos_product (kecuali produk yang sedang dibuka)
+        // Semua produk aktif di mpos_product bisa dipilih sebagai bahan (kecuali produk yang sedang dibuka)
         $materialsQuery = MposProduct::where('cstatus', 'ACTIVE')
             ->where('nid', '!=', $product->nid);
 
@@ -473,14 +473,6 @@ class ProductController extends Controller
             $materialsQuery->where(function ($mq) use ($allowedOutletIds) {
                 $mq->whereIn('nid_outlet', $allowedOutletIds)
                    ->orWhereNull('nid_outlet');
-            });
-        }
-
-        // Tampilkan produk yang merupakan Bahan Baku atau Setengah Jadi (jika ada kolomnya), atau semua produk jika belum diklasifikasi
-        if (MposProduct::hasProductTypeColumn()) {
-            $materialsQuery->where(function ($mq) {
-                $mq->whereIn('cproduct_type', ['BAHAN_BAKU', 'SETENGAH_JADI'])
-                   ->orWhereNull('cproduct_type');
             });
         }
 
