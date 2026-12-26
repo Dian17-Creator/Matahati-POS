@@ -3,13 +3,34 @@
 @section('title', 'Voucher')
 
 @section('content')
+@if(session('voucher_import_results'))
+@php $result = session('voucher_import_results'); @endphp
+<div class="alert alert-info alert-dismissible fade show shadow-sm" role="alert">
+    <h6 class="alert-heading">Hasil Import Voucher</h6>
+    <div>Berhasil: <strong>{{ $result['imported'] }}</strong> &bull; Kode sudah ada (dilewati): <strong>{{ $result['existing'] }}</strong> &bull; Kadaluarsa (dilewati): <strong>{{ $result['expired'] }}</strong> &bull; Gagal: <strong>{{ $result['failed'] }}</strong></div>
+    @if(count($result['errors']) > 0)
+    <ul class="small text-danger mt-2 mb-0" style="max-height: 200px; overflow-y: auto;">
+        @foreach($result['errors'] as $error)
+        <li>{{ $error }}</li>
+        @endforeach
+    </ul>
+    @endif
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+</div>
+@endif
+
 <div class="card olsera-panel-card">
     <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
         <h5 class="mb-0">Daftar Voucher</h5>
         @if($canModifyData)
-        <a href="{{ route('vouchers.create') }}" class="btn btn-primary btn-sm">
-            <i class="bi bi-plus-lg"></i> Tambah Baru
-        </a>
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#importVoucherModal">
+                <i class="bi bi-file-earmark-excel"></i> Import Data
+            </button>
+            <a href="{{ route('vouchers.create') }}" class="btn btn-primary btn-sm">
+                <i class="bi bi-plus-lg"></i> Tambah Baru
+            </a>
+        </div>
         @endif
     </div>
     <div class="card-body p-3">
@@ -152,4 +173,44 @@
         @endif
     </div>
 </div>
+
+@if($canModifyData)
+<div class="modal fade" id="importVoucherModal" tabindex="-1" aria-labelledby="importVoucherModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="importVoucherModalLabel">Import Voucher</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form action="{{ route('vouchers.import') }}" method="POST" enctype="multipart/form-data">
+                @csrf
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <div class="form-label">Outlet tujuan</div>
+                        @foreach($outlets as $outlet)
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="outlet_ids[]" value="{{ $outlet->nid }}" id="importOutlet{{ $outlet->nid }}" @checked($selectedOutletId == $outlet->nid)>
+                            <label class="form-check-label" for="importOutlet{{ $outlet->nid }}">{{ $outlet->cname }}</label>
+                        </div>
+                        @endforeach
+                    </div>
+                    <div class="mb-3">
+                        <label for="importVoucherFile" class="form-label">File ekspor voucher Olsera (CSV atau Excel)</label>
+                        <input type="file" class="form-control" name="file" id="importVoucherFile" accept=".csv,.xlsx,.xls" required>
+                        <div class="form-text">Voucher dilewati bila kodenya sudah ada, atau ada produk yang tidak ditemukan di outlet tujuan.</div>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="include_expired" value="1" id="importIncludeExpired">
+                        <label class="form-check-label" for="importIncludeExpired">Ikutkan voucher kadaluarsa</label>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-success">Import</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+@endif
 @endsection
