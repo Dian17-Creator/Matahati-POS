@@ -237,6 +237,7 @@ class PurchaseController extends Controller
             'items.*.nid_ingredient' => 'nullable|integer',
             'items.*.nqty' => 'nullable|integer|min:1',
             'items.*.ncost' => 'nullable|numeric|min:0',
+            'items.*.nsubtotal' => 'nullable|numeric|min:0',
         ], [
             'nid_supplier.required' => 'Pilih supplier terlebih dahulu.',
             'dpurchase.required' => 'Tanggal beli wajib diisi.',
@@ -291,7 +292,12 @@ class PurchaseController extends Controller
                     $cost = (float) ($itemData['ncost'] ?? 0);
 
                     if (!empty($selectedId) && $qty > 0) {
-                        $subtotal = $qty * $cost;
+                        if (isset($itemData['nsubtotal'])) {
+                            $subtotal = round((float) $itemData['nsubtotal'], 2);
+                            $cost = round($subtotal / $qty, 2);
+                        } else {
+                            $subtotal = $qty * $cost;
+                        }
 
                         $selectedProduct = MposProduct::find($selectedId);
                         if ($selectedProduct) {
