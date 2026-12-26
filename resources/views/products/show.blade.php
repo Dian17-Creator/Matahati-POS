@@ -2311,6 +2311,7 @@ $recipeProductOutlets = \App\Models\MposProduct::where('cname', $product->cname)
             recipeTomSelect = new TomSelect(recipeSelectEl, {
                 create: false,
                 maxItems: 1,
+                maxOptions: null,
                 placeholder: '-- Cari atau pilih bahan baku --',
                 allowEmptyOption: true,
                 sortField: {
