@@ -25,6 +25,8 @@ class ProductsImport implements ToCollection
 
     protected bool $createdProduct = false;
 
+    protected bool $photoFailed = false;
+
     /** @var array<string, ?string> */
     protected array $downloadedPhotoCache = [];
 
@@ -126,10 +128,12 @@ class ProductsImport implements ToCollection
             $sellPrice = $this->readPriceCell($rowArray, ['harga_pos', 'pos_sell_price', 'harga_jual_include_pajak', 'harga_jual']);
 
             $this->currentRow = $rowArray;
+            $this->photoFailed = false;
+            $photoUrl = trim((string) ($rowArray['photo_1'] ?? ''));
 
             $isNewProduct = $this->createMissing && ! $this->nameExists((int) $this->outletId, $cname);
 
-            if (! $isNewProduct && $loyaltyPoint === null && $buyPrice === null && $sellPrice === null && empty($priceTiers)) {
+            if (! $isNewProduct && $loyaltyPoint === null && $buyPrice === null && $sellPrice === null && empty($priceTiers) && $photoUrl === '') {
                 continue;
             }
 
@@ -151,7 +155,8 @@ class ProductsImport implements ToCollection
                     $loyaltyPoint,
                     ($isPrimary || $this->syncBuyPrice) ? $buyPrice : null,
                     $sellPrice,
-                    $priceTiers
+                    $priceTiers,
+                    $photoUrl
                 );
 
                 $label = $isPrimary ? "Row {$rowNum} ({$cname})" : "Row {$rowNum} ({$cname}) [{$this->outletName($targetOutletId)}]";
@@ -164,6 +169,10 @@ class ProductsImport implements ToCollection
                 } else {
                     $this->results['synced']++;
                 }
+            }
+
+            if ($this->photoFailed) {
+                $this->results['errors'][] = "Row {$rowNum} ({$cname}): Gambar gagal diunduh, data lain tetap diimport.";
             }
         }
     }
@@ -180,7 +189,8 @@ class ProductsImport implements ToCollection
         ?float $loyaltyPoint,
         ?float $buyPrice,
         ?float $sellPrice,
-        array $priceTiers
+        array $priceTiers,
+        string $photoUrl = ''
     ): ?string {
         $existingQuery = MposProduct::where('cname', $cname)->where('nid_outlet', $outletId);
         if ($satuan !== null && MposProduct::hasSatuanColumn()) {
@@ -217,14 +227,23 @@ class ProductsImport implements ToCollection
             }
         }
 
+        $photo = null;
+        if ($photoUrl !== '') {
+            $photo = preg_match('#^https?://#i', $photoUrl) === 1 ? $this->downloadProductPhoto($photoUrl) : null;
+            $this->photoFailed = $this->photoFailed || $photo === null;
+        }
+
         try {
-            DB::transaction(function () use ($existing, $newProduct, $loyaltyPoint, $buyPrice, $sellPrice, $resolvedTiers): void {
+            DB::transaction(function () use ($existing, $newProduct, $loyaltyPoint, $buyPrice, $sellPrice, $resolvedTiers, $photo): void {
                 if ($newProduct !== null) {
                     $existing = MposProduct::create($newProduct);
                     $this->createdProduct = true;
                 }
 
                 $productUpdates = [];
+                if ($photo !== null) {
+                    $productUpdates['cphotos'] = $photo;
+                }
                 if ($loyaltyPoint !== null) {
                     $productUpdates['nloyalty_point'] = $loyaltyPoint;
                 }

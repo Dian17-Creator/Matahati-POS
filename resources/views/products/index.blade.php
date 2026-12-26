@@ -605,6 +605,8 @@
                         <label class="form-check-label" for="importCreateMissing">Buat produk yang belum ada</label>
                         <div class="form-text">Stok produk baru 0, dan kategorinya harus sudah ada di outlet ini. Format kolom sama dengan hasil Export Excel.</div>
                     </div>
+                    <div class="form-text mt-2">Opsional: isi kolom <code>photo_1</code> dengan link gambar untuk mengunduh dan memasang foto produk. Kolom kosong tidak mengubah foto lama.
+                    </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>

@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Imports\ProductsImport;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
@@ -37,6 +39,7 @@ class ProductImportCreateTest extends TestCase
             $table->string('cstatus')->default('ACTIVE');
             $table->boolean('fcombo')->default(false);
             $table->boolean('ftrack_stock')->default(false);
+            $table->string('cphotos')->nullable();
             $table->unsignedInteger('updated_by')->nullable();
             $table->timestamp('updated_at')->nullable();
             $table->timestamp('dcreated')->nullable();
@@ -82,5 +85,30 @@ class ProductImportCreateTest extends TestCase
         $this->assertDatabaseHas('mpos_product', ['cname' => 'Teh Baru', 'nid_category' => 1, 'nprice' => 5000, 'nqty' => 0]);
         $this->assertSame(1, $this->import(true)['updated']);
         $this->assertDatabaseCount('mpos_product', 1);
+    }
+
+    public function test_import_downloads_photo_from_link(): void
+    {
+        Http::fake([
+            'example.test/foto.jpg' => Http::response('gambar', 200, ['Content-Type' => 'image/jpeg']),
+            'example.test/hilang.jpg' => Http::response('', 404),
+        ]);
+        $this->app->usePublicPath($publicPath = storage_path('framework/testing/import-photo'));
+
+        $importer = new ProductsImport(1, createMissing: true);
+        $importer->collection(collect([
+            collect(['Nama Produk', 'Kategori', 'photo_1']),
+            collect(['Teh Foto', 'MINUMAN', 'https://example.test/foto.jpg']),
+            collect(['Teh Gagal', 'MINUMAN', 'https://example.test/hilang.jpg']),
+        ]));
+
+        $photo = DB::table('mpos_product')->where('cname', 'Teh Foto')->value('cphotos');
+        $this->assertNotNull($photo);
+        $this->assertFileExists(public_path($photo));
+        $this->assertNull(DB::table('mpos_product')->where('cname', 'Teh Gagal')->value('cphotos'));
+        $this->assertSame(2, $importer->results['success']);
+        $this->assertCount(1, $importer->results['errors']);
+
+        File::deleteDirectory($publicPath);
     }
 }
