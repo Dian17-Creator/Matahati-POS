@@ -22,7 +22,12 @@ class LoyaltyRewardController extends Controller
 
     public function index(Request $request): View
     {
+        $selectedOutletId = $this->resolveOutletIdFromRequest($request, 'nid_outlet');
+
         $rewards = $this->visibleRewardsQuery()
+            ->when($selectedOutletId !== null, fn (Builder $query) => $query->where(function (Builder $q) use ($selectedOutletId): void {
+                $q->whereNull('nid_outlet')->orWhere('nid_outlet', $selectedOutletId);
+            }))
             ->with('outlet')
             ->orderBy('npoint_required')
             ->orderBy('nid', 'desc')
