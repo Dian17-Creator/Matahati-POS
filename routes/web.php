@@ -188,6 +188,7 @@ Route::middleware(['auth', 'prevent.cashier.write', 'restrict.report.user'])->gr
     Route::get('customers/export', [CustomerController::class, 'export'])->name('customers.export');
     Route::resource('customers', CustomerController::class);
     Route::resource('payments', PaymentController::class);
+    Route::post('vouchers/import', [VoucherController::class, 'import'])->name('vouchers.import');
     Route::resource('vouchers', VoucherController::class);
     Route::resource('loyalty-rewards', LoyaltyRewardController::class)->only(['index', 'store', 'update', 'destroy']);
 

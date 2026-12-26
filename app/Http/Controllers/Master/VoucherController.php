@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Master;
 
 use App\Http\Controllers\Controller;
+use App\Imports\VoucherImport;
 use App\Models\MposCustType;
 use App\Models\MposGrpProduct;
 use App\Models\MposProduct;
@@ -10,6 +11,7 @@ use App\Models\MposVoucher;
 use App\Traits\ResolvesOutletScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Maatwebsite\Excel\Facades\Excel;
 
 class VoucherController extends Controller
 {
@@ -171,6 +173,32 @@ class VoucherController extends Controller
             ->paginate(10);
 
         return view('vouchers.index', compact('vouchers', 'outlets', 'selectedOutletId', 'isSuperAdmin'));
+    }
+
+    public function import(Request $request)
+    {
+        $validated = $request->validate([
+            'outlet_ids' => 'required|array|min:1',
+            'outlet_ids.*' => 'integer|exists:mpos_outlet,nid',
+            'file' => 'required|file|mimes:xlsx,xls,csv,txt|max:5120',
+        ], [
+            'outlet_ids.required' => 'Pilih minimal 1 outlet tujuan import.',
+        ]);
+
+        $outletIds = array_values(array_unique(array_map('intval', $validated['outlet_ids'])));
+
+        if (! $this->isSuperAdminUser() && array_diff($outletIds, $this->getUserAllowedOutletIds())) {
+            return redirect()->back()->with('error', 'Anda tidak memiliki akses ke salah satu outlet yang dipilih.');
+        }
+
+        try {
+            $importer = new VoucherImport($outletIds, $request->boolean('include_expired'));
+            Excel::import($importer, $request->file('file'));
+        } catch (\Exception $e) {
+            return redirect()->back()->with('error', 'Terjadi kesalahan saat import: ' . $e->getMessage());
+        }
+
+        return redirect()->route('vouchers.index')->with('voucher_import_results', $importer->results);
     }
 
     public function create(Request $request)
