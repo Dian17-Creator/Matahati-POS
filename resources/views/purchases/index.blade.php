@@ -678,7 +678,7 @@ $currentPurchaseSubTitle = $purchaseSubTitles[$statusTab] ?? 'Pembelian Butuh Di
                                     <th style="width: 115px;" class="text-center py-2 text-nowrap">STOK SAAT INI</th>
                                     <th style="width: 115px;" class="text-center py-2 text-nowrap">QTY</th>
                                     <th style="width: 155px;" class="text-center py-1 text-nowrap">HARGA BELI</th>
-                                    <th style="width: 125px;" class="text-end py-2 text-nowrap">SUBTOTAL</th>
+                                    <th style="width: 155px;" class="text-center py-2 text-nowrap">SUBTOTAL</th>
                                     <th style="width: 35px;" class="text-center py-2"></th>
                                 </tr>
                             </thead>
@@ -948,8 +948,11 @@ $currentPurchaseSubTitle = $purchaseSubTitles[$statusTab] ?? 'Pembelian Butuh Di
                     <input type="number" name="items[${currentIdx}][ncost]" class="form-control form-control-sm text-end fw-semibold item-cost-input border-start-0 ps-1" value="${cost}" min="0" step="any" data-row="${currentIdx}">
                 </div>
             </td>
-            <td class="text-end align-middle fw-bold text-dark py-2 item-subtotal-text" id="subtotal-${currentIdx}">
-                Rp 0
+            <td class="py-2">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-white text-muted px-2 border-end-0">Rp</span>
+                    <input type="number" name="items[${currentIdx}][nsubtotal]" class="form-control form-control-sm text-end fw-bold item-subtotal-input no-spinners border-start-0 ps-1" value="0" min="0" step="any" data-row="${currentIdx}">
+                </div>
             </td>
             <td class="text-center align-middle py-2">
                 <button type="button" class="btn btn-outline-danger btn-sm p-1 border-0 rounded-circle btn-remove-row" data-row="${currentIdx}" title="Hapus Baris" style="width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center;">
@@ -965,6 +968,7 @@ $currentPurchaseSubTitle = $purchaseSubTitles[$statusTab] ?? 'Pembelian Butuh Di
         const btnMinus = tr.querySelector('.btn-qty-minus');
         const btnPlus = tr.querySelector('.btn-qty-plus');
         const costInput = tr.querySelector('.item-cost-input');
+        const subtotalInput = tr.querySelector('.item-subtotal-input');
         const removeBtn = tr.querySelector('.btn-remove-row');
 
         // Inisialisasi TomSelect untuk pencarian live search yang rapi
@@ -1051,6 +1055,7 @@ $currentPurchaseSubTitle = $purchaseSubTitles[$statusTab] ?? 'Pembelian Butuh Di
             if (selectedItem) {
                 stockBadge.textContent = `${formatStockNumber(selectedItem.nstock)} ${selectedItem.csatuan || 'PCS'}`;
                 costInput.value = parseFloat(selectedItem.nprice || 0);
+                tr.dataset.priceSource = 'cost';
             } else {
                 stockBadge.textContent = '-';
             }
@@ -1081,7 +1086,14 @@ $currentPurchaseSubTitle = $purchaseSubTitles[$statusTab] ?? 'Pembelian Butuh Di
         }
 
         qtyInput.addEventListener('input', () => recalculateSubtotal(currentIdx));
-        costInput.addEventListener('input', () => recalculateSubtotal(currentIdx));
+        costInput.addEventListener('input', () => {
+            tr.dataset.priceSource = 'cost';
+            recalculateSubtotal(currentIdx);
+        });
+        subtotalInput.addEventListener('input', () => {
+            tr.dataset.priceSource = 'subtotal';
+            recalculateSubtotal(currentIdx);
+        });
 
         removeBtn.addEventListener('click', function() {
             if (tsInstances[currentIdx]) {
@@ -1108,14 +1120,16 @@ $currentPurchaseSubTitle = $purchaseSubTitles[$statusTab] ?? 'Pembelian Butuh Di
         if (!row) return;
 
         const qty = parseFloat(row.querySelector('.item-qty-input')?.value || 0);
-        const cost = parseFloat(row.querySelector('.item-cost-input')?.value || 0);
-        const subtotal = Math.max(0, qty * cost);
+        const costInput = row.querySelector('.item-cost-input');
+        const subtotalInput = row.querySelector('.item-subtotal-input');
 
-        const subtotalText = document.getElementById(`subtotal-${idx}`);
-        if (subtotalText) {
-            subtotalText.textContent = 'Rp ' + subtotal.toLocaleString('id-ID', {
-                maximumFractionDigits: 2
-            });
+        // Total dari nota dipertahankan; harga satuan yang mengikuti (termasuk saat qty diubah)
+        if (row.dataset.priceSource === 'subtotal') {
+            const total = parseFloat(subtotalInput.value || 0);
+            costInput.value = qty > 0 ? Math.round((total / qty) * 100) / 100 : 0;
+        } else {
+            const cost = parseFloat(costInput.value || 0);
+            subtotalInput.value = Math.round(Math.max(0, qty * cost) * 100) / 100;
         }
 
         recalculateTotals();
@@ -1130,9 +1144,8 @@ $currentPurchaseSubTitle = $purchaseSubTitles[$statusTab] ?? 'Pembelian Butuh Di
             const ts = tsInstances[rowIdx];
             if (ts && ts.getValue()) {
                 const qty = parseFloat(tr.querySelector('.item-qty-input')?.value || 0);
-                const cost = parseFloat(tr.querySelector('.item-cost-input')?.value || 0);
                 totalQty += qty;
-                totalAmount += (qty * cost);
+                totalAmount += parseFloat(tr.querySelector('.item-subtotal-input')?.value || 0);
             }
         });
 
