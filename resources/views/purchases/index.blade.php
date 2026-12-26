@@ -690,8 +690,12 @@ $currentPurchaseSubTitle = $purchaseSubTitles[$statusTab] ?? 'Pembelian Butuh Di
 
                     <!-- Baris Ringkasan Total (Flat & Rapi) -->
                     <div class="d-flex flex-wrap justify-content-between align-items-center mt-3 pt-3 border-top bg-light-subtle rounded-3 p-3">
-                        <div class="text-muted small">
-                            <i></i>
+                        <div style="max-width: 240px;">
+                            <label class="form-label fw-semibold small text-secondary mb-1" for="createShippingCost">Biaya Pengiriman</label>
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-white text-muted">Rp</span>
+                                <input type="number" name="nshipping_cost" id="createShippingCost" class="form-control text-end fw-semibold no-spinners" value="{{ old('nshipping_cost', 0) }}" min="0" step="any">
+                            </div>
                         </div>
                         <div class="d-flex align-items-center gap-4 text-end">
                             <div>
@@ -1135,6 +1139,12 @@ $currentPurchaseSubTitle = $purchaseSubTitles[$statusTab] ?? 'Pembelian Butuh Di
         recalculateTotals();
     }
 
+    document.addEventListener('input', function(event) {
+        if (event.target.id === 'createShippingCost') {
+            recalculateTotals();
+        }
+    });
+
     function recalculateTotals() {
         let totalQty = 0;
         let totalAmount = 0;
@@ -1148,6 +1158,8 @@ $currentPurchaseSubTitle = $purchaseSubTitles[$statusTab] ?? 'Pembelian Butuh Di
                 totalAmount += parseFloat(tr.querySelector('.item-subtotal-input')?.value || 0);
             }
         });
+
+        totalAmount += parseFloat(document.getElementById('createShippingCost')?.value || 0);
 
         const totalQtyEl = document.getElementById('createTotalQty');
         const totalAmountEl = document.getElementById('createTotalAmount');
