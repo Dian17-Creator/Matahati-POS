@@ -11,6 +11,7 @@ use App\Models\MposSalesH;
 use App\Models\MposSalesoffD;
 use App\Models\MposSalesoffH;
 use App\Models\MposUser;
+use App\Services\LoyaltyPointService;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -468,6 +469,8 @@ class OlseraItemSalesImport implements ToCollection, WithHeadingRow, WithCalcula
                 }
 
                 $this->results['saved_orders_count']++;
+
+                app(LoyaltyPointService::class)->syncTransactionSafely($headerModel::findOrFail($headerNid));
             }
         }
     }

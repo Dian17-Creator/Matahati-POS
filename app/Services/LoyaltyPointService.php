@@ -41,7 +41,7 @@ class LoyaltyPointService
 
     public function syncTransaction(MposSalesH|MposSalesoffH $transaction): void
     {
-        if (! empty($transaction->nid_parent_transaction) || strtoupper((string) $transaction->csource) === 'OLSERA') {
+        if (! empty($transaction->nid_parent_transaction)) {
             return;
         }
 
@@ -63,6 +63,7 @@ class LoyaltyPointService
         if ($phone !== null && $outlet !== null
             && in_array($transaction->cstatus, [MposSalesH::STATUS_PAID, MposSalesH::STATUS_COMPLETED], true)
             && ! $this->isFullyReversed($headerTable, (int) $transaction->nid)
+            && ! $this->isCoveredByOpeningBalance($transaction, $phone, $outlet)
         ) {
             $points = $this->calculatePoints($detailTable, (int) $transaction->nid);
         }
@@ -84,6 +85,38 @@ class LoyaltyPointService
                 'dtransaction' => $transaction->dtransaction ?? now(),
             ]
         );
+    }
+
+    /**
+     * Transaksi import Olsera sebelum saldo awal dibuat sudah terhitung di saldo tersebut.
+     */
+    private function isCoveredByOpeningBalance(MposSalesH|MposSalesoffH $transaction, string $phoneNorm, MposOutlet $outlet): bool
+    {
+        if (strtoupper((string) $transaction->csource) !== 'OLSERA') {
+            return false;
+        }
+
+        $openingBalance = $this->pointsQuery($phoneNorm, $outlet)->where('ctype', 'IMPORT')->first();
+
+        return $openingBalance !== null
+            && Carbon::parse($transaction->dtransaction)->lessThanOrEqualTo($openingBalance->dtransaction);
+    }
+
+    /**
+     * Nolkan poin transaksi import Olsera yang sudah tercakup saldo awal yang baru disimpan.
+     */
+    private function clearImportedPointsCoveredByOpeningBalance(string $phoneNorm, MposOutlet $outlet): void
+    {
+        foreach ([
+            MposLoyaltyPoint::SOURCE_ONLINE => MposSalesH::class,
+            MposLoyaltyPoint::SOURCE_OFFLINE => MposSalesoffH::class,
+        ] as $source => $headerModel) {
+            $this->pointsQuery($phoneNorm, $outlet)
+                ->where('ctransaction_source', $source)
+                ->where('dtransaction', '<=', now())
+                ->whereIn('nid_transaction', $headerModel::query()->where('csource', 'OLSERA')->select('nid'))
+                ->update(['npoint_earned' => 0]);
+        }
     }
 
     /**
@@ -152,6 +185,8 @@ class LoyaltyPointService
                 'cnote' => 'Saldo awal import pelanggan',
             ]
         );
+
+        $this->clearImportedPointsCoveredByOpeningBalance($phone, $outlet);
     }
 
     /**

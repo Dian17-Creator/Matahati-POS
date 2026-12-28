@@ -3,11 +3,13 @@
 namespace App\Imports;
 
 use App\Models\MposCust;
+use App\Models\MposCustType;
 use App\Models\MposOutlet;
 use App\Models\MposPayment;
 use App\Models\MposSalesH;
 use App\Models\MposSalesoffH;
 use App\Models\MposUser;
+use App\Services\LoyaltyPointService;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +23,12 @@ class OlseraSalesImport implements ToCollection, WithHeadingRow
     protected ?int $importingUserId;
     protected bool $isDryRun;
 
+    /** @var array<int, int> */
+    protected array $businessIds = [];
+
+    /** @var array<int, int> Outlet import beserta outlet lain dalam bisnis yang sama. */
+    protected array $sharedOutletIds = [];
+
     public array $results = [
         'total_rows' => 0,
         'valid_rows' => 0,
@@ -33,6 +41,8 @@ class OlseraSalesImport implements ToCollection, WithHeadingRow
         'invalid_rows' => 0,
         'invalid_net_amount' => 0.0,
         'saved_count' => 0,
+        'new_customer_count' => 0,
+        'linked_order_count' => 0, // Transaksi lama yang baru ditautkan ke member
         'issues' => [], // ['row' => int, 'order_no' => string, 'type' => 'DUPLICATE'|'CONFLICT'|'INVALID', 'message' => string]
         'valid_records' => [], // Records ready for insertion
     ];
@@ -55,6 +65,13 @@ class OlseraSalesImport implements ToCollection, WithHeadingRow
 
         $this->importingUserId = $validMposUser?->nid;
         $this->isDryRun = $isDryRun;
+
+        $this->businessIds = MposOutlet::whereKey($outletId)
+            ->whereNotNull('nid_business')
+            ->pluck('nid_business')
+            ->map(fn ($businessId): int => (int) $businessId)
+            ->all();
+        $this->sharedOutletIds = MposOutlet::idsSharingBusiness([$outletId]);
     }
 
     public function collection(Collection $rows): void
@@ -65,7 +82,7 @@ class OlseraSalesImport implements ToCollection, WithHeadingRow
         // Cache existing orders for this outlet and OLSERA source to avoid N+1 query
         $existingOrders = $headerModel::where('csource', 'OLSERA')
             ->where('nid_outlet', $this->outletId)
-            ->get(['nid', 'cnotransaction', 'dtransaction', 'ngrandtotal', 'cstatus'])
+            ->get(['nid', 'cnotransaction', 'dtransaction', 'ngrandtotal', 'cstatus', 'nid_customer'])
             ->keyBy(function ($item) {
                 return $this->normalizeWhitespace((string) $item->cnotransaction);
             });
@@ -178,13 +195,13 @@ class OlseraSalesImport implements ToCollection, WithHeadingRow
             $nchange = 0.0;
 
             // 6. Metadata Pelanggan dan Kasir
-            $rawCustomerId = $this->extractField($normalizedRow, ['customer_id', 'customerid', 'id_customer', 'membership_no', 'cmembership_no']);
-            $customerName = trim((string) $this->extractField($normalizedRow, ['customer_name', 'customername', 'pelanggan', 'customer']));
-            $customerPhone = trim((string) $this->extractField($normalizedRow, ['customer_phone', 'customerphone', 'phone', 'telepon', 'no_hp']));
-
-            $customerData = $this->resolveCustomer($rawCustomerId, $customerName, $customerPhone);
-            $nidCustomer = $customerData['nid_customer'];
-            $cnameCustomer = $customerData['cname_customer'];
+            $customerRow = [
+                'id' => trim((string) $this->extractField($normalizedRow, ['customer_id', 'customerid', 'id_customer', 'membership_no', 'cmembership_no'])),
+                'name' => trim((string) $this->extractField($normalizedRow, ['customer_name', 'customername', 'pelanggan', 'customer'])),
+                'phone' => trim((string) $this->extractField($normalizedRow, ['customer_phone', 'customerphone', 'phone', 'telepon', 'no_hp'])),
+                'email' => trim((string) $this->extractField($normalizedRow, ['customer_email', 'customeremail', 'email_pelanggan'])),
+                'type' => trim((string) $this->extractField($normalizedRow, ['customer_type', 'customertype', 'tipe_pelanggan'])),
+            ];
 
             $servedBy = trim((string) $this->extractField($normalizedRow, ['served_by', 'servedby', 'kasir', 'sales_name', 'salesname']));
             $salesEmail = trim((string) $this->extractField($normalizedRow, ['sales_email', 'salesemail', 'email_kasir']));
@@ -220,6 +237,11 @@ class OlseraSalesImport implements ToCollection, WithHeadingRow
                 $isSameGrandtotal = (abs((float)$existing->ngrandtotal - (float)$ngrandtotal) < 0.01);
                 $isSameStatus = ($existing->cstatus === $cstatus);
 
+                // Transaksi lama yang belum punya member tetap ditautkan, nominalnya tidak diubah
+                if ($isSameDate && $isSameStatus && empty($existing->nid_customer)) {
+                    $this->linkCustomer($headerModel, (int) $existing->nid, $customerRow, $dtransaction);
+                }
+
                 if ($isSameDate && $isSameGrandtotal && $isSameStatus) {
                     // Data Identik: Dilewati secara aman
                     $this->results['duplicate_skipped']++;
@@ -247,6 +269,10 @@ class OlseraSalesImport implements ToCollection, WithHeadingRow
             }
 
             // 9. Baris Valid Lolos Validasi
+            $customer = $this->resolveCustomer($customerRow, $dtransaction);
+            $nidCustomer = $customer?->nid;
+            $cnameCustomer = $customerRow['name'] !== '' ? $customerRow['name'] : $customer?->cname;
+
             $this->results['valid_rows']++;
             $this->results['valid_subtotal'] += $nsubtotal;
             $this->results['valid_net_amount'] += $ngrandtotal;
@@ -287,10 +313,34 @@ class OlseraSalesImport implements ToCollection, WithHeadingRow
                 $this->results['valid_records'][] = $recordData;
             } else {
                 // Di mode konfirmasi/eksekusi, lakukan insert ke tabel transaksi sesuai tipe outlet (mpos_sls_h / mpos_sales_h)
-                $headerModel::create($recordData);
+                $header = $headerModel::create($recordData);
                 $this->results['saved_count']++;
+                app(LoyaltyPointService::class)->syncTransactionSafely($header);
             }
         }
+    }
+
+    /**
+     * Tautkan member ke transaksi lama, lalu hitung poinnya bila detail produknya sudah ada.
+     *
+     * @param  class-string<MposSalesH|MposSalesoffH>  $headerModel
+     * @param  array{id: string, name: string, phone: string, email: string, type: string}  $customerRow
+     */
+    protected function linkCustomer(string $headerModel, int $headerNid, array $customerRow, Carbon $dtransaction): void
+    {
+        $customer = $this->resolveCustomer($customerRow, $dtransaction);
+
+        if (! $customer || $this->isDryRun) {
+            return;
+        }
+
+        $header = $headerModel::findOrFail($headerNid);
+        $header->nid_customer = $customer->nid;
+        $header->cname_customer = $customerRow['name'] !== '' ? $customerRow['name'] : $customer->cname;
+        $header->save();
+        $this->results['linked_order_count']++;
+
+        app(LoyaltyPointService::class)->syncTransactionSafely($header);
     }
 
     /**
@@ -531,50 +581,80 @@ class OlseraSalesImport implements ToCollection, WithHeadingRow
     }
 
     /**
-     * Resolusi pelanggan berdasarkan 'customer id' (cmembership_no pada mpos_cust).
-     * Jika tidak ditemukan, fallback mencari via nomor telepon.
+     * Cari member di outlet sebisnis: 'customer id' (cmembership_no), lalu nomor HP.
+     * Baris tanpa nomor HP dicocokkan lewat nama. Member yang belum ada dibuat baru.
+     *
+     * @param  array{id: string, name: string, phone: string, email: string, type: string}  $data
      */
-    protected function resolveCustomer(mixed $rawCustomerId, ?string $customerName, ?string $customerPhone = null): array
+    protected function resolveCustomer(array $data, Carbon $dtransaction): ?MposCust
     {
-        $cleanCustomerId = $rawCustomerId !== null ? trim((string)$rawCustomerId) : null;
-        $cleanName = !empty($customerName) ? trim((string)$customerName) : null;
+        $customer = $this->findCustomer($data);
 
-        $nidCustomer = null;
-        $finalName = $cleanName;
+        if ($customer || $data['name'] === '' || $this->isDryRun) {
+            return $customer;
+        }
 
-        if (!empty($cleanCustomerId)) {
-            // 1. Cari berdasarkan cmembership_no (prioritas outlet aktif, lalu seluruh outlet)
-            $matchedCust = MposCust::where('cmembership_no', $cleanCustomerId)
-                ->where('nid_outlet', $this->outletId)
-                ->first()
-                ?? MposCust::where('cmembership_no', $cleanCustomerId)->first();
+        $customer = MposCust::create([
+            'cname' => $data['name'],
+            'cphone' => $data['phone'] !== '' ? $data['phone'] : null,
+            'cemail' => $data['email'] !== '' ? $data['email'] : null,
+            'cmembership_no' => $data['id'] !== '' ? $data['id'] : null,
+            'nid_type' => $this->resolveCustomerTypeNid($data['type']),
+            'nid_outlet' => $this->outletId,
+            'factive' => 1,
+            'dlast_transaction' => $dtransaction->format('Y-m-d H:i:s'),
+        ]);
+        $customer->businesses()->syncWithoutDetaching($this->businessIds);
+        $this->results['new_customer_count']++;
 
-            if ($matchedCust) {
-                $nidCustomer = $matchedCust->nid;
-                if ($finalName === null) {
-                    $finalName = $matchedCust->cname;
-                }
+        return $customer;
+    }
+
+    /**
+     * @param  array{id: string, name: string, phone: string, email: string, type: string}  $data
+     */
+    protected function findCustomer(array $data): ?MposCust
+    {
+        if ($data['id'] !== '') {
+            $customer = MposCust::where('cmembership_no', $data['id'])
+                ->visibleInOutlets($this->sharedOutletIds)
+                ->orderBy('nid')
+                ->first();
+
+            if ($customer) {
+                return $customer;
             }
         }
 
-        // 2. Jika belum ditemukan via cmembership_no, coba cari via nomor telepon jika tersedia
-        if (!$nidCustomer && !empty($customerPhone)) {
-            $cleanPhone = preg_replace('/[^0-9]/', '', $customerPhone);
-            if ($cleanPhone !== '') {
-                $matchedCust = MposCust::whereRaw("REPLACE(REPLACE(cphone, '+', ''), ' ', '') LIKE ?", ["%{$cleanPhone}%"])->first();
-                if ($matchedCust) {
-                    $nidCustomer = $matchedCust->nid;
-                    if ($finalName === null) {
-                        $finalName = $matchedCust->cname;
-                    }
-                }
-            }
+        if (MposCust::normalizePhone($data['phone']) !== null) {
+            return MposCust::findByPhoneInOutlets($data['phone'], $this->sharedOutletIds);
         }
 
-        return [
-            'nid_customer' => $nidCustomer,
-            'cname_customer' => $finalName,
-        ];
+        if ($data['name'] === '') {
+            return null;
+        }
+
+        return MposCust::where('cname', $data['name'])
+            ->whereNull('cphone')
+            ->visibleInOutlets($this->sharedOutletIds)
+            ->orderBy('nid')
+            ->first();
+    }
+
+    /**
+     * Tipe pelanggan dari Excel bila sudah ada di outlet, selain itu 'Member'.
+     */
+    protected function resolveCustomerTypeNid(string $typeName): int
+    {
+        $types = MposCustType::where('nid_outlet', $this->outletId)->get()
+            ->keyBy(fn (MposCustType $type): string => strtolower(trim((string) $type->cname)));
+
+        $matched = $types->get(strtolower($typeName)) ?? $types->get('member');
+
+        return (int) ($matched ?? MposCustType::create([
+            'cname' => 'Member',
+            'nid_outlet' => $this->outletId,
+        ]))->nid;
     }
 
     /**
