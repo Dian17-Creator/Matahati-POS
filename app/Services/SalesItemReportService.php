@@ -103,6 +103,8 @@ class SalesItemReportService
         $baseQuery = DB::table($detailTable)
             ->join($headerTable, "{$detailTable}.nid_transaction", '=', "{$headerTable}.nid")
             ->leftJoinSub($detailTotals, 'dtot', "{$headerTable}.nid", '=', 'dtot.nid_transaction')
+            ->leftJoinSub($this->voucherEligibleTotals($headerTable, $detailTable), 'vtot', "{$headerTable}.nid", '=', 'vtot.nid_transaction')
+            ->leftJoin('mpos_voucher', "{$headerTable}.nid_voucher", '=', 'mpos_voucher.nid')
             ->leftJoin('mpos_cust', "{$headerTable}.nid_customer", '=', 'mpos_cust.nid')
             ->leftJoin('mpos_product', "{$detailTable}.nid_product", '=', 'mpos_product.nid')
             ->leftJoin('mpos_user', "{$headerTable}.nid_user", '=', 'mpos_user.nid')
@@ -161,7 +163,15 @@ class SalesItemReportService
         $netQtyExpr = "({$detailTable}.nqty - {$detailTable}.nqty_void - {$detailTable}.nqty_refund)";
         $isLegacyOlseraNetExpr = "({$headerTable}.csource = 'OLSERA' AND {$headerTable}.ndiscount > 0 AND (ABS({$headerTable}.nsubtotal - {$headerTable}.ngrandtotal) < 0.01 OR (COALESCE(dtot.sum_detail_subtotal, 0) > 0 AND ABS(COALESCE(dtot.sum_detail_subtotal, 0) - {$headerTable}.ngrandtotal) < ABS(COALESCE(dtot.sum_detail_subtotal, 0) - {$headerTable}.nsubtotal))))";
         $discountBaseExpr = "(CASE WHEN {$isLegacyOlseraNetExpr} AND COALESCE(dtot.sum_detail_subtotal, 0) > 0 THEN dtot.sum_detail_subtotal ELSE {$headerTable}.nsubtotal END)";
-        $itemDiscountExpr = "(CASE WHEN {$discountBaseExpr} > 0 AND {$headerTable}.ndiscount > 0 THEN (({$netQtyExpr} * {$detailTable}.nprice) / {$discountBaseExpr}) * {$headerTable}.ndiscount ELSE 0 END)";
+        $lineExpr = "({$netQtyExpr} * {$detailTable}.nprice)";
+
+        // Porsi voucher hanya dibagi ke item yang berhak; sisanya (diskon manual, tebus poin) ke semua item.
+        $voucherNominalExpr = "(CASE WHEN mpos_voucher.ndisc_percent > 0 THEN vtot.eligible_subtotal * mpos_voucher.ndisc_percent / 100.0 WHEN mpos_voucher.ndisc_amount < vtot.eligible_subtotal THEN mpos_voucher.ndisc_amount ELSE vtot.eligible_subtotal END)";
+        $voucherPortionExpr = "(CASE WHEN COALESCE(vtot.eligible_subtotal, 0) <= 0 THEN 0 WHEN {$voucherNominalExpr} < {$headerTable}.ndiscount THEN {$voucherNominalExpr} ELSE {$headerTable}.ndiscount END)";
+        $voucherShareExpr = '(CASE WHEN COALESCE(vtot.eligible_subtotal, 0) > 0 AND ' . $this->voucherEligibleCondition($detailTable)
+            . " THEN {$lineExpr} * 1.0 / vtot.eligible_subtotal * {$voucherPortionExpr} ELSE 0 END)";
+
+        $itemDiscountExpr = "(CASE WHEN {$discountBaseExpr} > 0 AND {$headerTable}.ndiscount > 0 THEN {$voucherShareExpr} + {$lineExpr} * 1.0 / {$discountBaseExpr} * ({$headerTable}.ndiscount - {$voucherPortionExpr}) ELSE 0 END)";
         $totalPenjualanExpr = "(CASE WHEN {$isLegacyOlseraNetExpr} THEN ({$netQtyExpr} * {$detailTable}.nprice) ELSE GREATEST(0, ({$netQtyExpr} * {$detailTable}.nprice) - {$itemDiscountExpr}) END)";
         $totalModalExpr = "({$netQtyExpr} * {$detailTable}.ncost)";
 
@@ -193,6 +203,40 @@ class SalesItemReportService
             DB::raw("{$totalModalExpr} as total_modal"),
             DB::raw("({$totalPenjualanExpr} - {$totalModalExpr}) as laba"),
         ]);
+    }
+
+    /**
+     * Kondisi SQL "item ini berhak atas voucher transaksinya", sama dengan aturan di aplikasi kasir:
+     * grup, produk, atau paket yang dipilih. Daftar paket kosong pada voucher terbatas berarti semua paket.
+     * Membutuhkan join mpos_voucher dan mpos_product pada query pemanggil.
+     */
+    private function voucherEligibleCondition(string $detailTable): string
+    {
+        $inGroups = 'EXISTS (SELECT 1 FROM mpos_voucher_grp_product vg WHERE vg.nid_voucher = mpos_voucher.nid';
+        $inProducts = 'EXISTS (SELECT 1 FROM mpos_voucher_product vp WHERE vp.nid_voucher = mpos_voucher.nid';
+        $inCombos = 'EXISTS (SELECT 1 FROM mpos_voucher_combo vc WHERE vc.nid_voucher = mpos_voucher.nid';
+
+        return "({$inGroups} AND vg.nid_grp_product = mpos_product.nid_category)"
+            . " OR {$inProducts} AND vp.nid_product = {$detailTable}.nid_product)"
+            . " OR {$inCombos} AND vc.nid_combo_product = {$detailTable}.nid_product)"
+            . " OR (mpos_product.fcombo = 1 AND NOT {$inCombos}) AND ({$inGroups}) OR {$inProducts}))))";
+    }
+
+    /**
+     * Total item yang berhak atas voucher, per transaksi.
+     */
+    private function voucherEligibleTotals(string $headerTable, string $detailTable): \Illuminate\Database\Query\Builder
+    {
+        return DB::table($detailTable)
+            ->join($headerTable, "{$detailTable}.nid_transaction", '=', "{$headerTable}.nid")
+            ->join('mpos_voucher', "{$headerTable}.nid_voucher", '=', 'mpos_voucher.nid')
+            ->join('mpos_product', "{$detailTable}.nid_product", '=', 'mpos_product.nid')
+            ->whereRaw($this->voucherEligibleCondition($detailTable))
+            ->groupBy("{$detailTable}.nid_transaction")
+            ->select(
+                "{$detailTable}.nid_transaction",
+                DB::raw("SUM(({$detailTable}.nqty - {$detailTable}.nqty_void - {$detailTable}.nqty_refund) * {$detailTable}.nprice) as eligible_subtotal")
+            );
     }
 
     public function buildSummaryQuery($baseQuery)
