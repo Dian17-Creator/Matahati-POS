@@ -42,6 +42,14 @@ class TransactionController extends Controller
     protected static ?bool $salesDHasCostCol = null;
     protected static ?bool $salesHHasCostCols = null;
 
+    /**
+     * Apakah catatan item menandai Take Away.
+     */
+    protected static function isTakeAwayNote(?string $note): bool
+    {
+        return stripos((string) $note, 'take away') !== false;
+    }
+
     protected static function hasSalesDCostColumn(): bool
     {
         if (static::$salesDHasCostCol === null) {
@@ -439,6 +447,7 @@ class TransactionController extends Controller
             'details.*.nid_product' => 'required_with:details|integer',
             'details.*.nqty' => 'required_with:details|integer|min:1',
             'details.*.cnote' => 'nullable|string|max:500',
+            'details.*.ftake_away' => 'nullable|boolean',
             'details.*.nqty_sent' => 'nullable|integer|min:0',
 
             'loyalty_redemptions' => 'nullable|array|max:' . LoyaltyRedemptionService::MAX_UNITS_PER_TRANSACTION,
@@ -715,6 +724,7 @@ class TransactionController extends Controller
             $requestedQtys = [];
             $recipeStockService = app(RecipeStockService::class);
             $hasDetailCostCol = static::hasSalesDCostColumn();
+            $hasTakeAwayCol = Schema::hasColumn((new $detailModelClass)->getTable(), 'ftake_away');
 
             if ($request->has('details') && is_array($request->details) && count($request->details) > 0) {
                 $productIds = collect($validated['details'])->pluck('nid_product')->unique()->all();
@@ -812,6 +822,11 @@ class TransactionController extends Controller
                         $detailRow['ncost'] = $unitCost;
                     }
 
+                    if ($hasTakeAwayCol) {
+                        // APK lama belum mengirim ftake_away, jadi dibaca dari catatan item.
+                        $detailRow['ftake_away'] = (int) (bool) ($item['ftake_away'] ?? static::isTakeAwayNote($item['cnote'] ?? null));
+                    }
+
                     if ($kitchenReady) {
                         $detailRow['nqty_sent'] = $kitchenService->resolveSentQty($item, $qty);
                     }
@@ -867,6 +882,9 @@ class TransactionController extends Controller
                     }
                     if ($rewardFlagSupported) {
                         $rewardDetail['bis_reward'] = 1;
+                    }
+                    if ($hasTakeAwayCol) {
+                        $rewardDetail['ftake_away'] = (int) static::isTakeAwayNote($rewardRow['note']);
                     }
                     $detailsToInsert[] = $rewardDetail;
                 }
@@ -1419,6 +1437,9 @@ class TransactionController extends Controller
                         'nsubtotal' => -1 * abs((float) $detail->nsubtotal),
                         'cnote' => $detail->cnote,
                     ];
+                    if ($detail->ftake_away !== null) {
+                        $revDetailRow['ftake_away'] = $detail->ftake_away;
+                    }
                     if ($hasDetailCostCol) {
                         $revDetailRow['ncost'] = (float) ($detail->ncost ?? 0);
                     }
@@ -1597,6 +1618,9 @@ class TransactionController extends Controller
                         'nsubtotal' => -1 * abs((float) $detail->nsubtotal),
                         'cnote' => $detail->cnote,
                     ];
+                    if ($detail->ftake_away !== null) {
+                        $revDetailRow['ftake_away'] = $detail->ftake_away;
+                    }
                     if ($hasDetailCostCol) {
                         $revDetailRow['ncost'] = (float) ($detail->ncost ?? 0);
                     }
@@ -1837,6 +1861,9 @@ class TransactionController extends Controller
                     'nsubtotal' => -1 * abs($nsubtotal),
                     'cnote' => $detail->cnote,
                 ];
+                if ($detail->ftake_away !== null) {
+                    $revDetailRow['ftake_away'] = $detail->ftake_away;
+                }
                 if ($hasDetailCostCol) {
                     $revDetailRow['ncost'] = $unitCost;
                 }

@@ -30,6 +30,7 @@ class MposSalesD extends Model
         'ncost',
         'nsubtotal',
         'cnote',
+        'ftake_away',
         'bis_reward',
         'nqty_sent',
         'nqty_served',
@@ -45,6 +46,7 @@ class MposSalesD extends Model
             'nid_served_by' => 'integer',
             'dserved_at' => 'datetime',
 
+            'ftake_away' => 'integer',
             'nqty' => 'integer',
             'nqty_void' => 'integer',
             'nqty_refund' => 'integer',
