@@ -195,6 +195,14 @@ class SalesDetailReportController extends Controller
             $netFormatted = number_format($importer->results['valid_net_amount'], 0, ',', '.');
 
             $msg = "Import Transaksi Olsera Berhasil! Tersimpan {$saved} transaksi (Nett: Rp {$netFormatted}) untuk outlet {$outletName}.";
+            $newMembers = $importer->results['new_customer_count'];
+            $linked = $importer->results['linked_order_count'];
+            if ($newMembers > 0) {
+                $msg .= " Member baru: {$newMembers}.";
+            }
+            if ($linked > 0) {
+                $msg .= " {$linked} transaksi lama ditautkan ke member.";
+            }
             if ($dup > 0 || $conf > 0) {
                 $msg .= " Dilewati: {$dup} duplikat, {$conf} konflik data.";
             }

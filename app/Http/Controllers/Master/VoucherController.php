@@ -47,11 +47,16 @@ class VoucherController extends Controller
 
         $combos = MposProduct::query()->where('fcombo', 1)->get(['nid', 'nid_outlet']);
 
+        $custTypeIdsByName = MposCustType::query()
+            ->get(['nid', 'cname'])
+            ->groupBy(fn (MposCustType $type): string => mb_strtoupper(trim((string) $type->cname)))
+            ->map(fn ($types): array => $types->map(fn (MposCustType $type): int => (int) $type->nid)->all());
+
         $vouchers = $query
             ->orderByRaw('CASE WHEN dend IS NULL THEN 1 ELSE 0 END ASC')
             ->orderBy('dend', 'asc')
             ->get()
-            ->map(function (MposVoucher $voucher) use ($combos): MposVoucher {
+            ->map(function (MposVoucher $voucher) use ($combos, $custTypeIdsByName): MposVoucher {
                 $voucher->setAttribute('is_unlimited_date', is_null($voucher->dend));
                 $voucher->setAttribute('is_unlimited_qty', is_null($voucher->nqty));
 
@@ -100,9 +105,10 @@ class VoucherController extends Controller
                 $voucher->setAttribute('product_names', $productNames);
                 $voucher->unsetRelation('products');
 
+                // Tipe pelanggan dibuat per outlet, sedangkan member dipakai lintas outlet: kirim semua ID senama.
                 $custTypeIds = $voucher->custTypes
-                    ->pluck('nid')
-                    ->map(fn ($id): int => (int) $id)
+                    ->flatMap(fn (MposCustType $type) => $custTypeIdsByName->get(mb_strtoupper(trim((string) $type->cname)), []))
+                    ->unique()
                     ->values()
                     ->all();
                 $custTypeNames = $voucher->custTypes
