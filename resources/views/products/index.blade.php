@@ -90,6 +90,7 @@
                     <tr>
                         <th width="8%">Foto</th>
                         <th>Nama Produk</th>
+                        <th>Deskripsi</th>
                         <th>Kategori</th>
                         <th>Outlet</th>
                         <th>Harga</th>
@@ -118,6 +119,9 @@
                             @if(isset($product->ftrack_stock) && !$product->ftrack_stock)
                                 <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle" style="font-size: 0.65rem;">Non-Lacak Stok</span>
                             @endif
+                        </td>
+                        <td>
+                            <span class="small text-muted" title="{{ $product->cdescription }}">{{ \Illuminate\Support\Str::limit($product->cdescription, 60) ?: '-' }}</span>
                         </td>
                         <td>{{ $product->category->cname ?? '-' }}</td>
                         <td>
@@ -193,7 +197,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="{{ 7 + ($hasAnyCombo ? 1 : 0) }}" class="text-center text-muted py-4">Tidak ada data produk.</td>
+                        <td colspan="{{ 8 + ($hasAnyCombo ? 1 : 0) }}" class="text-center text-muted py-4">Tidak ada data produk.</td>
                     </tr>
                     @endforelse
                 </tbody>
@@ -242,6 +246,12 @@
                                         @endforeach
                                     </select>
                                     @if(old('modal_id') == $product->nid) @error('nid_category') <div class="invalid-feedback">{{ $message }}</div> @enderror @endif
+                                </div>
+
+                                <div class="col-md-12 mb-3">
+                                    <label for="cdescription_{{ $product->nid }}" class="form-label">Deskripsi</label>
+                                    <textarea class="form-control @if(old('modal_id') == $product->nid) @error('cdescription') is-invalid @enderror @endif" id="cdescription_{{ $product->nid }}" name="cdescription" rows="3" maxlength="1000">{{ old('modal_id') == $product->nid ? old('cdescription') : $product->cdescription }}</textarea>
+                                    @if(old('modal_id') == $product->nid) @error('cdescription') <div class="invalid-feedback">{{ $message }}</div> @enderror @endif
                                 </div>
 
                                 <div class="col-md-12 mb-3">
@@ -453,6 +463,12 @@
                             @endforeach
                         </select>
                         @if(old('modal_id') == 'create') @error('nid_category') <div class="invalid-feedback">{{ $message }}</div> @enderror @endif
+                    </div>
+
+                    <div class="col-md-12 mb-3">
+                        <label for="cdescription" class="form-label">Deskripsi</label>
+                        <textarea class="form-control @if(old('modal_id') == 'create') @error('cdescription') is-invalid @enderror @endif" id="cdescription" name="cdescription" rows="3" maxlength="1000">{{ old('modal_id') == 'create' ? old('cdescription') : '' }}</textarea>
+                        @if(old('modal_id') == 'create') @error('cdescription') <div class="invalid-feedback">{{ $message }}</div> @enderror @endif
                     </div>
 
                     <div class="col-md-12 mb-3">
