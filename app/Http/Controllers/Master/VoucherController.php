@@ -45,11 +45,13 @@ class VoucherController extends Controller
             $query->where('ckode', $request->query('code'));
         }
 
+        $combos = MposProduct::query()->where('fcombo', 1)->get(['nid', 'nid_outlet']);
+
         $vouchers = $query
             ->orderByRaw('CASE WHEN dend IS NULL THEN 1 ELSE 0 END ASC')
             ->orderBy('dend', 'asc')
             ->get()
-            ->map(function (MposVoucher $voucher): MposVoucher {
+            ->map(function (MposVoucher $voucher) use ($combos): MposVoucher {
                 $voucher->setAttribute('is_unlimited_date', is_null($voucher->dend));
                 $voucher->setAttribute('is_unlimited_qty', is_null($voucher->nqty));
 
@@ -125,6 +127,20 @@ class VoucherController extends Controller
                     ->unique(fn ($name): string => mb_strtoupper(trim((string) $name)))
                     ->values()
                     ->all();
+
+                /*
+                 * Daftar paket kosong berarti "semua paket". Aplikasi kasir baru menganggapnya begitu jika
+                 * grup dan produk juga kosong, jadi selain itu ID paket harus dikirim satu per satu.
+                 */
+                if ($comboProductIds === [] && ($grpProductIds !== [] || $productIds !== [])) {
+                    $comboProductIds = $combos
+                        ->when($voucher->nid_outlet !== null, fn ($items) => $items->where('nid_outlet', $voucher->nid_outlet))
+                        ->pluck('nid')
+                        ->map(fn ($id): int => (int) $id)
+                        ->values()
+                        ->all();
+                    $comboProductNames = $comboProductIds === [] ? [] : ['Semua Paket'];
+                }
 
                 $voucher->setAttribute('combo_product_ids', $comboProductIds);
                 $voucher->setAttribute('combo_product_names', $comboProductNames);

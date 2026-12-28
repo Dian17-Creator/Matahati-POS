@@ -688,6 +688,7 @@ class ProductController extends Controller
 
         $request->validate([
             'cname' => 'required|string|max:255',
+            'cdescription' => 'nullable|string|max:1000',
             'cproduct_type' => 'nullable|string|in:PRODUK,SETENGAH_JADI,BAHAN_BAKU',
             'csatuan' => 'nullable|string|max:50',
             'csatuan_konversi' => 'nullable|string|max:50',
@@ -833,6 +834,7 @@ class ProductController extends Controller
 
         $request->validate([
             'cname' => 'required|string|max:255',
+            'cdescription' => 'nullable|string|max:1000',
             'cproduct_type' => 'nullable|string|in:PRODUK,SETENGAH_JADI,BAHAN_BAKU',
             'csatuan' => 'nullable|string|max:50',
             'csatuan_konversi' => 'nullable|string|max:50',
