@@ -20,6 +20,7 @@
             <th style="font-weight: bold; background-color: #f2f2f2; text-align: center;">Transaksi Terakhir</th>
         </tr>
     </thead>
+    
     <tbody>
         @foreach($customers as $customer)
             @php
