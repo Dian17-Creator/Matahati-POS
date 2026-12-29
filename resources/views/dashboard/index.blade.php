@@ -124,8 +124,31 @@
         transform: none !important;
     }
 
-    /* Mobile: card Sekilas lebih ringkas */
+    .welcome-title {
+        font-size: 1.4rem;
+        line-height: 1.35;
+    }
+
+    .welcome-text {
+        font-size: 0.95rem;
+        line-height: 1.5;
+    }
+
+    /* Mobile: card Selamat Datang dan Sekilas lebih ringkas */
     @media (max-width: 575.98px) {
+        .welcome-card .card-body {
+            padding: 16px !important;
+        }
+
+        .welcome-title {
+            font-size: 1rem;
+            margin-bottom: 6px !important;
+        }
+
+        .welcome-text {
+            font-size: 0.78rem;
+        }
+
         .sekilas-left-col {
             flex-direction: row;
             gap: 10px;
@@ -173,11 +196,11 @@
 <!-- Welcome Card (Pertahankan) -->
 <div class="row mb-4">
     <div class="col-12">
-        <div class="card shadow-sm border-0 text-white" style="background: linear-gradient(135deg, #b63352 0%, #e04a70 100%) !important; border-radius: 14px;">
+        <div class="card welcome-card shadow-sm border-0 text-white" style="background: linear-gradient(135deg, #b63352 0%, #e04a70 100%) !important; border-radius: 14px;">
             <div class="card-body p-4 p-md-5 d-flex align-items-center justify-content-between">
                 <div>
-                    <h3 class="fw-bold mb-2">Selamat Datang di Backoffice Matahati POS ✨</h3>
-                    <p class="mb-0 text-white" style="opacity: 0.85; font-size: 1.05rem;">Kelola master data, pelanggan, promo, dan menu kasir Anda dengan mudah dari satu tempat.</p>
+                    <h3 class="welcome-title fw-bold mb-2">Selamat Datang di Backoffice Matahati POS ✨</h3>
+                    <p class="welcome-text mb-0 text-white" style="opacity: 0.85;">Kelola master data, pelanggan, promo, dan menu kasir Anda dengan mudah dari satu tempat.</p>
                 </div>
             </div>
         </div>
