@@ -165,7 +165,7 @@ class DashboardController extends Controller
                 ->selectRaw("
                     SUM(CASE 
                         WHEN {$headerTable}.csource = 'OLSERA' THEN {$headerTable}.ngrandtotal 
-                        ELSE ({$headerTable}.ngrandtotal - GREATEST(COALESCE(items.total_void_refund, 0), COALESCE(rev.reversal_amount, 0))) 
+                        ELSE GREATEST(0, {$headerTable}.ngrandtotal - GREATEST(COALESCE(items.total_void_refund, 0), COALESCE(rev.reversal_amount, 0))) 
                     END) as net_sales,
                     SUM(CASE 
                         WHEN {$headerTable}.csource = 'OLSERA' THEN 0 

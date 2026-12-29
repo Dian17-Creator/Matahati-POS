@@ -51,7 +51,7 @@ class PosDashboardController extends Controller
             ->groupBy('nid_parent_transaction');
 
         $netExpr = "(CASE WHEN {$headerTable}.csource = 'OLSERA' THEN {$headerTable}.ngrandtotal
-            ELSE ({$headerTable}.ngrandtotal - GREATEST(COALESCE(items.total_void_refund, 0), COALESCE(rev.reversal_amount, 0))) END)";
+            ELSE GREATEST(0, {$headerTable}.ngrandtotal - GREATEST(COALESCE(items.total_void_refund, 0), COALESCE(rev.reversal_amount, 0))) END)";
         $partialExpr = "(CASE WHEN {$headerTable}.csource = 'OLSERA' THEN 0
             ELSE GREATEST(COALESCE(items.total_void_refund, 0), COALESCE(rev.reversal_amount, 0)) END)";
 
