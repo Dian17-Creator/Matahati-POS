@@ -191,7 +191,7 @@ class InventoryController extends Controller
             )->values();
 
             if ($isExport) {
-                return $this->downloadInventoryDocuments($activeTab, $stockInDocs, $startDate, $endDate);
+                return $this->downloadInventoryDocuments($activeTab, $stockInDocs, $startDate, $endDate, $stockInQuery->with(['product', 'ingredient'])->orderBy('nid')->get());
             }
 
             $currentPage = Paginator::resolveCurrentPage() ?: 1;
@@ -282,7 +282,7 @@ class InventoryController extends Controller
             )->values();
 
             if ($isExport) {
-                return $this->downloadInventoryDocuments($activeTab, $stockOutDocs, $startDate, $endDate);
+                return $this->downloadInventoryDocuments($activeTab, $stockOutDocs, $startDate, $endDate, $stockOutQuery->with(['product', 'ingredient'])->orderBy('nid')->get());
             }
 
             $currentPage = Paginator::resolveCurrentPage() ?: 1;
@@ -472,9 +472,9 @@ class InventoryController extends Controller
     }
 
     /**
-     * Unduh daftar dokumen tab Inventori yang sedang dibuka (mengikuti filter & urutan halaman).
+     * Unduh rincian barang tab Inventori yang sedang dibuka (satu sheet, mengikuti filter & urutan halaman).
      */
-    protected function downloadInventoryDocuments(string $tab, Collection $documents, string $startDate, string $endDate): \Symfony\Component\HttpFoundation\BinaryFileResponse
+    protected function downloadInventoryDocuments(string $tab, Collection $documents, string $startDate, string $endDate, ?Collection $mutations = null): \Symfony\Component\HttpFoundation\BinaryFileResponse
     {
         $formatDate = fn ($date): string => $date ? Carbon::parse($date)->format('d-M-Y') : '-';
         $userName = fn ($user): string => $user?->cemail ?: ($user?->email ?: ($user?->cname ?: 'Admin'));
@@ -484,68 +484,101 @@ class InventoryController extends Controller
             'CANCELLED', 'VOID' => 'Cancelled',
             default => (string) $value,
         };
+        $itemName = fn ($item): string => $item->product?->cname ?? $item->ingredient?->cname ?? '-';
+        $unit = fn ($item): string => $item->product?->csatuan ?: ($item->ingredient?->csatuan ?: '-');
+        $itemsByNumber = ($mutations ?? collect())->groupBy('cno_ref');
 
-        [$title, $headings, $toRow] = match ($tab) {
+        if ($tab === 'stok_masuk' || $tab === 'stok_keluar') {
+            $documents = $documents->unique('cno_ref');
+        } elseif ($tab === 'produksi_stok') {
+            $documents->loadMissing(['products.product', 'materials.product', 'materials.ingredient']);
+        } else {
+            // Stok sistem pada draf disegarkan dulu, sama seperti export detail opname
+            $documents->filter->isDraft()->each(fn ($doc) => $this->syncDraftOpnameSystemStock($doc));
+            $documents->load(['details.product', 'details.ingredient']);
+        }
+
+        // Tiap tab: judul, kolom barang, lalu pembuat baris-baris barang untuk satu dokumen
+        [$title, $headings, $toRows] = match ($tab) {
             'stok_masuk' => [
                 'Stok Masuk',
-                ['No.', 'Tanggal', 'Outlet', 'Diterima Dari', 'Supplier', 'Jumlah Item', 'Total Qty', 'Total Nilai', 'Catatan', 'Status', 'Diterima Oleh'],
-                fn ($doc): array => [
+                ['No. Dokumen', 'Tanggal', 'Outlet', 'Diterima Dari', 'Supplier', 'Nama Barang', 'Satuan', 'Qty', 'Harga', 'Subtotal', 'Catatan', 'Status', 'Diterima Oleh'],
+                fn ($doc): Collection => $itemsByNumber->get($doc->cno_ref, collect())->map(fn ($item): array => [
                     $doc->cno_stock_in,
-                    $formatDate($doc->dstock_in),
+                    $formatDate($item->dmutation),
                     $doc->outlet?->cname ?? '-',
                     $doc->diterima_dari,
                     $doc->supplier_name,
-                    (int) $doc->total_items,
-                    (float) $doc->ntotal_qty,
-                    (float) $doc->ntotal_cost,
+                    $itemName($item),
+                    $unit($item),
+                    abs((float) $item->nqty),
+                    (float) $item->ncost,
+                    abs((float) $item->nsubtotal),
                     $doc->cnote ?: '-',
-                    $status($doc->cstatus),
+                    $status($item->cstatus),
                     $doc->creceived_by,
-                ],
+                ]),
             ],
             'stok_keluar' => [
                 'Stok Keluar',
-                ['No.', 'Tanggal', 'Outlet Asal', 'Transfer Ke', 'Jumlah Item', 'Total Qty', 'Total Nilai', 'Catatan', 'Alasan', 'Status', 'Dibuat Oleh'],
-                fn ($doc): array => [
+                ['No. Dokumen', 'Tanggal', 'Outlet Asal', 'Transfer Ke', 'Nama Barang', 'Satuan', 'Qty', 'Harga', 'Subtotal', 'Catatan', 'Alasan', 'Status', 'Dibuat Oleh'],
+                fn ($doc): Collection => $itemsByNumber->get($doc->cno_ref, collect())->map(fn ($item): array => [
                     $doc->cno_stock_out,
-                    $formatDate($doc->dstock_out),
+                    $formatDate($item->dmutation),
                     $doc->outlet?->cname ?? '-',
                     $doc->transfer_ke,
-                    (int) $doc->total_items,
-                    abs((float) $doc->ntotal_qty),
-                    abs((float) $doc->ntotal_cost),
+                    $itemName($item),
+                    $unit($item),
+                    abs((float) $item->nqty),
+                    (float) $item->ncost,
+                    abs((float) $item->nsubtotal),
                     $doc->cnote ?: '-',
                     $doc->creason ?: '-',
-                    $status($doc->cstatus),
+                    $status($item->cstatus),
                     $doc->dibuat_oleh,
-                ],
+                ]),
             ],
             'produksi_stok' => [
                 'Produksi Stok',
-                ['No.', 'Tanggal', 'Outlet', 'Jumlah Hasil Jadi', 'Jumlah Bahan', 'Catatan', 'Status', 'Dibuat Oleh'],
-                fn ($doc): array => [
-                    $doc->cno_production,
-                    $formatDate($doc->dproduction),
-                    $doc->outlet?->cname ?? '-',
-                    (int) $doc->products_count,
-                    (int) $doc->materials_count,
-                    $doc->cnote ?: '-',
-                    $status($doc->cstatus),
-                    $userName($doc->user),
-                ],
+                ['No. Dokumen', 'Tanggal', 'Outlet', 'Jenis', 'Nama Barang', 'Satuan', 'Qty', 'Harga', 'Subtotal', 'Catatan', 'Status', 'Dibuat Oleh'],
+                function ($doc) use ($formatDate, $userName, $status, $itemName, $unit): Collection {
+                    $toRow = fn (string $type) => fn ($item): array => [
+                        $doc->cno_production,
+                        $formatDate($doc->dproduction),
+                        $doc->outlet?->cname ?? '-',
+                        $type,
+                        $itemName($item),
+                        $unit($item),
+                        (float) $item->nqty,
+                        (float) ($item->ncost_unit ?? $item->ncost),
+                        (float) $item->nsubtotal,
+                        $doc->cnote ?: '-',
+                        $status($doc->cstatus),
+                        $userName($doc->user),
+                    ];
+
+                    return collect($doc->products->map($toRow('Hasil Jadi')))
+                        ->concat($doc->materials->map($toRow('Bahan')));
+                },
             ],
             'stok_opname' => [
                 'Stok Opname',
-                ['No.', 'Tanggal', 'Outlet', 'Jumlah Item', 'Catatan', 'Status', 'Diterima Oleh'],
-                fn ($doc): array => [
+                ['No. Dokumen', 'Tanggal', 'Outlet', 'Nama Barang', 'Satuan', 'Stok Sistem', 'Stok Aktual', 'Selisih', 'Harga', 'Nilai Selisih', 'Catatan', 'Status', 'Diterima Oleh'],
+                fn ($doc): Collection => collect($doc->details->map(fn ($item): array => [
                     $doc->cno_opname,
                     $formatDate($doc->dopname),
                     $doc->outlet?->cname ?? '-',
-                    (int) $doc->details_count,
+                    $itemName($item),
+                    $unit($item),
+                    (float) $item->nqty_system,
+                    (float) $item->nqty_actual,
+                    (float) $item->nqty_diff,
+                    (float) $item->ncost,
+                    (float) $item->nsubtotal_diff,
                     $doc->cnote ?: '-',
                     $status($doc->cstatus),
                     $userName($doc->user),
-                ],
+                ])),
             ],
         };
 
@@ -553,7 +586,9 @@ class InventoryController extends Controller
             .'_'.Carbon::parse($startDate)->format('Ymd')
             .'_'.Carbon::parse($endDate)->format('Ymd').'.xlsx';
 
-        return Excel::download(new InventoryDocumentExport($title, $headings, $documents->map($toRow)->values()->all()), $filename);
+        $rows = $documents->flatMap($toRows)->values()->all();
+
+        return Excel::download(new InventoryDocumentExport($title, $headings, $rows), $filename);
     }
 
     /**
