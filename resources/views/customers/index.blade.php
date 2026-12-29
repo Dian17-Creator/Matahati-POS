@@ -30,10 +30,10 @@
 </div>
 @endif
 <div class="card olsera-panel-card">
-    <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
-        <div class="d-flex align-items-center">
-            <h5 class="mb-0 me-3">Daftar Pelanggan</h5>
-            <form action="{{ route('customers.index') }}" method="GET" class="d-flex gap-2" id="filterForm">
+    <div class="card-header bg-white d-flex flex-wrap gap-2 justify-content-between align-items-center py-3">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <h5 class="mb-0 me-md-2">Daftar Pelanggan</h5>
+            <form action="{{ route('customers.index') }}" method="GET" class="d-flex flex-wrap gap-2" id="filterForm">
                 <select name="nid_type" class="form-select form-select-sm" style="max-width: 150px;" id="typeFilter">
                     <option value="">Semua Tipe</option>
                     @foreach($customerTypes as $type)
@@ -42,7 +42,7 @@
                     </option>
                     @endforeach
                 </select>
-                <div class="input-group input-group-sm" style="width: 250px;">
+                <div class="input-group input-group-sm flex-grow-1" style="width: 250px; max-width: 100%;">
                     <input type="text" name="search" id="searchInput" class="form-control" placeholder="Cari pelanggan..." value="{{ request('search') }}">
                     <button class="btn btn-outline-secondary" type="submit">
                         <i class="bi bi-search"></i>
@@ -50,12 +50,12 @@
                 </div>
             </form>
         </div>
-        <div class="d-flex align-items-center">
-            <a href="{{ route('customers.export', request()->only(['nid_type', 'search', 'nid_outlet'])) }}" id="exportExcelBtn" class="btn btn-outline-success btn-sm {{ $canModifyData ? 'me-2' : '' }}">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <a href="{{ route('customers.export', request()->only(['nid_type', 'search', 'nid_outlet'])) }}" id="exportExcelBtn" class="btn btn-outline-success btn-sm">
                 <i class="bi bi-file-earmark-arrow-down"></i> Export Excel
             </a>
             @if($canModifyData)
-            <button type="button" class="btn btn-outline-danger btn-sm me-2" data-bs-toggle="modal" data-bs-target="#importModal">
+            <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#importModal">
                 <i class="bi bi-file-earmark-excel"></i> Import Data
             </button>
             <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createModal">
