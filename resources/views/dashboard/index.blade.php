@@ -199,7 +199,7 @@
         <div class="card welcome-card shadow-sm border-0 text-white" style="background: linear-gradient(135deg, #b63352 0%, #e04a70 100%) !important; border-radius: 14px;">
             <div class="card-body p-4 p-md-5 d-flex align-items-center justify-content-between">
                 <div>
-                    <h3 class="welcome-title fw-bold mb-2">Selamat Datang di Backoffice Matahati POS ✨</h3>
+                    <h3 class="welcome-title fw-bold mb-2">Selamat Datang di <br class="d-sm-none">Backoffice Matahati POS ✨</h3>
                     <p class="welcome-text mb-0 text-white" style="opacity: 0.85;">Kelola master data, pelanggan, promo, dan menu kasir Anda dengan mudah dari satu tempat.</p>
                 </div>
             </div>
