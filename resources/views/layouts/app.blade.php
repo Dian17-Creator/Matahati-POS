@@ -28,7 +28,6 @@
             width: 198px;
             border-right: 1px solid #eef2f6;
             box-shadow: 4px 0 20px rgba(15, 23, 42, 0.08), 1px 0 4px rgba(15, 23, 42, 0.04);
-            z-index: 1030;
         }
 
         /* Desktop Sticky & Scroll */
@@ -38,6 +37,7 @@
                 top: 0;
                 height: 100vh;
                 overflow-y: auto;
+                z-index: 1030;
                 transition: margin-left 0.22s ease, opacity 0.2s ease;
             }
 
