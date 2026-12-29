@@ -964,14 +964,24 @@
             <!-- Navbar -->
             <nav class="navbar navbar-expand-lg navbar-dark top-header-navbar px-3 px-md-4 py-2">
                 <div class="container-fluid p-0">
-                    <div class="d-flex align-items-center">
+                    <div class="d-flex align-items-center mw-100">
                         <button class="btn btn-sm btn-outline-light d-md-none me-2 px-2 py-1" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebarMenu" aria-controls="sidebarMenu" aria-label="Toggle navigation">
                             <i class="bi bi-list fs-5"></i>
                         </button>
                         <button class="sidebar-toggle-btn d-none d-md-inline-flex align-items-center justify-content-center me-2" type="button" id="desktopSidebarToggle" title="Sembunyikan / Buka Sidebar" aria-label="Toggle sidebar">
                             <i class="bi bi-list fs-4"></i>
                         </button>
-                        <span class="navbar-brand text-white mb-0 h1">@yield('title')</span>
+                        @php
+                        // Di HP hanya nama sub menu yang tampil: "Menu / Sub Menu" menjadi "Sub Menu"
+                        $titleParts = explode(' / ', trim($__env->yieldContent('title')), 2);
+                        @endphp
+                        <span class="navbar-brand text-white text-truncate me-0 mb-0 h1">
+                            @if(count($titleParts) === 2)
+                            <span class="d-none d-sm-inline">{!! $titleParts[0] !!} / </span>{!! $titleParts[1] !!}
+                            @else
+                            {!! $titleParts[0] !!}
+                            @endif
+                        </span>
                     </div>
                     <div class="d-flex align-items-center gap-2">
                         @yield('header_actions')
