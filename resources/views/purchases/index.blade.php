@@ -146,6 +146,15 @@ $currentPurchaseSubTitle = $purchaseSubTitles[$statusTab] ?? 'Pembelian Butuh Di
         min-width: 60px !important;
     }
 
+    /* Mobile: kotak pencarian selebar card */
+    @media (max-width: 767.98px) {
+        .purchase-search,
+        .purchase-search .input-group {
+            width: 100% !important;
+            min-width: 0;
+        }
+    }
+
     /* Modern Filter Chips (Report Style) */
     .filter-chip {
         display: inline-flex;
@@ -481,7 +490,7 @@ $currentPurchaseSubTitle = $purchaseSubTitles[$statusTab] ?? 'Pembelian Butuh Di
         </div>
 
         <!-- Searching Box -->
-        <div class="d-flex align-items-center">
+        <div class="d-flex align-items-center purchase-search">
             <div class="input-group input-group-sm" style="width: {{ $statusTab === 'return' ? '360px' : '700px' }}; max-width: 100%;">
                 <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
                 <input type="text" id="filterSearchInput" class="form-control border-start-0 ps-0" placeholder="{{ $statusTab === 'return' ? 'Cari No. Retur, No. PO, Supplier...' : 'Cari No. PO, Supplier, No. SJ...' }}" value="{{ $search }}">
