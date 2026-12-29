@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Inventory / Detail Stok Opname')
+@section('title', 'Inventori / Detail Stok Opname')
 @section('custom_alerts', '1')
 
 @section('sub_header')

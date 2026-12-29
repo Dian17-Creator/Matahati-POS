@@ -685,6 +685,45 @@
             line-height: 1.2;
         }
 
+        /* Header merah di HP: selalu satu baris, judul boleh dua baris */
+        @media (max-width: 767.98px) {
+            .top-header-navbar>.container-fluid {
+                flex-wrap: nowrap;
+                gap: 8px;
+            }
+
+            .top-header-navbar .header-title-group {
+                flex: 1 1 auto;
+                min-width: 0;
+            }
+
+            .top-header-navbar .header-title-group>.btn,
+            .top-header-navbar .header-action-group {
+                flex-shrink: 0;
+            }
+
+            .top-header-navbar .navbar-brand {
+                display: -webkit-box;
+                -webkit-box-orient: vertical;
+                -webkit-line-clamp: 2;
+                overflow: hidden;
+                white-space: normal;
+                font-size: 0.9rem !important;
+                line-height: 1.25;
+                padding: 0;
+            }
+
+            .top-header-navbar .outlet-switcher-btn {
+                padding: 3px 9px 3px 4px;
+                gap: 5px;
+            }
+
+            .top-header-navbar .outlet-name-text {
+                max-width: 84px;
+                font-size: 0.76rem;
+            }
+        }
+
         /* Olsera Panel Card & Table Outline Global Style */
         .olsera-panel-card {
             background: #ffffff;
@@ -964,7 +1003,7 @@
             <!-- Navbar -->
             <nav class="navbar navbar-expand-lg navbar-dark top-header-navbar px-3 px-md-4 py-2">
                 <div class="container-fluid p-0">
-                    <div class="d-flex align-items-center mw-100">
+                    <div class="d-flex align-items-center header-title-group">
                         <button class="btn btn-sm btn-outline-light d-md-none me-2 px-2 py-1" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebarMenu" aria-controls="sidebarMenu" aria-label="Toggle navigation">
                             <i class="bi bi-list fs-5"></i>
                         </button>
@@ -972,18 +1011,22 @@
                             <i class="bi bi-list fs-4"></i>
                         </button>
                         @php
-                        // Di HP hanya nama sub menu yang tampil: "Menu / Sub Menu" menjadi "Sub Menu"
+                        // Di HP hanya nama sub menu yang tampil: "Menu / Sub Menu" menjadi "Sub Menu",
+                        // dan akhiran " - kode/nama" disembunyikan karena sudah ada di isi halaman
                         $titleParts = explode(' / ', trim($__env->yieldContent('title')), 2);
+                        $titleSuffix = explode(' - ', array_pop($titleParts), 2);
                         @endphp
-                        <span class="navbar-brand text-white text-truncate me-0 mb-0 h1">
-                            @if(count($titleParts) === 2)
-                            <span class="d-none d-sm-inline">{!! $titleParts[0] !!} / </span>{!! $titleParts[1] !!}
-                            @else
-                            {!! $titleParts[0] !!}
+                        <span class="navbar-brand text-white me-0 mb-0 h1">
+                            @if($titleParts)
+                            <span class="d-none d-sm-inline">{!! $titleParts[0] !!} / </span>
                             @endif
+                            {!! $titleSuffix[0] !!}
+                            @isset($titleSuffix[1])
+                            <span class="d-none d-sm-inline"> - {!! $titleSuffix[1] !!}</span>
+                            @endisset
                         </span>
                     </div>
-                    <div class="d-flex align-items-center gap-2">
+                    <div class="d-flex align-items-center gap-2 header-action-group">
                         @yield('header_actions')
 
                         @if(!empty($canViewActivityTimeline))
