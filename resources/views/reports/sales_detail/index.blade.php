@@ -323,7 +323,7 @@
 
             <div class="card-body p-0 d-flex flex-column">
                 <!-- Active Filters -->
-                <div class="px-4 py-3 bg-light d-print-none order-1 d-flex align-items-center flex-nowrap" style="border-bottom: 2px solid #f1f5f9; position: relative; z-index: 30; overflow: visible !important; gap: 8px;">
+                <div class="report-filter-bar px-4 py-3 bg-light d-print-none order-1 d-flex align-items-center flex-nowrap" style="border-bottom: 2px solid #f1f5f9; position: relative; z-index: 30; overflow: visible !important; gap: 8px;">
                     <span class="fw-bold me-1 text-secondary flex-shrink-0" style="font-size: 0.85rem; text-transform: uppercase;">FILTER :</span>
 
                     <!-- Cakupan outlet: gabungan department / per outlet -->
