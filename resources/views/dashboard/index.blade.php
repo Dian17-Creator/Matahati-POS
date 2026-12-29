@@ -123,6 +123,49 @@
         color: #b63352 !important;
         transform: none !important;
     }
+
+    /* Mobile: card Sekilas lebih ringkas */
+    @media (max-width: 575.98px) {
+        .sekilas-left-col {
+            flex-direction: row;
+            gap: 10px;
+            padding: 14px 16px;
+        }
+
+        .sekilas-left-col i {
+            font-size: 1.4rem !important;
+        }
+
+        .sekilas-left-col div {
+            margin-top: 0 !important;
+            font-size: 0.88rem !important;
+        }
+
+        .sekilas-row {
+            gap: 12px;
+            padding: 11px 14px;
+        }
+
+        .sekilas-row-label {
+            min-width: 0;
+            font-size: 0.78rem;
+            line-height: 1.3;
+        }
+
+        .sekilas-row-label i {
+            flex-shrink: 0;
+            width: 18px;
+            margin-right: 10px;
+            font-size: 0.95rem;
+        }
+
+        .sekilas-row-value {
+            flex-shrink: 0;
+            font-size: 0.82rem;
+            text-align: right;
+            white-space: nowrap;
+        }
+    }
 </style>
 @endpush
 

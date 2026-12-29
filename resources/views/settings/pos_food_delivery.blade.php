@@ -31,8 +31,8 @@
 @endif
 
 <!-- Banner Hero Card (seperti Gambar 1) -->
-<div class="card border-0 shadow-sm mb-3 overflow-hidden" style="background: linear-gradient(135deg, #f8ecdf 0%, #f5e6d3 100%); min-height: 175px;">
-    <div class="card-body px-4 px-md-5 py-4 d-flex align-items-center justify-content-between gap-3">
+<div class="card border-0 shadow-sm mb-3 overflow-hidden" style="background: linear-gradient(135deg, #f8ecdf 0%, #f5e6d3 100%); ">
+    <div class="card-body food-delivery-hero px-3 px-md-5 py-3 py-md-4 d-flex align-items-center justify-content-between gap-3">
         <div>
             <h4 class="fw-bold mb-1 text-dark">Food Delivery</h4>
             <p class="mb-0 text-secondary">Atur harga jual produk untuk Ojek Online di POS</p>
@@ -60,8 +60,8 @@
         $brand = $brandStyles[$code] ?? ['bg' => '#64748b', 'icon' => 'bi-shop'];
         $detailUrl = route('settings.pos.food-delivery.show', ['platform' => strtolower($code)]);
         @endphp
-        <div class="list-group-item px-4 py-3 d-flex align-items-center justify-content-between gap-3 food-delivery-row">
-            <a href="{{ $detailUrl }}" class="d-flex align-items-center gap-3 text-decoration-none text-dark flex-grow-1">
+        <div class="list-group-item px-3 px-sm-4 py-3 d-flex align-items-center justify-content-between gap-2 gap-sm-3 food-delivery-row">
+            <a href="{{ $detailUrl }}" class="d-flex align-items-center gap-3 text-decoration-none text-dark flex-grow-1 food-delivery-info">
                 @if($code === 'GRABFOOD')
                 <span class="position-relative d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width: 40px; height: 40px;">
                     <img src="{{ asset('images/ic_kotak.svg') }}" alt="" class="position-absolute top-50 start-50 translate-middle" style="width: 44px; height: 44px; object-fit: contain;">
@@ -85,11 +85,14 @@
                 @endif
                 <div>
                     <div class="fw-semibold">{{ $platform->cname }}</div>
-                    <div class="small text-muted">{{ $platform->active_products_count ?? 0 }} Produk</div>
+                    <div class="small text-muted text-nowrap">
+                        {{ $platform->active_products_count ?? 0 }} Produk
+                        <span class="d-sm-none {{ $platform->bis_active ? 'text-primary' : '' }}">&bull; {{ $platform->bis_active ? 'Aktif' : 'Tidak aktif' }}</span>
+                    </div>
                 </div>
             </a>
 
-            <div class="d-flex align-items-center gap-3">
+            <div class="d-flex align-items-center gap-2 gap-sm-3 flex-shrink-0">
                 <form method="POST" action="{{ route('settings.pos.food-delivery.toggle', ['platform' => strtolower($code)]) }}" class="d-flex align-items-center gap-2 m-0">
                     @csrf
                     @method('PATCH')
@@ -109,9 +112,9 @@
                 </form>
 
                 @if($platform->bis_active)
-                <span class="badge rounded-1 px-2 py-1 fw-semibold" style="background-color: #e0f2fe; color: #0284c7; min-width: 78px;">Aktif</span>
+                <span class="badge d-none d-sm-inline-block rounded-1 px-2 py-1 fw-semibold" style="background-color: #e0f2fe; color: #0284c7; min-width: 78px;">Aktif</span>
                 @else
-                <span class="badge rounded-1 px-2 py-1 fw-semibold" style="background-color: #f1f5f9; color: #64748b; min-width: 78px;">Tidak aktif</span>
+                <span class="badge d-none d-sm-inline-block rounded-1 px-2 py-1 fw-semibold" style="background-color: #f1f5f9; color: #64748b; min-width: 78px;">Tidak aktif</span>
                 @endif
 
                 <a href="{{ $detailUrl }}" class="text-muted text-decoration-none ps-1" title="Atur Produk & Harga {{ $platform->cname }}">
@@ -140,6 +143,31 @@
 
     .food-delivery-row:hover {
         background-color: #f8fafc;
+    }
+
+    .food-delivery-info {
+        min-width: 0;
+    }
+
+    @media (min-width: 768px) {
+        .food-delivery-hero {
+            min-height: 175px;
+        }
+    }
+
+    @media (max-width: 575.98px) {
+        .food-delivery-hero h4 {
+            font-size: 1.05rem;
+        }
+
+        .food-delivery-hero p,
+        .food-delivery-info .fw-semibold {
+            font-size: 0.85rem;
+        }
+
+        .food-delivery-info .small {
+            font-size: 0.75rem;
+        }
     }
 </style>
 @endsection
