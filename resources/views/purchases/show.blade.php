@@ -89,11 +89,23 @@
     .qty-stepper-input { border: none !important; outline: none !important; width: 100%; min-width: 36px; text-align: center; font-weight: 700; font-size: 0.82rem; color: #0f172a; background-color: #fff; padding: 0 4px; margin: 0; box-shadow: none !important; }
     .qty-stepper-input::-webkit-outer-spin-button, .qty-stepper-input::-webkit-inner-spin-button, .no-spinners::-webkit-outer-spin-button, .no-spinners::-webkit-inner-spin-button { -webkit-appearance: none !important; margin: 0 !important; }
     .qty-stepper-input, .no-spinners { -moz-appearance: textfield !important; appearance: textfield !important; }
+
+    @media (max-width: 767.98px) {
+        .purchase-actions {
+            display: grid !important;
+            grid-template-columns: 1fr 1fr;
+            width: 100%;
+        }
+
+        .purchase-actions > :nth-child(n+3) {
+            grid-column: 1 / -1;
+        }
+    }
 </style>
 @endpush
 
 @section('content')
-<div class="mb-3 d-flex justify-content-between align-items-center">
+<div class="mb-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
     <div>
         <nav aria-label="breadcrumb">
             <ol class="breadcrumb mb-1">
@@ -101,7 +113,7 @@
                 <li class="breadcrumb-item active" aria-current="page">{{ $purchase->cno_purchase }}</li>
             </ol>
         </nav>
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
             <h4 class="mb-0 fw-bold">{{ $purchase->cno_purchase }}</h4>
             @if($purchase->cstatus === 'RECEIVED')
             <span class="badge bg-success px-2 py-1"><i class="bi bi-check2-circle me-1"></i> Telah Diterima</span>
@@ -112,7 +124,7 @@
             @endif
         </div>
     </div>
-    <div class="d-flex gap-2">
+    <div class="d-flex flex-wrap gap-2 purchase-actions">
         <a href="{{ route('purchases.index') }}" class="btn btn-outline-secondary btn-sm px-3">
             <i class="bi bi-arrow-left me-1"></i> Kembali
         </a>
