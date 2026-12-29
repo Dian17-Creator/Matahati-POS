@@ -11,6 +11,7 @@ use App\Models\Muser;
 use App\Services\ActivityLogService;
 use App\Traits\ResolvesOutletScope;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 
 class AuthController extends Controller
@@ -49,9 +50,7 @@ class AuthController extends Controller
 
                 // Ambil semua outlet yang berhak diakses oleh user ini
                 $allowedOutletIds = $this->getUserAllowedOutletIds();
-                $outlets = MposOutlet::whereIn('nid', $allowedOutletIds)
-                    ->get(['nid as id', 'cname as name'])
-                    ->values();
+                $outlets = $this->outletPayload($allowedOutletIds);
 
                 // Tentukan outlet default (prioritaskan nid_outlet yang ada di mposUser jika ada dalam daftar)
                 $defaultOutlet = $outlets->firstWhere('id', $mposUser->nid_outlet ?? null) ?? $outlets->first();
@@ -146,13 +145,28 @@ class AuthController extends Controller
         Auth::setUser($user);
 
         $allowedOutletIds = $this->getUserAllowedOutletIds();
-        $outlets = MposOutlet::whereIn('nid', $allowedOutletIds)
-            ->get(['nid as id', 'cname as name'])
-            ->values();
+        $outlets = $this->outletPayload($allowedOutletIds);
 
         return response()->json([
             'success' => true,
             'data' => $outlets,
         ], 200);
+    }
+
+    /**
+     * Daftar outlet untuk aplikasi kasir. Tipe ONLINE/OFFLINE wajib ikut dikirim agar
+     * aplikasi tidak menebak outlet dari namanya.
+     */
+    private function outletPayload(iterable $outletIds): Collection
+    {
+        return MposOutlet::whereIn('nid', $outletIds)
+            ->get(['nid', 'cname', 'ctransaction_type'])
+            ->map(fn (MposOutlet $outlet): object => (object) [
+                'id' => (int) $outlet->nid,
+                'name' => $outlet->cname,
+                'outlet_transaction_type' => $outlet->resolvedTransactionType(),
+            ])
+            ->toBase()
+            ->values();
     }
 }
