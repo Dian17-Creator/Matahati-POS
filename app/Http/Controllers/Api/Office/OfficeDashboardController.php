@@ -171,7 +171,7 @@ class OfficeDashboardController extends Controller
             ->selectRaw("
                 SUM(CASE
                     WHEN mpos_sales_h.csource = 'OLSERA' THEN mpos_sales_h.ngrandtotal
-                    ELSE (mpos_sales_h.ngrandtotal - GREATEST(COALESCE(items.total_void_refund, 0), COALESCE(rev.reversal_amount, 0)))
+                    ELSE GREATEST(0, mpos_sales_h.ngrandtotal - GREATEST(COALESCE(items.total_void_refund, 0), COALESCE(rev.reversal_amount, 0)))
                 END) as net_sales,
                 SUM(CASE
                     WHEN mpos_sales_h.csource = 'OLSERA' THEN 0
