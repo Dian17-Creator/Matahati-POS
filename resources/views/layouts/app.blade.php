@@ -440,6 +440,15 @@
             padding: 20px;
         }
 
+        /* Mobile: tab header selebar teksnya (tidak saling tindih), sisanya digeser */
+        @media (max-width: 575.98px) {
+            .catalog-horizontal-nav .catalog-nav-tab {
+                flex: 1 0 auto;
+                padding-left: 14px;
+                padding-right: 14px;
+            }
+        }
+
         /* Bouncy Modal Animation */
         .modal.fade .modal-dialog {
             transform: scale(0.8);
@@ -1097,6 +1106,16 @@
                     localStorage.setItem('sidebar_collapsed', isCollapsed ? '1' : '0');
                 });
             }
+
+            // Geser baris tab agar tab yang aktif langsung terlihat di layar kecil
+            document.querySelectorAll('.catalog-horizontal-nav').forEach(function(nav) {
+                const activeTab = nav.querySelector('.catalog-nav-tab.active');
+                if (activeTab) {
+                    const navRect = nav.getBoundingClientRect();
+                    const tabRect = activeTab.getBoundingClientRect();
+                    nav.scrollLeft += (tabRect.left - navRect.left) - (navRect.width - tabRect.width) / 2;
+                }
+            });
 
             const sidebar = document.getElementById('sidebarMenu');
             if (sidebar) {
