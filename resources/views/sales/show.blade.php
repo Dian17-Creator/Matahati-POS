@@ -1,6 +1,8 @@
 @extends('layouts.app')
 
-@section('title', 'Penjualan / Detail Pesanan ' . $sale->cnotransaction)
+@section('title')
+Penjualan / Detail Pesanan<span class="d-none d-sm-inline"> {{ $sale->cnotransaction }}</span>
+@endsection
 
 @section('sub_header')
 <div class="catalog-headbar-tabs bg-white border-bottom">
@@ -122,8 +124,8 @@
 <div class="px-lg-3 px-1">
     <!-- Header Dokumen -->
     <div class="card olsera-panel-card mb-3">
-        <div class="card-body px-4 py-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
-            <div class="d-flex align-items-center gap-3">
+        <div class="card-body px-3 px-sm-4 py-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div class="d-flex flex-column flex-sm-row align-items-start align-items-sm-center gap-2 gap-sm-3 mw-100">
                 @if($isVoidOrCancel)
                     <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2 rounded-pill fw-semibold">
                         <i class="bi bi-x-circle me-1"></i> {{ $statusUpper }}
@@ -136,7 +138,7 @@
                 <div>
                     <div class="text-muted small">No. Pesanan</div>
                     <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <h5 class="fw-bold mb-0 text-dark">{{ $sale->cnotransaction }}</h5>
+                        <h5 class="fw-bold mb-0 text-dark text-break">{{ $sale->cnotransaction }}</h5>
                         <span class="badge {{ $trxCategory === 'OFFLINE' ? 'bg-secondary-subtle text-secondary' : 'bg-info-subtle text-info' }} border">
                             {{ $trxCategory }}
                         </span>
@@ -144,21 +146,20 @@
                             <span class="badge bg-warning text-dark">OLSERA</span>
                         @endif
                     </div>
-                    <div class="text-muted small mt-1">
-                        <i class="bi bi-shop me-1"></i>{{ $sale->outlet?->cname ?? '-' }}
-                        <span class="mx-2">&bull;</span>
-                        <i class="bi bi-calendar3 me-1"></i>{{ $sale->dtransaction ? \Carbon\Carbon::parse($sale->dtransaction)->format('d-M-Y H:i') : '-' }}
+                    <div class="d-flex flex-wrap column-gap-3 row-gap-1 text-muted small mt-1">
+                        <span class="text-nowrap"><i class="bi bi-shop me-1"></i>{{ $sale->outlet?->cname ?? '-' }}</span>
+                        <span class="text-nowrap"><i class="bi bi-calendar3 me-1"></i>{{ $sale->dtransaction ? \Carbon\Carbon::parse($sale->dtransaction)->format('d-M-Y H:i') : '-' }}</span>
                     </div>
                 </div>
             </div>
 
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2 flex-grow-1 flex-sm-grow-0">
                 @if(!empty($sale->cpdf_url))
-                    <a href="{{ $sale->cpdf_url }}" target="_blank" class="btn btn-outline-danger btn-sm px-3">
+                    <a href="{{ $sale->cpdf_url }}" target="_blank" class="btn btn-outline-danger btn-sm px-3 flex-fill flex-sm-grow-0">
                         <i class="bi bi-file-earmark-pdf me-1"></i> Lihat Invoice PDF
                     </a>
                 @endif
-                <a href="{{ $resolvedBackUrl }}" class="btn btn-light border btn-sm px-3">
+                <a href="{{ $resolvedBackUrl }}" class="btn btn-light border btn-sm px-3 flex-fill flex-sm-grow-0">
                     <i class="bi bi-arrow-left me-1"></i> Kembali
                 </a>
             </div>
