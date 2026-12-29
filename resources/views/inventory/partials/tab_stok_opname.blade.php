@@ -70,6 +70,10 @@
             </div>
         </div>
 
+        <a href="{{ route('inventory.export-excel', array_merge(request()->except(['page']), ['tab' => 'stok_opname'])) }}" class="btn btn-outline-success btn-sm px-3 shadow-sm fw-semibold">
+            <i class="bi bi-file-earmark-excel me-1"></i> Export Excel
+        </a>
+
         @if($canModifyData)
         <button type="button" class="btn btn-success btn-sm px-3 shadow-sm d-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#modalTambahOpname">
             <i class="bi bi-plus-lg"></i>

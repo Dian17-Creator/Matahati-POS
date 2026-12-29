@@ -77,6 +77,10 @@
                     <i class="bi bi-cloud-arrow-up me-1"></i> Import
                 </button> -->
 
+                <a href="{{ route('inventory.export-excel', array_merge(request()->except(['page']), ['tab' => 'stok_masuk'])) }}" class="btn btn-outline-success btn-sm px-3 shadow-sm fw-semibold">
+                    <i class="bi bi-file-earmark-excel me-1"></i> Export Excel
+                </a>
+
                 @if($canModifyData)
                 <!-- Tombol Import Excel -->
                 <button type="button" class="btn btn-outline-primary btn-sm px-3 shadow-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#importStockInExcelModal">
