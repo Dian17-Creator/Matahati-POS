@@ -121,6 +121,7 @@ Route::middleware(['auth', 'prevent.cashier.write', 'restrict.report.user'])->gr
     // Inventori Routes
     Route::prefix('inventory')->name('inventory.')->group(function () {
         Route::get('/', [InventoryController::class, 'index'])->name('index');
+        Route::get('/export-excel', [InventoryController::class, 'index'])->name('export-excel');
         Route::post('/stock-in/import-pdf', [InventoryController::class, 'importStockInPdf'])->name('stock-in.import-pdf');
         Route::post('/stock-in/import-excel', [InventoryController::class, 'importStockInExcel'])->name('stock-in.import-excel');
         Route::post('/stock-in', [InventoryController::class, 'storeStockIn'])->name('stock-in.store');

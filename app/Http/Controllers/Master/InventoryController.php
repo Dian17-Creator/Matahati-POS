@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Master;
 
+use App\Exports\InventoryDocumentExport;
 use App\Exports\StockMovementExport;
 use App\Exports\StockOpnameDetailExport;
 use App\Http\Controllers\Controller;
@@ -46,6 +47,9 @@ class InventoryController extends Controller
         if (!in_array($activeTab, $validTabs)) {
             $activeTab = 'stok_masuk';
         }
+
+        $isExport = $request->routeIs('inventory.export-excel');
+        abort_if($isExport && $activeTab === 'pergerakan_stok', 404);
 
         $selectedOutletId = $this->resolveOutletIdFromRequest($request, 'nid_outlet');
         $outlets = $this->getAvailableOutlets();
@@ -186,6 +190,10 @@ class InventoryController extends Controller
                 $sortDir === 'desc'
             )->values();
 
+            if ($isExport) {
+                return $this->downloadInventoryDocuments($activeTab, $stockInDocs, $startDate, $endDate);
+            }
+
             $currentPage = Paginator::resolveCurrentPage() ?: 1;
             $currentPageItems = $stockInDocs->slice(($currentPage - 1) * $perPage, $perPage)->values();
             $stockIns = new LengthAwarePaginator(
@@ -273,6 +281,10 @@ class InventoryController extends Controller
                 $sortDir === 'desc'
             )->values();
 
+            if ($isExport) {
+                return $this->downloadInventoryDocuments($activeTab, $stockOutDocs, $startDate, $endDate);
+            }
+
             $currentPage = Paginator::resolveCurrentPage() ?: 1;
             $currentPageItems = $stockOutDocs->slice(($currentPage - 1) * $perPage, $perPage)->values();
             $stockOuts = new LengthAwarePaginator(
@@ -317,6 +329,10 @@ class InventoryController extends Controller
             } else {
                 $productionQuery->orderBy($sortCol, $sortDir);
             }
+            if ($isExport) {
+                return $this->downloadInventoryDocuments($activeTab, $productionQuery->orderBy('nid', 'desc')->get(), $startDate, $endDate);
+            }
+
             $productions = $productionQuery->orderBy('nid', 'desc')
                 ->paginate($perPage)
                 ->withQueryString();
@@ -352,6 +368,10 @@ class InventoryController extends Controller
             } else {
                 $stockOpnameQuery->orderBy($sortCol, $sortDir);
             }
+            if ($isExport) {
+                return $this->downloadInventoryDocuments($activeTab, $stockOpnameQuery->orderBy('nid', 'desc')->get(), $startDate, $endDate);
+            }
+
             $stockOpnames = $stockOpnameQuery->orderBy('nid', 'desc')
                 ->paginate($perPage)
                 ->withQueryString();
@@ -449,6 +469,91 @@ class InventoryController extends Controller
             'modalIngredients',
             'modalRecipes'
         ));
+    }
+
+    /**
+     * Unduh daftar dokumen tab Inventori yang sedang dibuka (mengikuti filter & urutan halaman).
+     */
+    protected function downloadInventoryDocuments(string $tab, Collection $documents, string $startDate, string $endDate): \Symfony\Component\HttpFoundation\BinaryFileResponse
+    {
+        $formatDate = fn ($date): string => $date ? Carbon::parse($date)->format('d-M-Y') : '-';
+        $userName = fn ($user): string => $user?->cemail ?: ($user?->email ?: ($user?->cname ?: 'Admin'));
+        $status = fn (?string $value): string => match (strtoupper((string) $value)) {
+            '', 'POSTED' => 'Posted',
+            'DRAFT' => 'Draft',
+            'CANCELLED', 'VOID' => 'Cancelled',
+            default => (string) $value,
+        };
+
+        [$title, $headings, $toRow] = match ($tab) {
+            'stok_masuk' => [
+                'Stok Masuk',
+                ['No.', 'Tanggal', 'Outlet', 'Diterima Dari', 'Supplier', 'Jumlah Item', 'Total Qty', 'Total Nilai', 'Catatan', 'Status', 'Diterima Oleh'],
+                fn ($doc): array => [
+                    $doc->cno_stock_in,
+                    $formatDate($doc->dstock_in),
+                    $doc->outlet?->cname ?? '-',
+                    $doc->diterima_dari,
+                    $doc->supplier_name,
+                    (int) $doc->total_items,
+                    (float) $doc->ntotal_qty,
+                    (float) $doc->ntotal_cost,
+                    $doc->cnote ?: '-',
+                    $status($doc->cstatus),
+                    $doc->creceived_by,
+                ],
+            ],
+            'stok_keluar' => [
+                'Stok Keluar',
+                ['No.', 'Tanggal', 'Outlet Asal', 'Transfer Ke', 'Jumlah Item', 'Total Qty', 'Total Nilai', 'Catatan', 'Alasan', 'Status', 'Dibuat Oleh'],
+                fn ($doc): array => [
+                    $doc->cno_stock_out,
+                    $formatDate($doc->dstock_out),
+                    $doc->outlet?->cname ?? '-',
+                    $doc->transfer_ke,
+                    (int) $doc->total_items,
+                    abs((float) $doc->ntotal_qty),
+                    abs((float) $doc->ntotal_cost),
+                    $doc->cnote ?: '-',
+                    $doc->creason ?: '-',
+                    $status($doc->cstatus),
+                    $doc->dibuat_oleh,
+                ],
+            ],
+            'produksi_stok' => [
+                'Produksi Stok',
+                ['No.', 'Tanggal', 'Outlet', 'Jumlah Hasil Jadi', 'Jumlah Bahan', 'Catatan', 'Status', 'Dibuat Oleh'],
+                fn ($doc): array => [
+                    $doc->cno_production,
+                    $formatDate($doc->dproduction),
+                    $doc->outlet?->cname ?? '-',
+                    (int) $doc->products_count,
+                    (int) $doc->materials_count,
+                    $doc->cnote ?: '-',
+                    $status($doc->cstatus),
+                    $userName($doc->user),
+                ],
+            ],
+            'stok_opname' => [
+                'Stok Opname',
+                ['No.', 'Tanggal', 'Outlet', 'Jumlah Item', 'Catatan', 'Status', 'Diterima Oleh'],
+                fn ($doc): array => [
+                    $doc->cno_opname,
+                    $formatDate($doc->dopname),
+                    $doc->outlet?->cname ?? '-',
+                    (int) $doc->details_count,
+                    $doc->cnote ?: '-',
+                    $status($doc->cstatus),
+                    $userName($doc->user),
+                ],
+            ],
+        };
+
+        $filename = str_replace(' ', '_', $title)
+            .'_'.Carbon::parse($startDate)->format('Ymd')
+            .'_'.Carbon::parse($endDate)->format('Ymd').'.xlsx';
+
+        return Excel::download(new InventoryDocumentExport($title, $headings, $documents->map($toRow)->values()->all()), $filename);
     }
 
     /**
