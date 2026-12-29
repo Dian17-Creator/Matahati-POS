@@ -49,4 +49,45 @@ $currentCategory = $currentCategory ?? 'penjualan';
         background-color: transparent;
         border-bottom: 3px solid #0284c7;
     }
+    /* Mobile: filter turun baris, Grand Total jadi 2 kolom */
+    @media screen and (max-width: 767.98px) {
+        .report-filter-bar {
+            flex-wrap: wrap !important;
+            padding-left: 1rem !important;
+            padding-right: 1rem !important;
+        }
+
+        .report-filter-bar .filter-chip {
+            max-width: 100%;
+        }
+
+        .filter-dropdown-menu {
+            min-width: 0 !important;
+            width: max-content;
+            max-width: calc(100vw - 48px);
+        }
+
+        .olsera-panel-card > .card-header.d-flex {
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        .print-grand-total {
+            padding-left: 1rem !important;
+            padding-right: 1rem !important;
+        }
+
+        .print-grand-total > .row {
+            --bs-gutter-x: 0;
+            --bs-gutter-y: 0;
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .print-grand-total > .row > div {
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+    }
 </style>
