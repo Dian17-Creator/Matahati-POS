@@ -724,6 +724,32 @@
             }
         }
 
+        /* Mobile: judul card dan tombol lebih ringkas, turun baris bila tidak muat */
+        @media (max-width: 575.98px) {
+            .main-content .card-header.d-flex {
+                flex-wrap: wrap;
+                gap: 0.5rem;
+                padding-left: 1rem !important;
+                padding-right: 1rem !important;
+            }
+
+            .main-content .card-header h5 {
+                font-size: 0.95rem;
+            }
+
+            .main-content .card-header .btn {
+                padding: 6px 10px;
+                font-size: 0.75rem;
+                line-height: 1.3;
+                white-space: nowrap;
+            }
+
+            .main-content .filter-chip {
+                padding: 5px 11px;
+                font-size: 0.76rem;
+            }
+        }
+
         /* Olsera Panel Card & Table Outline Global Style */
         .olsera-panel-card {
             background: #ffffff;
