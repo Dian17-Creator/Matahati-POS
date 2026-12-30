@@ -232,6 +232,7 @@
 @endsection
 
 @section('content')
+@include('inventory.partials.detail_mobile_style')
 <div class="mb-4">
     <!-- Alert Notifikasi -->
     @if(session('success'))
@@ -306,8 +307,8 @@
     <!-- Banner Utama: Status & No Stok Keluar (Gaya Olsera) -->
     <div class="card detail-card shadow-sm mb-4 rounded-3">
         <div class="card-body p-4">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-                <div class="d-flex align-items-center gap-3">
+            <div class="doc-banner d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div class="doc-info d-flex align-items-center gap-3">
                     @if($stockOut->isPosted)
                     <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 fs-6 rounded-pill">
                         <i class="bi bi-check2-circle me-1"></i> Posted
@@ -331,7 +332,7 @@
                     </div>
                 </div>
 
-                <div class="d-flex flex-wrap align-items-center gap-2">
+                <div class="doc-actions d-flex flex-wrap align-items-center gap-2">
                     <a href="{{ route('inventory.index', ['tab' => 'stok_keluar']) }}" class="btn btn-outline-secondary btn-sm px-3 shadow-sm">
                         <i class="bi bi-arrow-left me-1"></i> Kembali
                     </a>
@@ -441,7 +442,7 @@
 
     <!-- Header Biru Tabel Produk (Persis Olsera Image 3 & 4) -->
     <div class="card detail-card shadow-sm rounded-3 overflow-hidden">
-        <div class="card-header bg-primary text-white py-3 px-4 border-0 d-flex justify-content-between align-items-center">
+        <div class="card-header doc-table-header bg-primary text-white py-3 px-4 border-0 d-flex justify-content-between align-items-center">
             <h6 class="fw-bold mb-0 text-white">
                 Item Barang Keluar (<span id="totalDetailItemCount">{{ $stockOut->details->count() }}</span>)
             </h6>
@@ -588,7 +589,7 @@
 
 @if($stockOut->dedited_at)
 <div class="card detail-card shadow-sm mb-4 rounded-3">
-    <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
+    <div class="card-header doc-table-header bg-white d-flex justify-content-between align-items-center py-3">
         <div class="d-flex align-items-center gap-2">
             <h6 class="mb-0 fw-bold"><i class="bi bi-clock-history me-1 text-warning"></i> Riwayat Revisi Transaksi</h6>
             <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Pernah Diedit</span>

@@ -277,6 +277,7 @@
 @endsection
 
 @section('content')
+@include('inventory.partials.detail_mobile_style')
 <div class="container-fluid px-0">
 
     {{-- Alert Messages --}}
@@ -314,9 +315,9 @@
 
     {{-- Header Card Dokumen Olsera Style --}}
     <div class="card prod-panel-card mb-3 p-3">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-            <div class="d-flex align-items-center gap-3">
-                <div class="p-3 rounded-3 bg-light border text-warning d-flex align-items-center justify-content-center" style="width: 50px; height: 50px;">
+        <div class="doc-banner d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div class="doc-info d-flex align-items-center gap-3">
+                <div class="p-3 rounded-3 bg-light border text-warning d-none d-md-flex align-items-center justify-content-center" style="width: 50px; height: 50px;">
                     <i class="bi bi-gear-wide-connected fs-4"></i>
                 </div>
                 <div>
@@ -334,7 +335,7 @@
                 </div>
             </div>
 
-            <div class="d-flex align-items-center gap-2">
+            <div class="doc-actions d-flex align-items-center gap-2">
                 {{-- Tombol Kembali ke Daftar --}}
                 <a href="{{ route('inventory.index', ['tab' => 'produksi_stok']) }}" class="btn btn-sm btn-outline-secondary px-3 d-flex align-items-center gap-1 shadow-xs">
                     <i class="bi bi-arrow-left"></i>
@@ -408,7 +409,7 @@
 
     {{-- Tabel Hasil Produksi & Bahan Baku --}}
     <div class="card prod-panel-card mb-3">
-        <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+        <div class="card-header doc-table-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
             <h6 class="fw-bold text-dark mb-0">Detail Stok Produksi</h6>
             @if($canModifyData && $production->isDraft())
             <button type="button" class="btn btn-sm btn-primary px-3 shadow-sm d-inline-flex align-items-center gap-1" onclick="showInlineProductRow()">
