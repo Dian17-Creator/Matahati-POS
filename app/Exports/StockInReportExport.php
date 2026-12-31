@@ -36,7 +36,7 @@ class StockInReportExport implements FromView, ShouldAutoSize, WithStyles, WithT
      */
     public function styles(Worksheet $sheet): array
     {
-        $sheet->setAutoFilter('A3:I3');
+        $sheet->setAutoFilter('A3:J3');
 
         return [
             1 => ['font' => ['bold' => true]],
