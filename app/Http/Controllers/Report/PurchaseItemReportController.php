@@ -160,6 +160,7 @@ class PurchaseItemReportController extends Controller
                 'h.nid as purchase_id',
                 'h.cno_purchase',
                 'h.dpurchase',
+                'h.dcreated',
                 'h.cstatus',
                 'd.nqty',
                 'd.csatuan',

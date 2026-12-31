@@ -42,8 +42,8 @@ class SalesItemExport implements FromView, ShouldAutoSize, WithStyles, WithTitle
 
     public function styles(Worksheet $sheet): array
     {
-        // Filter otomatis pada baris header (Baris ke-3, kolom A sampai L, atau M bila ada kolom Outlet)
-        $sheet->setAutoFilter($this->showOutlet ? 'A3:M3' : 'A3:L3');
+        // Filter otomatis pada baris header (Baris ke-3, kolom A sampai M, atau N bila ada kolom Outlet)
+        $sheet->setAutoFilter($this->showOutlet ? 'A3:N3' : 'A3:M3');
 
         return [
             1 => ['font' => ['bold' => true]],

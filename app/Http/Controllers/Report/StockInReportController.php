@@ -171,6 +171,7 @@ class StockInReportController extends Controller
                 'm.nid',
                 'm.cno_ref',
                 'm.dmutation',
+                'm.dcreated',
                 'm.nqty',
                 'm.ncost',
                 'm.nsubtotal',
