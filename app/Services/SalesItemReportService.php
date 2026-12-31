@@ -110,6 +110,8 @@ class SalesItemReportService
             ->leftJoin('mpos_user', "{$headerTable}.nid_user", '=', 'mpos_user.nid')
             ->leftJoin('muser', 'mpos_user.nid_user', '=', 'muser.nid')
             ->leftJoin('mpos_outlet', "{$headerTable}.nid_outlet", '=', 'mpos_outlet.nid')
+            ->leftJoin('mpos_payment', "{$headerTable}.nid_payment", '=', 'mpos_payment.nid')
+            ->leftJoin('mpos_payment as p_dual', "{$headerTable}.nid_payment_dual", '=', 'p_dual.nid')
             ->where(function ($q) use ($headerTable) {
                 $q->whereIn("{$headerTable}.cstatus", [
                     MposSalesH::STATUS_PAID,
@@ -188,6 +190,10 @@ class SalesItemReportService
             "{$headerTable}.cnotransaction",
             "{$headerTable}.dtransaction",
             "{$headerTable}.csource",
+            "{$headerTable}.cordertype",
+            'mpos_payment.cname as payment_name',
+            'p_dual.cname as payment_dual_name',
+            'mpos_product.nprice as basic_price',
             "{$headerTable}.nsubtotal as transaction_subtotal",
             "{$headerTable}.ndiscount as transaction_discount",
             "{$headerTable}.cstatus",

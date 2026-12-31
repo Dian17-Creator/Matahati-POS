@@ -619,6 +619,8 @@ class OfficeReportController extends Controller
             ->leftJoin('mpos_user', 'mpos_sales_h.nid_user', '=', 'mpos_user.nid')
             ->leftJoin('muser', 'mpos_user.nid_user', '=', 'muser.nid')
             ->leftJoin('mpos_outlet', 'mpos_sales_h.nid_outlet', '=', 'mpos_outlet.nid')
+            ->leftJoin('mpos_payment', 'mpos_sales_h.nid_payment', '=', 'mpos_payment.nid')
+            ->leftJoin('mpos_payment as p_dual', 'mpos_sales_h.nid_payment_dual', '=', 'p_dual.nid')
             ->where(function ($q) {
                 $q->whereIn('mpos_sales_h.cstatus', [
                     MposSalesH::STATUS_PAID,
@@ -651,6 +653,10 @@ class OfficeReportController extends Controller
             'mpos_sales_h.cnotransaction',
             'mpos_sales_h.nid as transaction_id',
             'mpos_sales_h.dtransaction',
+            'mpos_sales_h.cordertype',
+            'mpos_payment.cname as payment_name',
+            'p_dual.cname as payment_dual_name',
+            'mpos_product.nprice as basic_price',
             'mpos_sales_h.nsubtotal as transaction_subtotal',
             'mpos_sales_h.ndiscount as transaction_discount',
             'mpos_sales_d.nprice',
