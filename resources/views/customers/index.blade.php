@@ -75,6 +75,7 @@
                         <th class="py-3">Status</th>
                         <th class="py-3">Tipe</th>
                         <th class="py-3">No Member</th>
+                        <th class="py-3">Tanggal Member Dibuat</th>
                         <th class="py-3">Gender</th>
                         <th class="py-3">No HP</th>
                         <th class="py-3">Email</th>
@@ -137,6 +138,7 @@
                         </td>
                         <td>{{ $customer->type ? $customer->type->cname : '-' }}</td>
                         <td>{{ $customer->cmembership_no ?? '-' }}</td>
+                        <td class="text-nowrap">{{ $customer->dcreated?->format('d M Y H:i') ?? '-' }}</td>
                         <td>{{ $customer->cgender ?? '-' }}</td>
                         <td>{{ $customer->cphone ?? '-' }}</td>
                         <td>{{ $customer->cemail ?? '-' }}</td>
@@ -175,7 +177,7 @@
 
                     @empty
                     <tr>
-                        <td colspan="{{ $canModifyData ? 19 : 18 }}" class="text-center text-muted py-4">Tidak ada data pelanggan.</td>
+                        <td colspan="{{ $canModifyData ? 21 : 20 }}" class="text-center text-muted py-4">Tidak ada data pelanggan.</td>
                     </tr>
                     @endforelse
                 </tbody>

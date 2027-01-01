@@ -63,8 +63,8 @@
                         <h5 class="fw-bold mb-1 text-dark">{{ $isMember ? 'Email Data Member' : 'Email Laporan' }}</h5>
                         <p class="text-muted small mb-0">
                             @if($isMember)
-                                Excel data pelanggan yang memiliki kategori (tanpa pelanggan Umum) dikirim otomatis
-                                setiap tanggal 1 pukul 07:30.
+                                Rekap transaksi dan point member (pelanggan berkategori, tanpa pelanggan Umum) selama
+                                satu bulan sebelumnya dikirim otomatis setiap tanggal 1 pukul 07:30.
                             @else
                                 Laporan Penjualan Harian (ringkasan di badan email, serta Excel Rincian Penjualan dan Item Penjualan)
                                 dikirim otomatis setiap pukul 07:00 untuk transaksi hari sebelumnya.
@@ -157,7 +157,7 @@
                         </div>
 
                         <div class="d-flex align-items-center justify-content-between gap-3 py-3 border-top mt-4">
-                            <div class="text-dark">{{ $isMember ? 'Setiap awal bulan sistem akan otomatis mengirimkan data member' : 'Setiap pagi sistem akan otomatis mengirimkan laporan penjualan harian' }}</div>
+                            <div class="text-dark">{{ $isMember ? 'Setiap awal bulan sistem akan otomatis mengirimkan rekap transaksi member' : 'Setiap pagi sistem akan otomatis mengirimkan laporan penjualan harian' }}</div>
                             <div class="d-flex align-items-center gap-2 flex-shrink-0">
                                 <span class="small fw-semibold" id="label-bactive">{{ $isActive ? 'Ya' : 'Tidak' }}</span>
                                 <div class="form-check form-switch m-0">

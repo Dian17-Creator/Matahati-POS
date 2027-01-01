@@ -10,12 +10,12 @@ use Illuminate\Mail\Mailables\Envelope;
 class MemberReportMail extends Mailable
 {
     /**
-     * @param  array<string, int>  $categoryTotals  Jumlah member per kategori.
+     * @param  array{members: int, transactions: int, total: float, point: float}  $totals
      */
     public function __construct(
         public string $title,
-        public string $dateLabel,
-        public array $categoryTotals,
+        public string $periodLabel,
+        public array $totals,
         public string $fileName,
         private string $binary,
     ) {
@@ -23,7 +23,7 @@ class MemberReportMail extends Mailable
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: "{$this->title} - Data Member - {$this->dateLabel}");
+        return new Envelope(subject: "{$this->title} - Transaksi Member - {$this->periodLabel}");
     }
 
     public function content(): Content
