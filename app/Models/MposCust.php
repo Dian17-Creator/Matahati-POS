@@ -151,6 +151,18 @@ class MposCust extends Model
     }
 
     /**
+     * Relasi dan agregat yang dipakai CustomersExport.
+     */
+    public function scopeWithExportData(Builder $query): Builder
+    {
+        return $query->with(['type', 'outlet'])
+            ->withMax('sales', 'dtransaction')
+            ->withCount(['sales' => function (Builder $sales): void {
+                $sales->whereNotIn('cstatus', ['CANCELLED', 'DRAFT', 'VOID', 'REFUND']);
+            }]);
+    }
+
+    /**
      * Customer yang terlihat di outlet tertentu: outlet asalnya cocok, atau salah satu bisnisnya
      * (tabel pivot mpos_customer_business) memiliki outlet tersebut.
      *

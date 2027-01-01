@@ -429,11 +429,7 @@ class CustomerController extends Controller
         $allowedOutletIds = $this->getUserAllowedOutletIds();
         $uniqueCustomerIds = $this->resolveUniqueCustomerIds($request, $selectedOutletId, $allowedOutletIds);
 
-        $customers = MposCust::with(['type', 'outlet'])
-            ->withMax('sales', 'dtransaction')
-            ->withCount(['sales' => function ($q) {
-                $q->whereNotIn('cstatus', ['CANCELLED', 'DRAFT', 'VOID', 'REFUND']);
-            }])
+        $customers = MposCust::withExportData()
             ->whereIn('nid', $uniqueCustomerIds)
             ->orderBy('cname')
             ->get();

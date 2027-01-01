@@ -20,8 +20,12 @@ class PosReportEmailController extends Controller
         $selectedOutlet = $selectedOutletId > 0 ? MposOutlet::with('department')->find($selectedOutletId) : null;
         $departmentId = (int) ($selectedOutlet?->nid_dept ?? 0);
 
-        $departmentSetting = $departmentId > 0 ? MposReportEmailSetting::getForDepartment($departmentId) : null;
-        $outletSetting = $selectedOutletId > 0 ? MposReportEmailSetting::getForOutlet($selectedOutletId) : null;
+        $type = strtoupper((string) old('ctype', $request->query('tab', ''))) === MposReportEmailSetting::TYPE_MEMBER
+            ? MposReportEmailSetting::TYPE_MEMBER
+            : MposReportEmailSetting::TYPE_SALES;
+
+        $departmentSetting = $departmentId > 0 ? MposReportEmailSetting::getForDepartment($departmentId, $type) : null;
+        $outletSetting = $selectedOutletId > 0 ? MposReportEmailSetting::getForOutlet($selectedOutletId, $type) : null;
 
         // Pengaturan per outlet dan per departemen berdiri sendiri; scope menentukan mana yang sedang diedit.
         $requestedScope = strtoupper((string) old('cscope', $request->query('scope', '')));
@@ -44,6 +48,7 @@ class PosReportEmailController extends Controller
             'selectedOutletId',
             'selectedOutlet',
             'setting',
+            'type',
             'scope',
             'departmentOutlets',
             'recipients'
@@ -54,6 +59,7 @@ class PosReportEmailController extends Controller
     {
         $validated = $request->validate([
             'nid_outlet' => 'required|integer|exists:mpos_outlet,nid',
+            'ctype' => ['required', Rule::in([MposReportEmailSetting::TYPE_SALES, MposReportEmailSetting::TYPE_MEMBER])],
             'cscope' => ['required', Rule::in([MposReportEmailSetting::SCOPE_OUTLET, MposReportEmailSetting::SCOPE_DEPARTMENT])],
             'emails_submitted' => 'nullable',
             'emails' => 'nullable|array',
@@ -64,6 +70,7 @@ class PosReportEmailController extends Controller
 
         $outlet = MposOutlet::findOrFail((int) $validated['nid_outlet']);
         $scope = $validated['cscope'];
+        $type = $validated['ctype'];
 
         if ($scope === MposReportEmailSetting::SCOPE_DEPARTMENT && empty($outlet->nid_dept)) {
             return back()
@@ -98,10 +105,10 @@ class PosReportEmailController extends Controller
             'bactive' => $isActive,
         ];
 
-        DB::transaction(function () use ($scope, $outlet, $values): void {
+        DB::transaction(function () use ($type, $scope, $outlet, $values): void {
             if ($scope === MposReportEmailSetting::SCOPE_DEPARTMENT) {
                 MposReportEmailSetting::updateOrCreate(
-                    ['cscope' => MposReportEmailSetting::SCOPE_DEPARTMENT, 'nid_dept' => (int) $outlet->nid_dept],
+                    ['ctype' => $type, 'cscope' => MposReportEmailSetting::SCOPE_DEPARTMENT, 'nid_dept' => (int) $outlet->nid_dept],
                     $values + ['nid_outlet' => null]
                 );
 
@@ -109,13 +116,15 @@ class PosReportEmailController extends Controller
             }
 
             MposReportEmailSetting::updateOrCreate(
-                ['cscope' => MposReportEmailSetting::SCOPE_OUTLET, 'nid_outlet' => (int) $outlet->nid],
+                ['ctype' => $type, 'cscope' => MposReportEmailSetting::SCOPE_OUTLET, 'nid_outlet' => (int) $outlet->nid],
                 $values + ['nid_dept' => null]
             );
         });
 
         return redirect()
-            ->route('settings.pos.report-email', ['scope' => strtolower($scope)])
-            ->with('success', 'Pengaturan Email Laporan berhasil disimpan.');
+            ->route('settings.pos.report-email', ['tab' => strtolower($type), 'scope' => strtolower($scope)])
+            ->with('success', $type === MposReportEmailSetting::TYPE_MEMBER
+                ? 'Pengaturan Email Data Member berhasil disimpan.'
+                : 'Pengaturan Email Laporan berhasil disimpan.');
     }
 }
