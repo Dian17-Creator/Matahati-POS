@@ -12,3 +12,8 @@ Artisan::command('inspire', function () {
 Schedule::command('sales-report:send')
     ->dailyAt('07:00')
     ->withoutOverlapping();
+
+// Data member (pelanggan berkategori) via email setiap tanggal 1 jam 07:30
+Schedule::command('member-report:send')
+    ->monthlyOn(1, '07:30')
+    ->withoutOverlapping();

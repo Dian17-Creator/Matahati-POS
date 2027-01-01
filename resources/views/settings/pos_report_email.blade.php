@@ -34,6 +34,7 @@
         $hasDepartment = !empty($selectedOutlet?->nid_dept);
         $isDepartmentScope = $scope === \App\Models\MposReportEmailSetting::SCOPE_DEPARTMENT;
         $isActive = (bool) old('bactive', $setting?->bactive ?? false);
+        $isMember = $type === \App\Models\MposReportEmailSetting::TYPE_MEMBER;
     @endphp
     <div class="row g-3">
         <div class="col-lg-3 col-xl-2">
@@ -43,11 +44,31 @@
         <div class="col-lg-9 col-xl-10">
             <div class="card olsera-panel-card">
                 <div class="card-body p-4">
+                    <ul class="nav nav-tabs report-email-tabs mb-4">
+                        @foreach([
+                            \App\Models\MposReportEmailSetting::TYPE_SALES => ['Email Laporan', 'bi-file-earmark-bar-graph'],
+                            \App\Models\MposReportEmailSetting::TYPE_MEMBER => ['Email Data Member', 'bi-people'],
+                        ] as $tabType => [$tabLabel, $tabIcon])
+                        <li class="nav-item">
+                            <a class="nav-link {{ $type === $tabType ? 'active' : '' }}" data-report-tab
+                                @if($type === $tabType) aria-current="page" @endif
+                                href="{{ route('settings.pos.report-email', ['tab' => strtolower($tabType)]) }}">
+                                <i class="bi {{ $tabIcon }} me-1"></i>{{ $tabLabel }}
+                            </a>
+                        </li>
+                        @endforeach
+                    </ul>
+
                     <div class="mb-4">
-                        <h5 class="fw-bold mb-1 text-dark">Email Laporan</h5>
+                        <h5 class="fw-bold mb-1 text-dark">{{ $isMember ? 'Email Data Member' : 'Email Laporan' }}</h5>
                         <p class="text-muted small mb-0">
-                            Laporan Penjualan Harian (ringkasan di badan email, serta Excel Rincian Penjualan dan Item Penjualan)
-                            dikirim otomatis setiap pukul 07:00 untuk transaksi hari sebelumnya.
+                            @if($isMember)
+                                Excel data pelanggan yang memiliki kategori (tanpa pelanggan Umum) dikirim otomatis
+                                setiap tanggal 1 pukul 07:30.
+                            @else
+                                Laporan Penjualan Harian (ringkasan di badan email, serta Excel Rincian Penjualan dan Item Penjualan)
+                                dikirim otomatis setiap pukul 07:00 untuk transaksi hari sebelumnya.
+                            @endif
                         </p>
                     </div>
 
@@ -56,6 +77,7 @@
                         @method('PUT')
                         <input type="hidden" name="nid_outlet" value="{{ $selectedOutletId }}">
                         <input type="hidden" name="emails_submitted" value="1">
+                        <input type="hidden" name="ctype" value="{{ $type }}">
 
                         {{-- Mode pengiriman --}}
                         <div class="mb-4">
@@ -131,11 +153,11 @@
                             @error('new_emails')
                             <div class="invalid-feedback">{{ $message }}</div>
                             @enderror
-                            <div class="form-text">Tuliskan email penerima "Laporan Penjualan Harian". Multi akun pisahkan dengan koma.</div>
+                            <div class="form-text">Tuliskan email penerima "{{ $isMember ? 'Data Member' : 'Laporan Penjualan Harian' }}". Multi akun pisahkan dengan koma.</div>
                         </div>
 
                         <div class="d-flex align-items-center justify-content-between gap-3 py-3 border-top mt-4">
-                            <div class="text-dark">Setiap pagi sistem akan otomatis mengirimkan laporan penjualan harian</div>
+                            <div class="text-dark">{{ $isMember ? 'Setiap awal bulan sistem akan otomatis mengirimkan data member' : 'Setiap pagi sistem akan otomatis mengirimkan laporan penjualan harian' }}</div>
                             <div class="d-flex align-items-center gap-2 flex-shrink-0">
                                 <span class="small fw-semibold" id="label-bactive">{{ $isActive ? 'Ya' : 'Tidak' }}</span>
                                 <div class="form-check form-switch m-0">
@@ -160,6 +182,16 @@
 </div>
 
 <style>
+    .report-email-tabs .nav-link {
+        color: #64748b;
+        font-weight: 600;
+    }
+
+    .report-email-tabs .nav-link.active {
+        color: #b63352;
+        border-bottom: 2px solid #b63352;
+    }
+
     #bactive:checked {
         background-color: #2563eb;
         border-color: #2563eb;
@@ -216,20 +248,30 @@ document.addEventListener('DOMContentLoaded', function () {
         label.textContent = this.checked ? 'Ya' : 'Tidak';
     });
 
+    function hasUnsavedChanges() {
+        return !unsavedHint.classList.contains('d-none')
+            || document.getElementById('new_emails').value.trim() !== '';
+    }
+
+    document.querySelectorAll('[data-report-tab]:not(.active)').forEach(function (tab) {
+        tab.addEventListener('click', function (event) {
+            if (hasUnsavedChanges() && !confirm('Perubahan yang belum disimpan akan hilang. Lanjutkan berpindah tab?')) {
+                event.preventDefault();
+            }
+        });
+    });
+
     // Penerima Per Outlet dan Per Departemen disimpan terpisah, jadi berpindah mode memuat data mode tujuan.
     const currentScope = '{{ $scope }}';
     const reportEmailUrl = '{{ route('settings.pos.report-email') }}';
     document.querySelectorAll('input[name="cscope"]').forEach(function (radio) {
         radio.addEventListener('change', function () {
-            const hasUnsavedChanges = !unsavedHint.classList.contains('d-none')
-                || document.getElementById('new_emails').value.trim() !== '';
-
-            if (hasUnsavedChanges && !confirm('Perubahan yang belum disimpan akan hilang. Lanjutkan berpindah mode?')) {
+            if (hasUnsavedChanges() && !confirm('Perubahan yang belum disimpan akan hilang. Lanjutkan berpindah mode?')) {
                 document.querySelector('input[name="cscope"][value="' + currentScope + '"]').checked = true;
                 return;
             }
 
-            window.location.href = reportEmailUrl + '?scope=' + encodeURIComponent(this.value.toLowerCase());
+            window.location.href = reportEmailUrl + '?tab={{ strtolower($type) }}&scope=' + encodeURIComponent(this.value.toLowerCase());
         });
     });
 });
