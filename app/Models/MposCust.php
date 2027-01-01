@@ -45,6 +45,7 @@ class MposCust extends Model
             'dbirth' => 'date:Y-m-d',
             'factive' => 'boolean',
             'dlast_transaction' => 'datetime',
+            'dcreated' => 'datetime:Y-m-d H:i:s',
         ];
     }
 
@@ -148,18 +149,6 @@ class MposCust extends Model
     public function outlet()
     {
         return $this->belongsTo(MposOutlet::class, 'nid_outlet', 'nid');
-    }
-
-    /**
-     * Relasi dan agregat yang dipakai CustomersExport.
-     */
-    public function scopeWithExportData(Builder $query): Builder
-    {
-        return $query->with(['type', 'outlet'])
-            ->withMax('sales', 'dtransaction')
-            ->withCount(['sales' => function (Builder $sales): void {
-                $sales->whereNotIn('cstatus', ['CANCELLED', 'DRAFT', 'VOID', 'REFUND']);
-            }]);
     }
 
     /**

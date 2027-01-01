@@ -31,6 +31,7 @@ class CustomerApiTest extends TestCase
             $table->string('cphone')->nullable();
             $table->date('dbirth')->nullable();
             $table->boolean('factive')->default(true);
+            $table->dateTime('dcreated')->nullable()->useCurrent();
         });
     }
 
@@ -43,6 +44,13 @@ class CustomerApiTest extends TestCase
         ])->assertCreated();
 
         $this->assertDatabaseHas('mpos_cust', ['cname' => 'Budi', 'dbirth' => null]);
+    }
+
+    public function test_new_customer_response_includes_created_date(): void
+    {
+        $response = $this->postJson('/api/customers', ['cname' => 'Budi'])->assertCreated();
+
+        $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', (string) $response->json('data.dcreated'));
     }
 
     public function test_birth_date_is_stored_in_database_format(): void

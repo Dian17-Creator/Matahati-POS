@@ -212,6 +212,7 @@ class SalesDetailReportService
         return $query->select(
             "{$headerTable}.nid",
             "{$headerTable}.cnotransaction",
+            "{$headerTable}.nid_customer",
             "{$headerTable}.dtransaction",
             "{$headerTable}.nsubtotal",
             "{$headerTable}.ndiscount",

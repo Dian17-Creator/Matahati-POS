@@ -69,6 +69,7 @@ class CustomersExport extends DefaultValueBinder implements
             'Catatan',
             'Transaksi Terakhir',
             'Total Transaksi',
+            'Tanggal Member Dibuat',
         ];
     }
 
@@ -99,6 +100,7 @@ class CustomersExport extends DefaultValueBinder implements
             $customer->cnotes ?? '-',
             $lastTrx ? Carbon::parse($lastTrx)->format('d M Y H:i') : '-',
             (int) ($customer->sales_count ?? 0),
+            $customer->dcreated ? Carbon::parse($customer->dcreated)->format('d M Y H:i') : '-',
         ];
     }
 
@@ -127,7 +129,7 @@ class CustomersExport extends DefaultValueBinder implements
 
     public function styles(Worksheet $sheet): array
     {
-        $sheet->setAutoFilter('A1:R1');
+        $sheet->setAutoFilter('A1:S1');
 
         return [
             1 => [
@@ -173,9 +175,10 @@ class CustomersExport extends DefaultValueBinder implements
                     'P' => 22, // Catatan
                     'Q' => 22, // Transaksi Terakhir
                     'R' => 18, // Total Transaksi
+                    'S' => 26, // Tanggal Member Dibuat
                 ];
 
-                foreach (range('A', 'R') as $col) {
+                foreach (range('A', 'S') as $col) {
                     $dimension = $sheet->getColumnDimension($col);
                     $calculatedWidth = $dimension->getWidth();
                     $minWidth = $minWidths[$col] ?? 14;
@@ -192,7 +195,7 @@ class CustomersExport extends DefaultValueBinder implements
                     $sheet->getStyle("F2:F{$highestRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
                     $sheet->getStyle("I2:I{$highestRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
                     $sheet->getStyle("Q2:Q{$highestRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-                    $sheet->getStyle("R2:R{$highestRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                    $sheet->getStyle("R2:S{$highestRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
                 }
             },
         ];

@@ -135,7 +135,8 @@ class CustomerController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Customer berhasil ditambahkan',
-            'data' => $customer->load('type')
+            // refresh() mengambil nilai bawaan database, termasuk dcreated.
+            'data' => $customer->refresh()->load('type')
         ], 201);
     }
 
@@ -429,7 +430,11 @@ class CustomerController extends Controller
         $allowedOutletIds = $this->getUserAllowedOutletIds();
         $uniqueCustomerIds = $this->resolveUniqueCustomerIds($request, $selectedOutletId, $allowedOutletIds);
 
-        $customers = MposCust::withExportData()
+        $customers = MposCust::with(['type', 'outlet'])
+            ->withMax('sales', 'dtransaction')
+            ->withCount(['sales' => function ($q) {
+                $q->whereNotIn('cstatus', ['CANCELLED', 'DRAFT', 'VOID', 'REFUND']);
+            }])
             ->whereIn('nid', $uniqueCustomerIds)
             ->orderBy('cname')
             ->get();
