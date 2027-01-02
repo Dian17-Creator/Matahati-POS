@@ -115,27 +115,6 @@ class MemberEmailReportService
             ->values();
     }
 
-    /**
-     * Rekap per member. Nomor HP yang sama dianggap member yang sama.
-     *
-     * @param  Collection<int, array<string, mixed>>  $transactions
-     * @return Collection<int, array{member_name: string, category: string, count: int, total: float, point: float}>
-     */
-    private function summarize(Collection $transactions): Collection
-    {
-        return $transactions
-            ->groupBy('member_key')
-            ->map(fn (Collection $items): array => [
-                'member_name' => $items->first()['member_name'],
-                'category' => $items->first()['category'],
-                'count' => $items->count(),
-                'total' => (float) $items->sum('total'),
-                'point' => (float) $items->sum('point'),
-            ])
-            ->sortBy('member_name')
-            ->values();
-    }
-
     private function isValidSale(object $sale): bool
     {
         if (in_array($sale->display_status, [MposSalesH::STATUS_PAID, MposSalesH::STATUS_COMPLETED], true)) {
@@ -181,7 +160,6 @@ class MemberEmailReportService
     private function sendUnit(array $unit, Carbon $month, Collection $transactions): void
     {
         $title = $unit['title'];
-        $members = $this->summarize($transactions);
         $periodLabel = $month->copy()->locale('id')->translatedFormat('F Y');
         $slug = str($title)->slug('_');
 
@@ -189,14 +167,15 @@ class MemberEmailReportService
             $title,
             $periodLabel,
             [
-                'members' => $members->count(),
+                // Nomor HP yang sama dihitung sebagai satu member.
+                'members' => $transactions->unique('member_key')->count(),
                 'transactions' => $transactions->count(),
                 'total' => (float) $transactions->sum('total'),
                 'point' => (float) $transactions->sum('point'),
             ],
             "transaksi_member_{$slug}_{$month->format('m-Y')}.xlsx",
             Excel::raw(
-                new MemberTransactionExport($members, $transactions, $unit['outlets']->count() > 1),
+                new MemberTransactionExport($transactions,$unit['outlets']->count() > 1),
                 ExcelType::XLSX
             ),
         ));

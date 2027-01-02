@@ -19,7 +19,7 @@
             <td style="padding: 24px 28px;">
                 <p style="font-size: 14px; line-height: 1.5; margin: 0 0 16px 0;">
                     Berikut rekap transaksi member <strong>{{ $title }}</strong> periode {{ $periodLabel }}.
-                    Rekap per member dan rincian tiap transaksi tersedia pada file Excel terlampir.
+                    Rincian tiap transaksi tersedia pada file Excel terlampir.
                 </p>
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size: 14px;">
                     @foreach ([
