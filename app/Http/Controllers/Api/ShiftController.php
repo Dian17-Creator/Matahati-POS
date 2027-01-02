@@ -687,6 +687,30 @@ class ShiftController extends Controller
     }
 
     /**
+     * Baris VOID/REFUND (reversal) tidak menyimpan data dual payment, jadi porsinya mengikuti transaksi induk.
+     * Query pemakainya harus sudah melewati joinParentTransaction().
+     */
+    protected function paymentShareSql(string $alias, bool $second = false): string
+    {
+        $method = $second ? 'secondShareSql' : 'firstShareSql';
+
+        return "(CASE WHEN {$alias}.nid_parent_transaction IS NULL THEN ".DualPaymentSplit::$method($alias)
+            .' ELSE '.DualPaymentSplit::$method('parent').' END)';
+    }
+
+    protected function splitPaymentSql(string $alias): string
+    {
+        return "(({$alias}.nid_parent_transaction IS NULL AND ".DualPaymentSplit::splitConditionSql($alias).')'
+            ." OR ({$alias}.nid_parent_transaction IS NOT NULL AND ".DualPaymentSplit::splitConditionSql('parent').'))';
+    }
+
+    protected function joinParentTransaction(string $table, string $alias): \Illuminate\Database\Query\Builder
+    {
+        return DB::table("{$table} as {$alias}")
+            ->leftJoin("{$table} as parent", "{$alias}.nid_parent_transaction", '=', 'parent.nid');
+    }
+
+    /**
      * Baris rekap per metode bayar untuk satu tabel header.
      * Transaksi dual payment dipecah: metode 1 = ndp_amount, metode 2 = sisanya (porsi proporsional).
      *
@@ -694,8 +718,6 @@ class ShiftController extends Controller
      */
     protected function buildPaymentBreakdownRowsQuery(string $table, string $alias, int $shiftId, array $validStatuses): \Illuminate\Database\Query\Builder
     {
-        $firstShare = DualPaymentSplit::firstShareSql($alias);
-        $isSplit = DualPaymentSplit::splitConditionSql($alias);
 
         $amountColumns = function (string $share) use ($alias): array {
             return [
@@ -705,23 +727,23 @@ class ShiftController extends Controller
             ];
         };
 
-        $firstMethod = DB::table("{$table} as {$alias}")
+        $firstMethod = $this->joinParentTransaction($table, $alias)
             ->leftJoin('mpos_payment as p', "{$alias}.nid_payment", '=', 'p.nid')
             ->where("{$alias}.nid_shift", $shiftId)
             ->whereIn("{$alias}.cstatus", $validStatuses)
             ->select(array_merge(
                 [DB::raw("COALESCE(p.cname, 'Lainnya') as payment_name")],
-                $amountColumns($firstShare)
+                $amountColumns($this->paymentShareSql($alias))
             ));
 
-        $secondMethod = DB::table("{$table} as {$alias}")
-            ->join('mpos_payment as p', "{$alias}.nid_payment_dual", '=', 'p.nid')
+        $secondMethod = $this->joinParentTransaction($table, $alias)
+            ->join('mpos_payment as p', DB::raw("COALESCE(parent.nid_payment_dual, {$alias}.nid_payment_dual)"), '=', 'p.nid')
             ->where("{$alias}.nid_shift", $shiftId)
             ->whereIn("{$alias}.cstatus", $validStatuses)
-            ->whereRaw($isSplit)
+            ->whereRaw($this->splitPaymentSql($alias))
             ->select(array_merge(
                 [DB::raw('p.cname as payment_name')],
-                $amountColumns(DualPaymentSplit::secondShareSql($alias))
+                $amountColumns($this->paymentShareSql($alias, true))
             ));
 
         return $firstMethod->unionAll($secondMethod);
@@ -768,15 +790,15 @@ class ShiftController extends Controller
         $table = (new $modelClass)->getTable();
         $isCash1 = "LOWER(COALESCE(p1.cname, '')) LIKE '%cash%'";
         $isCash2 = "LOWER(COALESCE(p2.cname, '')) LIKE '%cash%'";
-        $split = DualPaymentSplit::splitConditionSql('h');
-        $first = DualPaymentSplit::firstShareSql('h');
-        $second = DualPaymentSplit::secondShareSql('h');
+        $split = $this->splitPaymentSql('h');
+        $first = $this->paymentShareSql('h');
+        $second = $this->paymentShareSql('h', true);
 
         $cashShare = "CASE WHEN {$split} THEN (CASE WHEN {$isCash1} THEN {$first} ELSE 0 END + CASE WHEN {$isCash2} THEN {$second} ELSE 0 END) ELSE (CASE WHEN {$isCash1} THEN 1 ELSE 0 END) END";
 
-        $query = DB::table("{$table} as h")
+        $query = $this->joinParentTransaction($table, 'h')
             ->leftJoin('mpos_payment as p1', 'h.nid_payment', '=', 'p1.nid')
-            ->leftJoin('mpos_payment as p2', 'h.nid_payment_dual', '=', 'p2.nid')
+            ->leftJoin('mpos_payment as p2', DB::raw('COALESCE(parent.nid_payment_dual, h.nid_payment_dual)'), '=', 'p2.nid')
             ->where('h.nid_shift', $shiftId)
             ->whereIn('h.cstatus', $statuses);
 
