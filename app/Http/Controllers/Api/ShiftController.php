@@ -300,29 +300,12 @@ class ShiftController extends Controller
                 ], 422);
             }
 
-            $category = \App\Models\MposOutlet::resolveTransactionTypeForOutlet((int) $shift->nid_outlet)
-            ?? ($request->input('ctransaction_category') ?? $request->input('category'));
-
-            $totalSales = $this->calculateShiftTotalSales($shift->nid, $category);
-            $cashSales = $this->calculateShiftCashSales($shift->nid, $category);
-            $cashRefund = $this->calculateShiftCashRefund($shift->nid, $category);
-            $cashCancellation = $this->calculateShiftCashCancellation($shift->nid, $category);
-
-            $expectedCash = $shift->nopening_cash + $cashSales - $cashRefund - $cashCancellation + $shift->ncash_in - $shift->ncash_out;
-            $actualCash = (float) $validated['nactual_cash'];
-            $difference = $actualCash - $expectedCash;
-
-            $shift->update([
-                'nsales_cash' => $totalSales,
-                'nrefund_cash' => $cashRefund,
-                'ncancellation_cash' => $cashCancellation,
-                'nexpected_cash' => $expectedCash,
-                'nactual_cash' => $actualCash,
-                'ndifference' => $difference,
-                'nid_closed_by' => $mposUser->nid,
-                'dclosed_at' => now(),
-                'cstatus' => 'CLOSED',
-            ]);
+            $category = $this->finalizeShift(
+                $shift,
+                (float) $validated['nactual_cash'],
+                $mposUser->nid,
+                $request->input('ctransaction_category') ?? $request->input('category')
+            );
 
             DB::commit();
 
@@ -342,6 +325,64 @@ class ShiftController extends Controller
                 'message' => 'Terjadi kesalahan saat menutup shift.',
             ], 500);
         }
+    }
+
+    /**
+     * Tutup paksa semua shift OPEN (dipakai penjadwal harian). Kas fisik, selisih, dan
+     * penutup dibiarkan kosong karena tidak ada yang menghitung uang.
+     *
+     * @return int jumlah shift yang ditutup
+     */
+    public function closeAllOpenShifts(): int
+    {
+        $closed = 0;
+
+        foreach (MposShift::where('cstatus', 'OPEN')->pluck('nid') as $shiftId) {
+            try {
+                DB::transaction(function () use ($shiftId, &$closed) {
+                    // Dikunci ulang: kasir bisa saja menutupnya tepat saat ini.
+                    $shift = MposShift::where('nid', $shiftId)->where('cstatus', 'OPEN')->lockForUpdate()->first();
+                    if ($shift) {
+                        $this->finalizeShift($shift, null, null);
+                        $closed++;
+                    }
+                });
+            } catch (\Throwable $e) {
+                Log::error("Gagal menutup otomatis shift {$shiftId}: " . $e->getMessage(), ['exception' => $e]);
+            }
+        }
+
+        return $closed;
+    }
+
+    /**
+     * Hitung rekap lalu tandai shift CLOSED. Mengembalikan kategori transaksi yang dipakai.
+     */
+    protected function finalizeShift(MposShift $shift, ?float $actualCash, ?int $closedBy, ?string $fallbackCategory = null): ?string
+    {
+        $category = \App\Models\MposOutlet::resolveTransactionTypeForOutlet((int) $shift->nid_outlet)
+            ?? $fallbackCategory;
+
+        $totalSales = $this->calculateShiftTotalSales($shift->nid, $category);
+        $cashSales = $this->calculateShiftCashSales($shift->nid, $category);
+        $cashRefund = $this->calculateShiftCashRefund($shift->nid, $category);
+        $cashCancellation = $this->calculateShiftCashCancellation($shift->nid, $category);
+
+        $expectedCash = $shift->nopening_cash + $cashSales - $cashRefund - $cashCancellation + $shift->ncash_in - $shift->ncash_out;
+
+        $shift->update([
+            'nsales_cash' => $totalSales,
+            'nrefund_cash' => $cashRefund,
+            'ncancellation_cash' => $cashCancellation,
+            'nexpected_cash' => $expectedCash,
+            'nactual_cash' => $actualCash,
+            'ndifference' => $actualCash === null ? null : $actualCash - $expectedCash,
+            'nid_closed_by' => $closedBy,
+            'dclosed_at' => now(),
+            'cstatus' => 'CLOSED',
+        ]);
+
+        return $category;
     }
 
     public function history(Request $request)
