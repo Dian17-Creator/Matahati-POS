@@ -243,6 +243,7 @@ class ShiftController extends Controller
 
         $shift = MposShift::where('nid_user', $mposUser->nid)
             ->where('cstatus', 'OPEN')
+            ->when($request->filled('nid_outlet'), fn ($q) => $q->where('nid_outlet', $request->input('nid_outlet')))
             ->first();
 
         if (! $shift) {
@@ -286,6 +287,7 @@ class ShiftController extends Controller
         try {
             $shift = MposShift::where('nid_user', $mposUser->nid)
                 ->where('cstatus', 'OPEN')
+                ->when($request->filled('nid_outlet'), fn ($q) => $q->where('nid_outlet', $request->input('nid_outlet')))
                 ->lockForUpdate()
                 ->first();
 
