@@ -22,6 +22,7 @@ class OlseraSalesImport implements ToCollection, WithHeadingRow
     protected int $outletId;
     protected ?int $importingUserId;
     protected bool $isDryRun;
+    protected bool $replaceExisting;
 
     /** @var array<int, int> */
     protected array $businessIds = [];
@@ -41,15 +42,17 @@ class OlseraSalesImport implements ToCollection, WithHeadingRow
         'invalid_rows' => 0,
         'invalid_net_amount' => 0.0,
         'saved_count' => 0,
+        'updated_count' => 0, // Transaksi lama yang ditimpa data import baru
         'new_customer_count' => 0,
         'linked_order_count' => 0, // Transaksi lama yang baru ditautkan ke member
         'issues' => [], // ['row' => int, 'order_no' => string, 'type' => 'DUPLICATE'|'CONFLICT'|'INVALID', 'message' => string]
         'valid_records' => [], // Records ready for insertion
     ];
 
-    public function __construct(int $outletId, ?int $importingUserId = null, bool $isDryRun = true)
+    public function __construct(int $outletId, ?int $importingUserId = null, bool $isDryRun = true, bool $replaceExisting = false)
     {
         $this->outletId = $outletId;
+        $this->replaceExisting = $replaceExisting;
 
         // Pastikan importingUserId selalu valid terhadap foreign key fk_mpos_sales_h_user (mpos_user.nid)
         $validMposUser = null;
@@ -215,6 +218,39 @@ class OlseraSalesImport implements ToCollection, WithHeadingRow
             ]));
             $nidPayment = $this->resolvePaymentNid($rawPaymentMode, $allPayments);
 
+            // Dual payment: metode 1 sebesar ndp_amount, metode 2 adalah sisanya
+            $nidPaymentDual = null;
+            $ndpAmount = 0.0;
+            $secondPaymentMode = trim((string) $this->extractField($normalizedRow, ['payment_mode_2', 'payment_mode_#2']));
+            $secondAmount = $this->parseDecimal($this->extractField($normalizedRow, ['payment_amount_2', 'payment_amount_#2']));
+
+            if ($secondPaymentMode !== '' && $secondAmount > 0) {
+                $firstAmount = $this->parseDecimal($this->extractField($normalizedRow, ['payment_amount']));
+                $nidSecondPayment = $this->resolvePaymentNid($secondPaymentMode, $allPayments);
+                $paidTotal = $totalAmountBenchmark ?? ($firstAmount + $secondAmount);
+
+                if (! $nidPayment || ! $nidSecondPayment || $firstAmount <= 0 || abs($firstAmount + $secondAmount - $paidTotal) >= 1) {
+                    $this->results['invalid_rows']++;
+                    $this->results['invalid_net_amount'] += $ngrandtotal;
+                    $this->results['issues'][] = [
+                        'row' => $rowNum,
+                        'order_no' => $orderNo,
+                        'type' => 'INVALID',
+                        'message' => "Dual payment tidak bisa dipisah ({$rawPaymentMode}: {$firstAmount}, {$secondPaymentMode}: {$secondAmount}, total: {$paidTotal}). Periksa nama metode pembayaran dan nominalnya.",
+                    ];
+                    continue;
+                }
+
+                // Nominal yang benar-benar dibayar ('total amount' sudah dipotong diskon), agar porsi tiap metode tepat
+                $ngrandtotal = $paidTotal;
+                $npaid = $paidTotal;
+
+                if ($nidSecondPayment !== $nidPayment) {
+                    $nidPaymentDual = $nidSecondPayment;
+                    $ndpAmount = $firstAmount;
+                }
+            }
+
             // 7. Deteksi Duplikasi Internal File (File-Level Duplicate)
             if (isset($seenInFile[$orderNo])) {
                 $this->results['duplicate_skipped']++;
@@ -230,8 +266,14 @@ class OlseraSalesImport implements ToCollection, WithHeadingRow
             $seenInFile[$orderNo] = true;
 
             // 8. Deteksi Duplikasi & Konflik Terhadap Database
-            if ($existingOrders->has($orderNo)) {
-                $existing = $existingOrders->get($orderNo);
+            $existing = $existingOrders->get($orderNo);
+
+            // Transaksi yang sudah void/refund/batal di POS tidak boleh ditimpa menjadi PAID lagi
+            $isReplacing = $existing !== null && $this->replaceExisting
+                && in_array($existing->cstatus, [MposSalesH::STATUS_PAID, MposSalesH::STATUS_COMPLETED], true)
+                && ! $headerModel::where('nid_parent_transaction', $existing->nid)->exists();
+
+            if ($existing !== null && ! $isReplacing) {
                 $existingDate = $existing->dtransaction ? Carbon::parse($existing->dtransaction)->format('Y-m-d') : null;
                 $isSameDate = ($existingDate === $dtransaction->format('Y-m-d'));
                 $isSameGrandtotal = (abs((float)$existing->ngrandtotal - (float)$ngrandtotal) < 0.01);
@@ -286,6 +328,8 @@ class OlseraSalesImport implements ToCollection, WithHeadingRow
                 'cname_customer' => $cnameCustomer,
                 'nid_shift' => null, // Wajib NULL untuk transaksi historis
                 'nid_payment' => $nidPayment,
+                'nid_payment_dual' => $nidPaymentDual,
+                'ndp_amount' => $ndpAmount,
                 'nid_voucher' => null,
                 'nqueue' => null,
                 'cordertype' => MposSalesH::ORDER_TYPE_TAKE_AWAY, // Tipe pesanan import Olsera: TAKE_AWAY
@@ -313,11 +357,48 @@ class OlseraSalesImport implements ToCollection, WithHeadingRow
                 $this->results['valid_records'][] = $recordData;
             } else {
                 // Di mode konfirmasi/eksekusi, lakukan insert ke tabel transaksi sesuai tipe outlet (mpos_sls_h / mpos_sales_h)
-                $header = $headerModel::create($recordData);
-                $this->results['saved_count']++;
+                if ($isReplacing) {
+                    $header = $this->replaceHeader($headerModel, (int) $existing->nid, $recordData, $servedBy.$salesEmail !== '');
+                    $this->results['updated_count']++;
+                } else {
+                    $header = $headerModel::create($recordData);
+                    $this->results['saved_count']++;
+                }
+
                 app(LoyaltyPointService::class)->syncTransactionSafely($header);
             }
         }
+    }
+
+    /**
+     * Timpa header transaksi lama dengan data import. Detail item tetap, dan nilai lama dipertahankan
+     * bila file tidak membawa penggantinya (member, kasir, metode bayar, catatan, modal, laba).
+     *
+     * @param  class-string<MposSalesH|MposSalesoffH>  $headerModel
+     * @param  array<string, mixed>  $recordData
+     */
+    protected function replaceHeader(string $headerModel, int $headerNid, array $recordData, bool $hasCashier): MposSalesH|MposSalesoffH
+    {
+        unset($recordData['dcreated'], $recordData['cordertype'], $recordData['nid_shift'], $recordData['nid_voucher'], $recordData['nqueue'], $recordData['ctable'], $recordData['nvisitor']);
+
+        if (! $hasCashier) {
+            unset($recordData['nid_user']);
+        }
+
+        if ($recordData['nid_customer'] === null) {
+            unset($recordData['nid_customer'], $recordData['cname_customer']);
+        }
+
+        foreach (['nid_payment', 'cnote', 'ntotal_cost', 'ntotal_profit'] as $column) {
+            if ($recordData[$column] === null) {
+                unset($recordData[$column]);
+            }
+        }
+
+        $header = $headerModel::findOrFail($headerNid);
+        $header->update($recordData);
+
+        return $header;
     }
 
     /**

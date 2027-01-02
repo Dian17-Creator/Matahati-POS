@@ -798,6 +798,13 @@
                         <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
                     </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" value="1" id="import_replace_existing" name="replace_existing">
+                        <label class="form-check-label small fw-semibold" for="import_replace_existing">
+                            Timpa data transaksi OLSERA yang sudah ada
+                        </label>
+                        <div class="form-text text-muted small">Transaksi dengan nomor pesanan yang sama diperbarui sesuai file ini. Transaksi POS asli serta yang sudah void/refund tidak disentuh.</div>
+                    </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>

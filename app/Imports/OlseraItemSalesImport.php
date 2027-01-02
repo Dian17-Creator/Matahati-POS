@@ -85,7 +85,7 @@ class OlseraItemSalesImport implements ToCollection, WithHeadingRow, WithCalcula
 
         // 2. Preload existing orders for this outlet (both OLSERA and non-OLSERA to detect conflicts)
         $existingHeaders = $headerModel::where('nid_outlet', $this->outletId)
-            ->get(['nid', 'cnotransaction', 'dtransaction', 'ngrandtotal', 'ntotal_cost', 'ntotal_profit', 'cstatus', 'csource'])
+            ->get(['nid', 'cnotransaction', 'dtransaction', 'ngrandtotal', 'ntotal_cost', 'ntotal_profit', 'cstatus', 'csource', 'nid_payment_dual'])
             ->keyBy(function ($item) {
                 return $this->normalizeWhitespace((string) $item->cnotransaction);
             });
@@ -395,7 +395,8 @@ class OlseraItemSalesImport implements ToCollection, WithHeadingRow, WithCalcula
                         $updateHeader['ntotal_profit'] = $order['total_profit'];
                     }
                     $nidPayment = $this->resolvePaymentNid($order['payment_mode'] ?? null, $allPayments);
-                    if ($nidPayment) {
+                    // Dual payment dari Rincian Penjualan tidak boleh diubah oleh file item
+                    if ($nidPayment && empty($existingHeader?->nid_payment_dual)) {
                         $updateHeader['nid_payment'] = $nidPayment;
                     }
                     if ($order['action'] === 'REPLACE_DETAILS' && strtoupper((string) ($existingHeader?->csource ?? '')) === 'OLSERA' && !empty($order['served_by'])) {
