@@ -42,7 +42,7 @@ class OlseraSalesMemberImportTest extends TestCase
             'cnotransaction', 'dtransaction', 'nid_outlet', 'nid_user', 'nid_customer', 'cname_customer', 'nid_shift',
             'nid_payment', 'nid_voucher', 'nqueue', 'cordertype', 'nvisitor', 'ctable', 'nsubtotal', 'ndiscount', 'ntax',
             'nservice_charge', 'nrounding', 'ngrandtotal', 'npaid', 'nchange', 'nitem', 'cnote', 'cstatus', 'csource',
-            'ntotal_cost', 'ntotal_profit', 'dcreated', 'nid_parent_transaction',
+            'ntotal_cost', 'ntotal_profit', 'dcreated', 'nid_parent_transaction', 'nid_payment_dual', 'ndp_amount',
         ]);
         $this->createTable('mpos_loyalty_points', [
             'cphone_norm', 'nid_customer', 'nid_outlet', 'nid_dept', 'ctransaction_source', 'nid_transaction',
@@ -151,6 +151,42 @@ class OlseraSalesMemberImportTest extends TestCase
         $this->assertSame(1, MposCust::count());
         $this->assertSame(1, MposLoyaltyPoint::count());
         $this->assertSame(2.0, (float) MposLoyaltyPoint::sum('npoint_earned'));
+    }
+
+    public function test_it_splits_dual_payment_and_replaces_existing_transactions_when_asked(): void
+    {
+        DB::table('mpos_payment')->insert([['nid' => 1, 'cname' => 'CASH'], ['nid' => 2, 'cname' => 'QRIS']]);
+        $singlePayment = $this->row('A1', ['payment_mode' => 'QRIS', 'total_amount' => 26400]);
+        $dualPayment = $this->row('A1', [
+            'net_amount' => 33000, 'total_amount' => 26400,
+            'payment_mode' => 'QRIS', 'payment_amount' => 13200,
+            'payment_mode_2' => 'CASH', 'payment_amount_2' => 13200,
+        ]);
+
+        $this->import($singlePayment);
+        $this->assertSame(1, $this->import($dualPayment)->results['conflict_skipped']);
+        $this->assertNull(MposSalesH::sole()->nid_payment_dual);
+
+        $import = new OlseraSalesImport(1, 1, false, true);
+        $import->collection(collect([$dualPayment]));
+
+        $sale = MposSalesH::sole();
+        $this->assertSame(1, $import->results['updated_count']);
+        $this->assertSame([2, 1], [$sale->nid_payment, $sale->nid_payment_dual]);
+        $this->assertSame(13200.0, (float) $sale->ndp_amount);
+        $this->assertSame(26400.0, (float) $sale->ngrandtotal);
+    }
+
+    public function test_replacing_skips_voided_transactions(): void
+    {
+        $this->import($this->row('A1'));
+        MposSalesH::query()->update(['cstatus' => MposSalesH::STATUS_VOID]);
+
+        $import = new OlseraSalesImport(1, 1, false, true);
+        $import->collection(collect([$this->row('A1')]));
+
+        $this->assertSame(0, $import->results['updated_count']);
+        $this->assertSame(MposSalesH::STATUS_VOID, MposSalesH::sole()->cstatus);
     }
 
     public function test_opening_balance_covers_earlier_imported_transactions_only(): void

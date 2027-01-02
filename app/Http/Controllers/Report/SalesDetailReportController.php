@@ -184,7 +184,7 @@ class SalesDetailReportController extends Controller
         DB::beginTransaction();
         try {
             $outletName = MposOutlet::find($request->outlet_id)?->cname ?? 'Outlet #' . $request->outlet_id;
-            $importer = new OlseraSalesImport((int)$request->outlet_id, $mposUserId, false);
+            $importer = new OlseraSalesImport((int)$request->outlet_id, $mposUserId, false, $request->boolean('replace_existing'));
             Excel::import($importer, $request->file('file'));
 
             DB::commit();
@@ -203,8 +203,12 @@ class SalesDetailReportController extends Controller
             if ($linked > 0) {
                 $msg .= " {$linked} transaksi lama ditautkan ke member.";
             }
-            if ($dup > 0 || $conf > 0) {
-                $msg .= " Dilewati: {$dup} duplikat, {$conf} konflik data.";
+            if ($importer->results['updated_count'] > 0) {
+                $msg .= " {$importer->results['updated_count']} transaksi lama ditimpa.";
+            }
+            $invalid = $importer->results['invalid_rows'];
+            if ($dup > 0 || $conf > 0 || $invalid > 0) {
+                $msg .= " Dilewati: {$dup} duplikat, {$conf} konflik data, {$invalid} baris bermasalah.";
             }
 
             return redirect()->route('reports.sales-detail')->with('success', $msg);

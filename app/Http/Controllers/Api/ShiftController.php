@@ -34,6 +34,24 @@ class ShiftController extends Controller
         }
 
         // 2. Fallback to authenticated Bearer token user
+        $authUser = $this->getAuthUser($request);
+
+        if ($authUser) {
+            $mposUser = MposUser::where('nid_user', $authUser->nid ?? $authUser->id)->first();
+            if ($mposUser) {
+                return $mposUser;
+            }
+        }
+
+        // Tanpa identitas yang dikenali, jangan pernah memakai user lain.
+        return null;
+    }
+
+    /**
+     * Akun yang sedang login, walau belum punya data user POS (mis. SPV).
+     */
+    protected function getAuthUser(Request $request)
+    {
         $authUser = null;
 
         try {
@@ -54,15 +72,7 @@ class ShiftController extends Controller
             }
         }
 
-        if ($authUser) {
-            $mposUser = MposUser::where('nid_user', $authUser->nid ?? $authUser->id)->first();
-            if ($mposUser) {
-                return $mposUser;
-            }
-        }
-
-        // Ultimate fallback: return first active MposUser
-        return MposUser::first();
+        return $authUser;
     }
 
     public function current(Request $request)
@@ -212,9 +222,20 @@ class ShiftController extends Controller
         }
     }
 
+    /**
+     * Outlet wajib dikirim untuk aksi yang mengubah shift: tanpa itu, shift outlet lain bisa ikut terkena.
+     */
+    protected function validateShiftAction(Request $request, array $rules): array
+    {
+        return $request->validate(
+            $rules + ['nid_outlet' => 'required|integer'],
+            ['nid_outlet.required' => 'Outlet tidak disertakan. Perbarui aplikasi kasir ke versi terbaru.']
+        );
+    }
+
     public function cashIn(Request $request)
     {
-        $validated = $request->validate([
+        $validated = $this->validateShiftAction($request, [
             'amount' => 'required|numeric|min:0.01',
         ]);
 
@@ -223,7 +244,7 @@ class ShiftController extends Controller
 
     public function cashOut(Request $request)
     {
-        $validated = $request->validate([
+        $validated = $this->validateShiftAction($request, [
             'amount' => 'required|numeric|min:0.01',
         ]);
 
@@ -243,7 +264,7 @@ class ShiftController extends Controller
 
         $shift = MposShift::where('nid_user', $mposUser->nid)
             ->where('cstatus', 'OPEN')
-            ->when($request->filled('nid_outlet'), fn ($q) => $q->where('nid_outlet', $request->input('nid_outlet')))
+            ->where('nid_outlet', $request->input('nid_outlet'))
             ->first();
 
         if (! $shift) {
@@ -270,7 +291,7 @@ class ShiftController extends Controller
 
     public function close(Request $request)
     {
-        $validated = $request->validate([
+        $validated = $this->validateShiftAction($request, [
             'nactual_cash' => 'required|numeric|min:0',
         ]);
 
@@ -287,7 +308,7 @@ class ShiftController extends Controller
         try {
             $shift = MposShift::where('nid_user', $mposUser->nid)
                 ->where('cstatus', 'OPEN')
-                ->when($request->filled('nid_outlet'), fn ($q) => $q->where('nid_outlet', $request->input('nid_outlet')))
+                ->where('nid_outlet', $request->input('nid_outlet'))
                 ->lockForUpdate()
                 ->first();
 
@@ -389,7 +410,9 @@ class ShiftController extends Controller
     {
         $mposUser = $this->getMposUser($request);
 
-        if (! $mposUser) {
+        $filterByUser = $request->filled('nid_user') || $request->filled('user_id');
+
+        if (! $mposUser && ($filterByUser || ! $this->getAuthUser($request))) {
             return response()->json([
                 'success' => false,
                 'message' => 'Pengguna tidak terautentikasi.',
@@ -402,7 +425,7 @@ class ShiftController extends Controller
             $query->where('cstatus', 'CLOSED');
         }
 
-        if ($request->filled('nid_user') || $request->filled('user_id')) {
+        if ($filterByUser) {
             $query->where('nid_user', $mposUser->nid);
         }
 
